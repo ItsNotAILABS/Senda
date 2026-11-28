@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { TokenMark } from "@/components/token-mark";
 import { FillButton } from "@/components/fill-button";
+import { ExtraRails } from "@/components/extra-rails";
 import { impactPct, inUi, outUi, quoteJup, type JupQuote } from "@/lib/jup-exec";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { cn } from "@/lib/utils";
@@ -91,7 +92,7 @@ export function JupRow({ stock, usd, pane = false }: { stock: HouseListing; usd:
           <div className="rounded-lg bg-elevated px-3 py-2">
             <dt className="text-[11px] text-subtle">You pay</dt>
             <dd className="mt-1 font-mono text-sm tabular-nums">
-              {!q ? "—" : "error" in q ? "—" : side === "buy" ? `${inUi(q).toFixed(2)}` : inUi(q).toFixed(4)}
+              {!q ? "—" : "error" in q ? "—" : side === "buy" ? `${inUi(q).toFixed(2)}` : inUi(q).toFixed(4) + " " + stock.symbol}
             </dd>
           </div>
           <div className="rounded-lg bg-elevated px-3 py-2">
@@ -186,6 +187,7 @@ export function JupRow({ stock, usd, pane = false }: { stock: HouseListing; usd:
         label={side === "buy" ? "Buy in your wallet" : "Sell in your wallet"}
         className="mt-3 flex min-h-12 w-full items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-fg"
       />
+      <ExtraRails mint={stock.mint} symbol={stock.symbol} usd={usd} side={side} price={stock.last} decimals={6} jupOut={0} />
       <p className="mt-2 break-all text-center font-mono text-[11px] text-subtle">{stock.mint}</p>
     </li>
   );
