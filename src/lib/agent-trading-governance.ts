@@ -3,7 +3,8 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 
 const agentId = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/);
-const mint = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+const mint = z.string().regex(/^(?:[1-9A-HJ-NP-Za-km-z]{32,44}|[A-Z][A-Z0-9._:-]{1,31})$/);
+const solMint = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const amount = z.number().finite().positive().max(10000);
 const venue = z.enum(["jupiter","hyperliquid","ostium"]);
 const policyInput = z.object({
@@ -11,7 +12,8 @@ const policyInput = z.object({
  mode:z.enum(["observe","propose","paused"]),
  venue,mint,maxOrderUsd:amount.max(1000),maxDailyTurnoverUsd:amount,
  expectedRevision:z.number().int().nonnegative()
-}).refine(x=>x.maxOrderUsd<=x.maxDailyTurnoverUsd,"Turnover must cover one order");
+}).refine(x=>x.maxOrderUsd<=x.maxDailyTurnoverUsd,"Turnover must cover one order")
+ .refine(x=>x.venue!=="jupiter"||solMint.test(x.mint),"Jupiter requires Solana token mint");
 const reviewInput = z.object({
  requestId:agentId,agentId,quoteId:agentId,
  side:z.enum(["buy","sell","long","short","close","reduce"]),
@@ -32,6 +34,7 @@ type Decision = {
 async function productionDatabase() {
  const {getSql,dbSource}=await import("@/lib/db");
  if(dbSource!=="neon") throw Error("DURABLE_DATABASE_REQUIRED");
+ if(process.env.VITE_AUTH_ENABLED==="false")throw Error("AUTHENTICATION_REQUIRED");
  return getSql();
 }
 export const listTradingAgents=createServerFn({method:"GET"})
