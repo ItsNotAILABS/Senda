@@ -85,7 +85,7 @@ export const Route=createFileRoute("/api/trading/trusted-context")({
     const maxTurnover=toNumber(policy.max_daily_turnover_usd);
     const body={
      schema:"senda.signed-context.v1",issuer,
-     tenantId:input.tenantId,agentId:input.agentId,quoteId:input.quoteId,
+     tenantId:input.tenantId,agentId:input.agentId,quoteId:input.quoteId,requestId:input.requestId,
      venue:input.venue,mint:input.mint,issuedAt:Date.now(),
      portfolio:{equityUsd:toNumber(portfolio.equity_usd),
       dayStartEquityUsd:toNumber(portfolio.day_start_equity_usd),
