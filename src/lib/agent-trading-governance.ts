@@ -143,3 +143,17 @@ export const reviewTradingProposal=createServerFn({method:"POST"})
   return {...stored[0],executionAuthorized:false,requiresWalletSignature:true,
    note:"Only a risk decision was recorded; no trade or payment was submitted."};
  });
+
+export const pauseAllTradingAgents=createServerFn({method:"POST"})
+ .middleware([authMiddleware])
+ .handler(async({context})=>{
+  const sql=await productionDatabase();
+  const rows=await sql.query<{agent_id:string}>(`
+   update agent_trade_governance
+    set mode='paused',live_execution_enabled=false,
+        revision=revision+1,updated_at=now()
+   where user_id=$1 and mode<>'paused'
+   returning agent_id`,[context.userId]);
+  return {paused:rows.length,executionAuthorized:false,
+   note:"New agent proposals are paused. Existing exchange orders or open positions are not automatically closed."};
+ });
