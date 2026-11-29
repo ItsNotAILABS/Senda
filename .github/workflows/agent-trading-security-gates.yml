@@ -11,7 +11,7 @@ on:
       - "migrations/0021_agent_trusted_evidence.sql"
       - "migrations/0022_agent_research_receipts.sql"
       - "scripts/agent-trading-db.test.mjs"
-      - "scripts/agent-trading-governance.test.mjs scripts/agent-trading-db.test.mjs"
+      - "scripts/agent-trading-governance.test.mjs"
       - "src/routes/agents/index.tsx"
       - "integrations/parralax-security/**"
       - "integrations/parralax-trading/**"
@@ -32,7 +32,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Evidence envelope and private client test
-        run: node --test integrations/parralax-security/envelope.test.mjs integrations/parralax-trading/client.test.mjs integrations/open-source/catalog.test.mjs scripts/agent-trading-governance.test.mjs
+        run: node --test integrations/parralax-security/envelope.test.mjs integrations/parralax-trading/client.test.mjs integrations/open-source/catalog.test.mjs scripts/agent-trading-governance.test.mjs scripts/agent-trading-db.test.mjs
       - name: Senda typecheck
         run: npm run typecheck
       - name: Existing Senda tests
