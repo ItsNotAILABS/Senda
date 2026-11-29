@@ -1,15 +1,18 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {listWorkers,type Worker} from "@/lib/agent-workspace";
+import {runAgentMarketResearch,listAgentResearchReceipts} from "@/lib/agent-trading-research";
 import {
  listTradingAgents,listTradingDecisions,saveTradingAgent,reviewTradingProposal
 } from "@/lib/agent-trading-governance";
 const SOL="So11111111111111111111111111111111111111112";
 type Policy=Awaited<ReturnType<typeof listTradingAgents>>[number];
 type Decision=Awaited<ReturnType<typeof listTradingDecisions>>[number];
+type ResearchReceipt=Awaited<ReturnType<typeof listAgentResearchReceipts>>[number];
 export function AgentTradingControl(){
  const [workers,setWorkers]=useState<Worker[]>([]);
  const [policies,setPolicies]=useState<Policy[]>([]);
  const [decisions,setDecisions]=useState<Decision[]>([]);
+ const [researchRows,setResearchRows]=useState<ResearchReceipt[]>([]);
  const [selected,setSelected]=useState("");
  const [mode,setMode]=useState<"observe"|"propose"|"paused">("observe");
  const [venue,setVenue]=useState<"jupiter"|"hyperliquid"|"ostium">("jupiter");
@@ -27,8 +30,8 @@ export function AgentTradingControl(){
  const [notice,setNotice]=useState("");
  const [ready,setReady]=useState(false);
  const refresh=useCallback(async()=>{
-  const [p,d]=await Promise.all([listTradingAgents(),listTradingDecisions()]);
-  setPolicies(p);setDecisions(d);setReady(true);
+  const [p,d,r]=await Promise.all([listTradingAgents(),listTradingDecisions(),listAgentResearchReceipts()]);
+  setPolicies(p);setDecisions(d);setResearchRows(r);setReady(true);
  },[]);
  useEffect(()=>{
   setWorkers(listWorkers());
@@ -69,6 +72,20 @@ export function AgentTradingControl(){
    await refresh();
    setNotice("Recorded "+result.decision+": "+result.reason_code+". No order was signed or sent.");
   }catch(e){setError(e instanceof Error?e.message:"Risk review failed");}
+  finally{setBusy(false);}
+ }
+ async function research(){
+  if(!selectedWorker||!policy)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await runAgentMarketResearch({data:{
+    requestId:crypto.randomUUID(),agentId:selectedWorker.id,
+    quoteId:quoteId||"research-"+crypto.randomUUID(),
+    notionalUsd:Number(notional)
+   }});
+   await refresh();
+   setNotice("Research receipt: "+result.status+". No trade was executed.");
+  }catch(e){setError(e instanceof Error?e.message:"Market research failed");}
   finally{setBusy(false);}
  }
  const field="w-full min-w-0 rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-xs text-white";
@@ -133,10 +150,24 @@ export function AgentTradingControl(){
     <label className="text-xs text-white/60">Expected impact (bps)<input aria-label="Price impact bps" type="number" className={field+" mt-1"} value={impact} onChange={e=>setImpact(e.target.value)}/></label>
     <label className="text-xs text-white/60">Maximum slippage (bps)<input aria-label="Slippage bps" type="number" className={field+" mt-1"} value={slippage} onChange={e=>setSlippage(e.target.value)}/></label>
    </div>
-   <button type="button" disabled={busy||!quoteId||!policy} onClick={review} className="rounded-xl border border-cyan-300/50 px-4 py-2 text-xs text-cyan-100 disabled:opacity-40">Record pre-trade risk decision</button>
+   <div className="flex flex-wrap gap-2">
+    <button type="button" disabled={busy||!quoteId||!policy} onClick={review} className="rounded-xl border border-cyan-300/50 px-4 py-2 text-xs text-cyan-100 disabled:opacity-40">Record pre-trade risk decision</button>
+    <button type="button" disabled={busy||venue!=="jupiter"} onClick={research} className="rounded-xl bg-violet-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">Run live market researchers</button>
+   </div>
   </div>:null}
   {error?<p role="alert" className="rounded-xl bg-red-400/10 p-3 text-xs text-red-200">{error}</p>:null}
   {notice?<p role="status" className="rounded-xl bg-cyan-300/10 p-3 text-xs text-cyan-100">{notice}</p>:null}
+  {researchRows.length>0?<div className="space-y-2 border-t border-white/10 pt-3">
+   <h3 className="text-sm font-medium">Recent research evidence</h3>
+   {researchRows.slice(0,5).map(row=>{
+    const report=row.response as {receipts?:Array<{role:string;state:string;summary:string}>;reason?:string};
+    return <div key={row.request_id} className="rounded-xl border border-white/10 p-3 text-xs">
+     <div className="flex justify-between"><span className="font-mono text-white/70">{row.request_id.slice(0,20)}</span>
+      <span className={row.status==="REVIEW"?"text-cyan-200":"text-amber-200"}>{row.status}</span></div>
+     {Array.isArray(report?.receipts)?report.receipts.map(w=><p key={w.role} className="mt-1 text-white/60">{w.role}: {w.state} — {w.summary}</p>):<p className="mt-1 text-white/60">{report?.reason||"Evidence unavailable"}</p>}
+    </div>;
+   })}
+  </div>:null}
   {decisions.length>0?<div className="space-y-2 border-t border-white/10 pt-3">
    <h3 className="text-sm font-medium">Recent decision receipts</h3>
    <div className="max-h-60 overflow-auto">
