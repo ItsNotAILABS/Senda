@@ -12,6 +12,7 @@ on:
       - "migrations/0022_agent_research_receipts.sql"
       - "scripts/agent-trading-db.test.mjs"
       - "scripts/agent-trading-governance.test.mjs"
+      - "scripts/emit-agent-trading-source-proof.mjs"
       - "src/routes/agents/index.tsx"
       - "integrations/parralax-security/**"
       - "integrations/parralax-trading/**"
@@ -39,3 +40,10 @@ jobs:
         run: npm test
       - name: Senda build
         run: npm run build:dev
+      - name: Emit source-integrity evidence
+        run: node scripts/emit-agent-trading-source-proof.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: senda-agent-trading-source-proof
+          path: artifacts/agent-trading/source-proof.json
+
