@@ -134,6 +134,7 @@ export function AgentTradingControl(){
   <div className="flex flex-wrap items-center gap-3">
    <button type="button" disabled={!selectedWorker||busy} onClick={save} className="rounded-xl bg-cyan-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">{busy?"Working…":"Save agent policy"}</button>
    <button type="button" disabled={busy} onClick={()=>{void refresh().catch(e=>setError(String(e)));}} className="rounded-xl border border-white/20 px-4 py-2 text-xs">Refresh ledger</button>
+   {policy&&policy.mode!=="paused"&&venue==="jupiter"?<button type="button" disabled={busy} onClick={research} className="rounded-xl bg-violet-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">Run market researchers</button>:null}
    <span className="text-[11px] text-white/50">{ready?policies.length+" governed agents · "+decisions.length+" recent decisions":"Checking durable ledger…"}</span>
   </div>
   {!workers.length?<p className="text-xs text-amber-200">Create an agent in the workspace below first. This panel registers existing Senda agents, not fictional trading accounts.</p>:null}
@@ -152,7 +153,7 @@ export function AgentTradingControl(){
    </div>
    <div className="flex flex-wrap gap-2">
     <button type="button" disabled={busy||!quoteId||!policy} onClick={review} className="rounded-xl border border-cyan-300/50 px-4 py-2 text-xs text-cyan-100 disabled:opacity-40">Record pre-trade risk decision</button>
-    <button type="button" disabled={busy||venue!=="jupiter"} onClick={research} className="rounded-xl bg-violet-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">Run live market researchers</button>
+    
    </div>
   </div>:null}
   {error?<p role="alert" className="rounded-xl bg-red-400/10 p-3 text-xs text-red-200">{error}</p>:null}
