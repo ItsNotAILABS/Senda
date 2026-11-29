@@ -3,6 +3,13 @@ on:
   pull_request:
     paths:
       - "src/components/agent-security-notice.tsx"
+      - "src/components/agent-trading-control.tsx"
+      - "src/lib/agent-trading-*.ts"
+      - "src/lib/agent-live.ts"
+      - "src/routes/api/trading/**"
+      - "migrations/0020_agent_trade_governance.sql"
+      - "migrations/0021_agent_trusted_evidence.sql"
+      - "migrations/0022_agent_research_receipts.sql"
       - "src/routes/agents/index.tsx"
       - "integrations/parralax-security/**"
       - "integrations/parralax-trading/**"
@@ -23,7 +30,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Evidence envelope and private client test
-        run: node --test integrations/parralax-security/envelope.test.mjs integrations/parralax-trading/client.test.mjs integrations/open-source/catalog.test.mjs
+        run: node --test integrations/parralax-security/envelope.test.mjs integrations/parralax-trading/client.test.mjs integrations/open-source/catalog.test.mjs scripts/agent-trading-governance.test.mjs
       - name: Senda typecheck
         run: npm run typecheck
       - name: Existing Senda tests
