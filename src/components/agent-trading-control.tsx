@@ -97,14 +97,14 @@ export function AgentTradingControl(){
    <label className="text-xs text-white/60">Market venue
     <select aria-label="Market venue" className={field+" mt-1"} value={venue} onChange={e=>{
      const next=e.target.value as typeof venue;setVenue(next);
-     setSide(next==="jupiter"?"buy":"long");
+     setSide(next==="jupiter"?"buy":"long");setMint(next==="jupiter"?SOL:"BTC");
     }}>
      <option value="jupiter">Jupiter — spot research</option>
      <option value="hyperliquid">Hyperliquid — perps research</option>
      <option value="ostium">Ostium — perps research</option>
     </select>
    </label>
-   <label className="text-xs text-white/60">Market mint (Solana identity)
+   <label className="text-xs text-white/60">Asset identity (Solana mint or perps market symbol)
     <input aria-label="Market mint" className={field+" mt-1"} value={mint} onChange={e=>setMint(e.target.value.trim())}/>
    </label>
    <label className="text-xs text-white/60">Maximum single order (USD)
