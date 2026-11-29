@@ -2,7 +2,7 @@ import {useCallback,useEffect,useMemo,useState} from "react";
 import {listWorkers,type Worker} from "@/lib/agent-workspace";
 import {runAgentMarketResearch,listAgentResearchReceipts} from "@/lib/agent-trading-research";
 import {
- listTradingAgents,listTradingDecisions,saveTradingAgent,reviewTradingProposal
+ listTradingAgents,listTradingDecisions,saveTradingAgent,reviewTradingProposal,pauseAllTradingAgents
 } from "@/lib/agent-trading-governance";
 const SOL="So11111111111111111111111111111111111111112";
 type Policy=Awaited<ReturnType<typeof listTradingAgents>>[number];
@@ -74,6 +74,15 @@ export function AgentTradingControl(){
   }catch(e){setError(e instanceof Error?e.message:"Risk review failed");}
   finally{setBusy(false);}
  }
+ async function pauseAll(){
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await pauseAllTradingAgents();
+   await refresh();
+   setNotice("Paused "+result.paused+" agent policies. Existing orders and positions were not changed.");
+  }catch(e){setError(e instanceof Error?e.message:"Pause operation failed");}
+  finally{setBusy(false);}
+ }
  async function research(){
   if(!selectedWorker||!policy)return;
   setBusy(true);setError("");setNotice("");
@@ -134,6 +143,7 @@ export function AgentTradingControl(){
   <div className="flex flex-wrap items-center gap-3">
    <button type="button" disabled={!selectedWorker||busy} onClick={save} className="rounded-xl bg-cyan-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">{busy?"Working…":"Save agent policy"}</button>
    <button type="button" disabled={busy} onClick={()=>{void refresh().catch(e=>setError(String(e)));}} className="rounded-xl border border-white/20 px-4 py-2 text-xs">Refresh ledger</button>
+   <button type="button" disabled={busy||policies.length===0} onClick={pauseAll} className="rounded-xl border border-amber-300/40 px-4 py-2 text-xs text-amber-100 disabled:opacity-40">Pause all agents</button>
    {policy&&policy.mode!=="paused"&&venue==="jupiter"?<button type="button" disabled={busy} onClick={research} className="rounded-xl bg-violet-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">Run market researchers</button>:null}
    <span className="text-[11px] text-white/50">{ready?policies.length+" governed agents · "+decisions.length+" recent decisions":"Checking durable ledger…"}</span>
   </div>
