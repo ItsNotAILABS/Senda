@@ -159,6 +159,7 @@ Extra Rust/Python checks are documented in [the code audit](docs/REPOSITORY_CODE
 - [Modules and code entrypoints](docs/MODULES.md)
 - [On-chain design boundaries](docs/SENDA_PARRALAX_ONCHAIN_V1.md)
 - [Wallet execution guardrails](docs/WALLET_GUARDS_STATUS.md)
+- [Bearer Protocol v1.0](docs/bearer-protocol.md) — the house bearer-instrument specification Senda adopts through the ShopStream registry (specification only; the in-app ticket integration is specified, not built)
 - [Operator handoff](HANDOFF.md)
 - [Contributor instructions](AGENTS.md)
 
