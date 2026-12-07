@@ -2,10 +2,13 @@ import { app,BrowserWindow,ipcMain,shell,session,protocol,net } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SENDA,SOL,marketRows,candles,isAddress,quoteIntent,quoteReceipt,route,evidence } from "./core.mjs";
+import {backtest,advisor} from "./strategy.mjs";
+import {researchLog,logReceipt,hash} from "./research-log.mjs";
 const HERE=import.meta.dirname, ORIGIN="senda-trade://app", API=SENDA+"/api/agent", GECKO="https://api.geckoterminal.com/api/v2/networks/solana";
 const ASSETS=new Set(["/index.html","/styles.css","/renderer.mjs"]);
 protocol.registerSchemesAsPrivileged([{scheme:"senda-trade",privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 app.enableSandbox();
+let log;
 let win, book=new Map(), history=new Map(), currentQuote=null, catalogAt=0;
 let marketJob, aiBusy=false;
 const chartJobs=new Map();
@@ -99,6 +102,15 @@ handle("ai",async(id,tf,model,question)=>{
     return {text:data.message.content.slice(0,12000),model,source:h.source,receivedAt:Date.now()};
   }finally{aiBusy=false;}
 });
+handle("research",async(kind,id,tf,input)=>{
+  if(!["backtest","advisor"].includes(kind))throw Error("Unsupported research operation");
+  const r=listed(id),h=history.get(r.mint+":"+tf);
+  if(!h||h.id!==id||Date.now()-h.receivedAt>120000)throw Error("Refresh provider chart before research");
+  const now=Date.now(),result=kind==="backtest"?backtest(h.bars,tf,input,now):advisor(h.bars,tf,input,now);
+  const context={instrument:r.symbol,mint:r.mint,pool:h.pool,source:h.source,receivedAt:h.receivedAt,dataDigest:hash(h.bars),asOf:now,tf};
+  return log.append(logReceipt(kind,context,result,now));
+});
+handle("researchHistory",async()=>log.recent());
 const pages={trade:"/invest",perps:"/invest",predictions:"/social/events",agents:"/agents",liquify:"/liquify",payments:"/payments",portfolio:"/vault",wallet:"/wallet"};
 handle("open",async(key)=>{if(!Object.hasOwn(pages,key)) throw Error("Unknown service");await shell.openExternal(SENDA+pages[key]);});
 async function createWindow(){
@@ -110,6 +122,7 @@ async function createWindow(){
   await win.loadURL(ORIGIN+"/index.html");
 }
 app.whenReady().then(async()=>{
+  log=researchLog(join(app.getPath("userData"),"research"));
   session.defaultSession.setPermissionRequestHandler((_w,_p,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   protocol.handle("senda-trade",request=>{

@@ -1,0 +1,13 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {backtest,advisor,closedBars,policy} from "./strategy.mjs";
+const p={fast:2,slow:3,capital:1000,allocation:50,costBps:50,maxDrawdown:20};
+const t=1700000000,step=300;
+const series=closes=>closes.map((c,i)=>({t:t+i*step,o:c,h:c,l:c,c,v:10}));
+const raw=series([1,2,3,4,5,4,3,2,1]);
+const now=(raw.at(-1).t+step)*1000;
+test("no same-candle execution; fees and capital conserved",()=>{const r=backtest(raw,"5m",p,now);assert.equal(r.fills[0].t,raw[3].t);assert.equal(r.fills[0].price,4);assert.ok(r.estimatedCosts>0);assert.ok(r.final>0);assert.equal(r.mode,"PAPER_HISTORICAL");});
+test("incomplete candle excluded and gap rejected",()=>{assert.equal(closedBars(raw,"5m",now-1).length,8);assert.throws(()=>closedBars(raw.filter((_,i)=>i!==4),"5m",now));});
+test("stale advisor and invalid policy blocked",()=>{assert.throws(()=>advisor(raw,"5m",p,now+step*3000));assert.throws(()=>policy({...p,allocation:101}));assert.throws(()=>policy({...p,fast:3,slow:3}));});
+test("advisor has zero execution authority",()=>{const r=advisor(raw,"5m",p,now);assert.equal(r.signal,"FLAT_BIAS");assert.equal(r.authority,"NONE");});
+test("drawdown halt prevents reentry",()=>{const bars=series([1,2,3,4,1,1,1,3,4,5]);const r=backtest(bars,"5m",{...p,maxDrawdown:5},(bars.at(-1).t+step)*1000);assert.equal(r.halted,true);assert.equal(r.fills.filter(x=>x.side==="buy").length,1);assert.equal(r.fills[1].reason,"drawdown halt");});
