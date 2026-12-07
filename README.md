@@ -227,3 +227,10 @@ Senda is becoming a genuine everyday money interface as well as a trading desk. 
 **Bank and debit-card money** is a multi-stage integration, not a balance trick: PCI-hosted funding tokenization -> issuer authorization -> real settlement -> treasury USDC conversion (where permitted) -> wallet payment or licensed bank payout -> provider-verified receipt. The state machine is in `src/lib/money-settlement-core.mjs` but **no card charges or bank payouts are connected** by this branch. Legacy generated card numbers, paper balances and simulated credits are disabled in public builds. Bank receive-account provisioning, when actually configured with Bridge, requires a signed-in authorized customer and Phantom-signed ownership of the destination. See [Senda Money launch architecture](docs/SENDA_MONEY_PUBLIC_LAUNCH.md).
 
 Four coordinated products remain **Trade · Pay & Send · Agents · Liquify**, with Predictions using a multi-venue Liquify routing architecture. Phantom signs real compatible on-chain transactions inside Senda. Phantom U.S. Kalshi account trading is a different authorization lane from DFlow on-chain outcome tokens; neither is implied by connecting a wallet. The native DFlow prediction bridge is under separate security review in PR #34/#37/#38, not claimed live here.
+
+
+## SENDA marketing and Liquify quality (December 2026)
+
+- [SENDA campaign gallery](/marketing/) — eight standalone vector cards for Trade, Money, Liquify, xStocks, AI, and clearly labeled future Bitso/card concepts.
+- [Campaign claims and source notes](docs/LIQUIFY_CAMPAIGN_2026-12-06.md).
+- [Liquify V2](services/liquify/LIQUIFY_V2.md) now has a server-side stale/duplicate/invalid quote gate, returning only quality-checked indicative observations. No execution or guaranteed best-price claim is made.
