@@ -1,0 +1,162 @@
+/**
+ * Senda shared read-only service core: never signs, executes, funds or pays out.
+ * All adapters receive validated, bounded inputs; no caller-selectable origins.
+ */
+import {createHash} from "node:crypto";
+import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
+import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
+import {createSendaEventClient} from "../event-intelligence/sdk/client.mjs";
+import {createFinanceClient} from "../../integrations/parralax-finance/client.mjs";
+
+const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const SOL=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const TOKEN=/^[A-Za-z0-9_-]{32,256}$/;
+const USDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const own=(v,k)=>Object.prototype.hasOwnProperty.call(v,k);
+export class SendaGatewayError extends Error{
+ constructor(status,code){super(code);this.status=status;this.code=code;}
+}
+function object(value){return value&&typeof value==="object"&&!Array.isArray(value)?value:{};}
+function exactKeys(value,keys){
+ const x=object(value);
+ if(Object.keys(x).some(k=>!keys.includes(k)))throw new SendaGatewayError(400,"UNSUPPORTED_INPUT");
+ return x;
+}
+function address(v){
+ if(typeof v!=="string"||!SOL.test(v))throw new SendaGatewayError(400,"INVALID_SOLANA_MINT");
+ return v;
+}
+function origin(value,{allowLoopback=true}={}){
+ if(typeof value!=="string"||!value)throw new SendaGatewayError(503,"SERVICE_NOT_CONFIGURED");
+ let url;try{url=new URL(value);}catch{throw new SendaGatewayError(503,"SERVICE_ORIGIN_INVALID");}
+ const local=allowLoopback&&url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname);
+ if((url.protocol!=="https:"&&!local)||url.username||url.password||url.search||url.hash||url.pathname!=="/")
+  throw new SendaGatewayError(503,"SERVICE_ORIGIN_INVALID");
+ return url;
+}
+async function jsonRequest(fetchImpl,url,options,timeoutMs=8000){
+ let response;
+ try{
+  response=await fetchImpl(url,{...options,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(timeoutMs)});
+ }catch{throw new SendaGatewayError(503,"UPSTREAM_UNAVAILABLE");}
+ if(!response.ok)throw new SendaGatewayError(503,"UPSTREAM_UNAVAILABLE");
+ let parsed;try{parsed=await response.json();}catch{throw new SendaGatewayError(502,"UPSTREAM_RESPONSE_INVALID");}
+ if(!parsed||typeof parsed!=="object")throw new SendaGatewayError(502,"UPSTREAM_RESPONSE_INVALID");
+ return parsed;
+}
+export function hashServiceKey(token){
+ if(typeof token!=="string"||!TOKEN.test(token))throw new SendaGatewayError(401,"INVALID_SERVICE_KEY");
+ return createHash("sha256").update(token).digest("hex");
+}
+/**
+ * SQL queries must use a durable PostgreSQL backend. No PGLite fallback.
+ * Auth+quota are database-atomic across Senda instances and tenant-bound.
+ */
+export async function authorizeService({query,token,scope,limit=60}){
+ if(typeof query!=="function")throw new SendaGatewayError(503,"AUTH_STORE_UNAVAILABLE");
+ const hash=hashServiceKey(token);
+ const keys=await query(
+  "SELECT tenant_id,scopes FROM senda_service_credentials WHERE key_sha256=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())",
+  [hash]);
+ if(keys.length!==1||typeof keys[0].tenant_id!=="string"||!Array.isArray(keys[0].scopes))
+  throw new SendaGatewayError(401,"UNAUTHORIZED");
+ if(!keys[0].scopes.includes(scope))throw new SendaGatewayError(403,"SCOPE_DENIED");
+ const quota=await query(
+  "INSERT INTO senda_service_quota (key_sha256,window_minute,request_count) VALUES ($1,date_trunc('minute',now()),1) "+
+  "ON CONFLICT (key_sha256,window_minute) DO UPDATE SET request_count=senda_service_quota.request_count+1 "+
+  "WHERE senda_service_quota.request_count<$2 RETURNING request_count",
+  [hash,limit]);
+ if(quota.length!==1)throw new SendaGatewayError(429,"RATE_LIMITED");
+ return Object.freeze({tenantId:keys[0].tenant_id,keyHash:hash,scope});
+}
+export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch}={}){
+ const x=object(args);
+ if(action==="catalog.list"){
+  exactKeys(x,[]);return catalog(env);
+ }
+ if(action==="liquify.markets"){
+  const q=exactKeys(x,["query","region"]);
+  if(q.query!==undefined&&(typeof q.query!=="string"||q.query.length>80))throw new SendaGatewayError(400,"INVALID_QUERY");
+  if(q.region!==undefined&&(typeof q.region!=="string"||q.region.length>50))throw new SendaGatewayError(400,"INVALID_REGION");
+  return {kind:"research",markets:markets(q),execution:"disabled"};
+ }
+ if(action==="liquify.rails"){
+  const q=exactKeys(x,["marketId"]);
+  if(typeof q.marketId!=="string"||q.marketId.length>30)throw new SendaGatewayError(400,"INVALID_REGION");
+  return {kind:"research",rails:rails(q),execution:"disabled"};
+ }
+ if(action==="liquify.compare"){
+  const q=exactKeys(x,["inputMint","outputMint","amountRaw"]);
+  const inputMint=address(q.inputMint),outputMint=address(q.outputMint);
+  if(inputMint===outputMint)throw new SendaGatewayError(400,"IDENTICAL_MINTS");
+  if(typeof q.amountRaw!=="string"||!/^[1-9][0-9]{0,12}$/.test(q.amountRaw)||BigInt(q.amountRaw)>1000000000000n)
+   throw new SendaGatewayError(400,"INVALID_RAW_AMOUNT");
+  const base=origin(env.SENDA_LIQUIFY_ORIGIN);
+  const secret=env.SENDA_ROUTER_INTERNAL_KEY;
+  if(typeof secret!=="string"||secret.length<32)throw new SendaGatewayError(503,"SERVICE_NOT_CONFIGURED");
+  const url=new URL("/v2/compare",base);
+  url.search=new URLSearchParams({inputMint,outputMint,amount:q.amountRaw}).toString();
+  const data=await jsonRequest(fetchImpl,url.toString(),{
+   method:"GET",headers:{"x-senda-router-key":secret,accept:"application/json"}
+  });
+  if(!Array.isArray(data.routes))throw new SendaGatewayError(502,"UPSTREAM_RESPONSE_INVALID");
+  return {source:"liquify",observed:data,execution:"disabled",signed:false};
+ }
+ if(action==="events.markets"||action==="events.market"){
+  if(!env.SENDA_EVENT_SERVICE_ORIGIN||!env.SENDA_EVENT_SERVICE_KEY)
+   throw new SendaGatewayError(503,"SERVICE_NOT_CONFIGURED");
+  origin(env.SENDA_EVENT_SERVICE_ORIGIN);
+  const client=createSendaEventClient({
+    baseUrl:env.SENDA_EVENT_SERVICE_ORIGIN,apiKey:env.SENDA_EVENT_SERVICE_KEY,fetchImpl
+  });
+  if(action==="events.market"){
+   const q=exactKeys(x,["ticker"]);
+   if(typeof q.ticker!=="string"||!/^[A-Z0-9][A-Z0-9._-]{2,119}$/.test(q.ticker))
+    throw new SendaGatewayError(400,"INVALID_TICKER");
+   return client.market(q.ticker);
+  }
+  const q=exactKeys(x,["query","limit"]);
+  if(q.query!==undefined&&(typeof q.query!=="string"||q.query.length>80))
+   throw new SendaGatewayError(400,"INVALID_QUERY");
+  if(q.limit!==undefined&&(!Number.isInteger(q.limit)||q.limit<1||q.limit>50))
+   throw new SendaGatewayError(400,"INVALID_LIMIT");
+  return client.listMarkets({q:q.query??"",limit:q.limit??20});
+ }
+ if(action==="parralax.research"){
+  const q=exactKeys(x,["requestId","instrument","horizon"]);
+  if(typeof q.requestId!=="string"||!ID.test(q.requestId)||
+     typeof q.instrument!=="string"||!/^[A-Za-z0-9._:-]{2,32}$/.test(q.instrument)||
+     !["1h","1d","7d","30d"].includes(q.horizon))
+   throw new SendaGatewayError(400,"INVALID_RESEARCH_REQUEST");
+  if(!env.PARRALAX_FINANCE_ORIGIN||!env.PARRALAX_FINANCE_SERVICE_TOKEN)
+   throw new SendaGatewayError(503,"SERVICE_NOT_CONFIGURED");
+  origin(env.PARRALAX_FINANCE_ORIGIN);
+  const client=createFinanceClient({
+   origin:env.PARRALAX_FINANCE_ORIGIN,token:env.PARRALAX_FINANCE_SERVICE_TOKEN,fetchImpl
+  });
+  return client.research(q.requestId,{instrument:q.instrument,horizon:q.horizon});
+ }
+ if(action==="payments.usdc.request"){
+  const q=exactKeys(x,["to","cents","reference","memo"]);
+  const to=address(q.to);
+  if(!Number.isSafeInteger(q.cents)||q.cents<1||q.cents>1000000)
+   throw new SendaGatewayError(400,"INVALID_PAYMENT_AMOUNT");
+  if(q.reference!==undefined)address(q.reference);
+  if(q.memo!==undefined&&(typeof q.memo!=="string"||q.memo.length>80))
+   throw new SendaGatewayError(400,"INVALID_MEMO");
+  return {kind:"unsigned-payment-request",asset:"USDC",network:"solana-mainnet",
+   cents:q.cents,recipient:to,
+   uri:buildUsdcPayLink({to,cents:q.cents,mint:USDC,memo:q.memo??"",reference:q.reference}),
+   signed:false,submitted:false,settled:false};
+ }
+ if(action==="agents.capabilities"){
+  exactKeys(x,[]);
+  return {kind:"capabilities",execution:"user-wallet-only",autonomousSigning:false,
+   capabilities:["research","quotes","payment-request","human-approved-trade-plan"],
+   note:"Agent service credentials cannot authorize trading, custody or spending."};
+ }
+ throw new SendaGatewayError(404,"ACTION_NOT_FOUND");
+}
+export function scopeFor(action){
+ return own(ACTIONS,action)?ACTIONS[action].scope:null;
+}
