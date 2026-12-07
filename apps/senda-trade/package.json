@@ -1,6 +1,6 @@
 {
   "name": "senda-trade",
-  "version": "0.2.0-alpha.1",
+  "version": "0.3.0-alpha.1",
   "description": "Independent Senda professional trading workstation",
   "author": "Senda",
   "private": true,
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test *.test.mjs",
-    "check": "node --check main.mjs && node --check core.mjs && node --check renderer.mjs && node --check preload.cjs && node --check strategy.mjs && node --check research-log.mjs",
+    "check": "node --check main.mjs && node --check core.mjs && node --check renderer.mjs && node --check preload.cjs && node --check strategy.mjs && node --check research-log.mjs && node --check native-tape.mjs && node --check chart-tools.mjs && node --check clob.mjs",
     "dist": "electron-builder --publish never"
   },
   "devDependencies": {
@@ -28,7 +28,10 @@
       "styles.css",
       "package.json",
       "strategy.mjs",
-      "research-log.mjs"
+      "research-log.mjs",
+      "native-tape.mjs",
+      "chart-tools.mjs",
+      "clob.mjs"
     ],
     "directories": {
       "output": "dist"

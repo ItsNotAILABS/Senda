@@ -4,8 +4,9 @@ import { pathToFileURL } from "node:url";
 import { SENDA,SOL,marketRows,candles,isAddress,quoteIntent,quoteReceipt,route,evidence } from "./core.mjs";
 import {backtest,advisor} from "./strategy.mjs";
 import {researchLog,logReceipt,hash} from "./research-log.mjs";
+import {nativeSample} from "./native-tape.mjs";
 const HERE=import.meta.dirname, ORIGIN="senda-trade://app", API=SENDA+"/api/agent", GECKO="https://api.geckoterminal.com/api/v2/networks/solana";
-const ASSETS=new Set(["/index.html","/styles.css","/renderer.mjs"]);
+const ASSETS=new Set(["/index.html","/styles.css","/renderer.mjs","/chart-tools.mjs"]);
 protocol.registerSchemesAsPrivileged([{scheme:"senda-trade",privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 app.enableSandbox();
 let log;
@@ -111,6 +112,18 @@ handle("research",async(kind,id,tf,input)=>{
   return log.append(logReceipt(kind,context,result,now));
 });
 handle("researchHistory",async()=>log.recent());
+let nativeBusy=false;
+handle("nativeTape",async(id,pool,tf)=>{
+ const r=listed(id);if(!r.mint||!Object.hasOwn(frameMap,tf)||nativeBusy)throw Error("Select a supported mint/timeframe; another scan may be running");
+ nativeBusy=true;
+ const endpoint=process.env.SENDA_SOLANA_RPC_URL||"https://api.mainnet-beta.solana.com";
+ try{
+  const u=new URL(endpoint);if(u.protocol!=="https:"||u.username||u.password)throw Error("HTTPS RPC required");
+  const rpc=async(method,params)=>{const reply=await json(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},12000);if(reply.error||reply.id!==1||!Object.hasOwn(reply,"result"))throw Error("RPC "+method+" failed");return reply.result;};
+  const genesis=await rpc("getGenesisHash",[]);if(genesis!=="5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d")throw Error("RPC is not Solana mainnet");
+  return await nativeSample(rpc,{pool,mint:r.mint,seconds:{"5m":300,"15m":900,"1H":3600,"4H":14400,"1D":86400}[tf],limit:30});
+ }finally{nativeBusy=false;}
+});
 const pages={trade:"/invest",perps:"/invest",predictions:"/social/events",agents:"/agents",liquify:"/liquify",payments:"/payments",portfolio:"/vault",wallet:"/wallet"};
 handle("open",async(key)=>{if(!Object.hasOwn(pages,key)) throw Error("Unknown service");await shell.openExternal(SENDA+pages[key]);});
 async function createWindow(){
