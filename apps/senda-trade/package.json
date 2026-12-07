@@ -1,0 +1,44 @@
+{
+  "name": "senda-trade",
+  "version": "0.1.0-alpha.1",
+  "description": "Independent Senda professional trading workstation",
+  "author": "Senda",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test core.test.mjs",
+    "check": "node --check main.mjs && node --check core.mjs && node --check renderer.mjs && node --check preload.cjs",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.senda.trade",
+    "productName": "Senda Trade",
+    "files": [
+      "main.mjs",
+      "core.mjs",
+      "preload.cjs",
+      "renderer.mjs",
+      "index.html",
+      "styles.css",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}

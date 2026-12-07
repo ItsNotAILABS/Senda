@@ -1,0 +1,10 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {SOL,USDC,marketRows,candles,quoteIntent,quoteReceipt,quoteFresh,route,evidence} from "./core.mjs";
+const now=1700000000000, intent=quoteIntent(SOL,25,"buy");
+const q={side:"buy",inMint:USDC,outMint:SOL,inAmount:"25000000",outAmount:"100000000",out:.1,slippageBps:100,priceImpactPct:"0.01",offered:true,listed:true,sane:true};
+test("market rows do not seed prices",()=>{assert.deepEqual(marketRows(null,null),[]);assert.deepEqual(marketRows({rows:[{id:"a",symbol:"A",usd:0}]},null),[]);});
+test("valid quote is bound to intent, expiry and pair",()=>{const r=quoteReceipt(intent,q,now);assert.equal(quoteFresh(r,now+19999),true);assert.equal(quoteFresh(r,now+20000),false);assert.equal(route(r,now),"https://jup.ag/swap/"+USDC+"-"+SOL);assert.throws(()=>route(r,now+20000));});
+test("reject quote mismatches and unoffered handoff",()=>{assert.throws(()=>quoteReceipt(intent,{...q,outMint:USDC},now));assert.throws(()=>quoteReceipt(intent,{...q,inAmount:"26000000"},now));assert.throws(()=>quoteReceipt(intent,{...q,slippageBps:101},now));assert.throws(()=>route(quoteReceipt(intent,{...q,offered:false},now),now));});
+test("validate intent size",()=>{for(const n of [0,5001,NaN,Infinity,1.001])assert.throws(()=>quoteIntent(SOL,n,"buy"));assert.throws(()=>quoteIntent(USDC,1,"buy"));assert.throws(()=>quoteIntent(SOL,1,"short"));});
+test("actual candles only, sorted and deduplicated",()=>{const raw=[[100,2,4,1,3,5],[99,1,2,1,2,7],[100,2,4,1,3,5],[101,5,2,1,3,8],[102,1,2,1,2,-5],[103,1,2,1,2,null]];const bars=candles(raw,now);assert.equal(bars.length,2);assert.equal(bars[0].t,99);assert.equal(evidence(bars).volumeUsd,12);assert.equal(evidence(bars).windowReturnPct,50);});
