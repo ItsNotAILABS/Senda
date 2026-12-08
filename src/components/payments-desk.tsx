@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { addressRisk } from "@/lib/address-risk";
 import { toast } from "sonner";
 import { ArrowDownLeft, ArrowUpRight, Bluetooth, Link2, Plus, RefreshCw } from "lucide-react";
 import { AddMoneyScreen } from "@/components/add-money";
@@ -243,6 +244,7 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
   }, [to, usd, memo]);
   const shown = !Number.isFinite(usd) || usd <= 0 ? "$0" : Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`;
   const dest = to.trim();
+  const risk = dest.length >= 32 ? addressRisk(dest) : null;
   const short = !dest ? "—" : dest.length <= 12 ? dest : `${dest.slice(0, 4)}…${dest.slice(-4)}`;
 
   function pickUsd(n: number) {
@@ -322,6 +324,7 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
       <label className="mt-3 block text-xs text-subtle">
         Their Solana address
         <input value={to} onChange={(e) => setTo(e.target.value)} className={`${field} mt-1 font-mono`} placeholder="Address" />
+        {risk ? <span className={`mt-2 block ${risk.stop ? "text-down" : "text-subtle"}`}>{risk.line}</span> : null}
       </label>
       <label className="mt-3 block text-xs text-subtle">
         Note
@@ -345,7 +348,7 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
       <div className="mt-4 flex flex-col gap-2">
         <button
           type="button"
-          disabled={busy || !(usd > 0) || !dest}
+          disabled={busy || !(usd > 0) || !dest || risk?.stop === true}
           onClick={() => void send()}
           className="min-h-12 w-full rounded-full bg-accent px-5 text-base font-semibold text-accent-fg disabled:opacity-50"
         >

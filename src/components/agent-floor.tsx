@@ -5,7 +5,11 @@ import { parseSpawn } from "@/lib/agent-spawn";
 import { recentMemories } from "@/lib/agent-memory";
 import { createWorker, dropWorker, listWorkers, logWorker, patchWorker, type Worker } from "@/lib/agent-workspace";
 import { impactPct, outUi, quoteJup } from "@/lib/jup-exec";
-import { connectPhantom } from "@/lib/phantom";
+import { laneLine } from "@/lib/lane";
+import { connectPhantom, rpc } from "@/lib/phantom";
+import { phoenixBook, type PhoenixMarket } from "@/lib/phoenix-book";
+import { hlBook } from "@/lib/hl-book";
+import { SLOT_MS } from "@/lib/slot";
 import { agentStake, fundPurse, loadClearing } from "@/lib/clearing";
 import { payUsdc } from "@/lib/solana-pay";
 import { runPrestock } from "@/lib/prestock";
@@ -51,6 +55,68 @@ function stamp(at: string) {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+
+function phoenixLine(row: PhoenixMarket, side: string, size: string): string {
+  const mark = row.mark > 0 ? `$${row.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "not priced";
+  return [
+    `${row.symbol} perpetual, ${side}.`,
+    `Mark ${mark}. Max ${row.leverage}×. ${row.isolated ? "Isolated." : "That market is not isolated-only."}`,
+    `Size ${size}.`,
+    "Preview only. This agent cannot send a Phoenix order. Your wallet still signs it, on the trade ticket.",
+  ].join("\n");
+}
+
+async function phoenixPreview(text: string): Promise<string | null> {
+  if (!/\bphoenix\b/i.test(text)) return null;
+  const rows = await phoenixBook();
+  const order = text.match(/\b(buy|sell|long|short)\b(?:\s+\$?([\d.]+))?\s+([A-Za-z]{2,12})\b/i);
+  if (order) {
+    const symbol = order[3].toUpperCase();
+    const row = rows.find((item) => item.symbol.toUpperCase() === symbol);
+    if (!row) return `${symbol} is not on the Phoenix book. Nothing was prepared.`;
+    return phoenixLine(row, /sell|short/i.test(order[1]) ? "short" : "long", order[2] ? order[2] : "not set");
+  }
+  const named = text.match(/\bphoenix\s+([A-Za-z]{2,12})\b/i);
+  if (named && !/^(book|markets)$/i.test(named[1])) {
+    const row = rows.find((item) => item.symbol.toUpperCase() === named[1].toUpperCase());
+    if (!row) return `${named[1].toUpperCase()} is not on the Phoenix book.`;
+    return `${row.symbol} · ${row.name}\nMark ${row.mark > 0 ? `$${row.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "—"}\n${row.leverage}× · ${row.kind}\nRead only.`;
+  }
+  const top = rows.filter((row) => row.mark > 0).slice(0, 8);
+  if (!top.length) return "Phoenix did not return a book.";
+  return `${top.map((row) => `${row.symbol}  $${row.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}  ${row.leverage}×`).join("\n")}\n\nSay short SOL on Phoenix for a preview. Nothing here signs.`;
+}
+
+const BOOKS = [
+  "Phoenix — Solana perps. Say phoenix, or short SOL on Phoenix.",
+  "Hyperliquid — crypto, gold, FX, indexes. Say hl GOLD.",
+  "Liquify — Jupiter against Raydium, ranked by raw output. Say route SOL.",
+  "A preview never signs. A spot buy still waits for your wallet.",
+].join("\n");
+
+async function hlPreview(text: string): Promise<string | null> {
+  if (!/\bhyperliquid\b|\bhl\b/i.test(text)) return null;
+  const rows = await hlBook();
+  const order = text.match(/\b(buy|sell|long|short)\b(?:\s+\$?([\d.]+))?\s+([A-Za-z0-9]{2,12})\b/i);
+  const named = text.match(/\b(?:hyperliquid|hl)\s+([A-Za-z0-9]{2,12})\b/i);
+  const symbol = (order?.[3] || named?.[1] || "").toUpperCase();
+  if (symbol && !/^(BOOK|MARKETS)$/.test(symbol)) {
+    const row = rows.find((item) => item.label.toUpperCase() === symbol || item.id.toUpperCase() === symbol);
+    if (!row) return `${symbol} is not on the Hyperliquid book this desk read.`;
+    const mark = row.mark > 0 ? `$${row.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "not priced";
+    const side = order ? (/sell|short/i.test(order[1]) ? "short" : "long") : "read";
+    return [
+      `${row.label} on Hyperliquid, ${row.kind}.`,
+      `Mark ${mark}. Max ${row.maxLeverage}×.${row.funding != null ? ` Funding ${row.funding}.` : ""}`,
+      side === "read" ? "Read only." : `You said ${side}${order?.[2] ? `, size ${order[2]}` : ""}.`,
+      "Preview only. Hyperliquid clears it. This agent cannot send it.",
+    ].join("\n");
+  }
+  const top = rows.filter((row) => row.mark > 0).slice(0, 8);
+  if (!top.length) return "Hyperliquid did not return a book.";
+  return `${top.map((row) => `${row.label}  $${row.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}  ${row.kind}`).join("\n")}\n\nSay hl GOLD for one market. Nothing here signs.`;
 }
 
 export function AgentFloor({ names }: { names: HouseListing[] }) {
@@ -275,6 +341,23 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       patchWorker(row.id, { notes: `${row.notes ? `${row.notes}\n` : ""}${rest}`.slice(0, 4000) });
       return { text: `Filed. ${rest}` };
     }
+    if (op === "books" || op === "desk") return { text: BOOKS };
+    if (op === "route") {
+      const name = book.find((n) => n.symbol.toLowerCase() === rest.split(/\s+/)[0]?.toLowerCase());
+      if (!name) return { text: "Name a symbol on the book. Example: route SOL" };
+      return { text: await laneLine(name.mint, name.symbol, row.maxUsd || 25, "buy") };
+    }
+    if (op === "slot") {
+      const started = performance.now();
+      const slot = await rpc("getSlot", [{ commitment: "processed" }]);
+      const ms = Math.round(performance.now() - started);
+      return { text: `Slot ${String(slot)}. The read took ${ms} ms. A send uses a processed blockhash. If that read is slower than ${SLOT_MS} ms, it asks again before the wallet signs.` };
+    }
+    const phoenix = await phoenixPreview(op === "phoenix" || op === "perps" ? `phoenix ${rest}` : text);
+    if (phoenix && (op === "phoenix" || op === "perps" || /\bphoenix\b/i.test(text))) return { text: phoenix };
+    const hl = await hlPreview(op === "hl" || op === "hyperliquid" ? `hl ${rest}` : text);
+    if (hl && (op === "hl" || op === "hyperliquid" || /\bhyperliquid\b|\bhl\b/i.test(text))) return { text: hl };
+
     const card = kindOf(row.kind);
     const canTrade = card.trades && row.maxUsd > 0;
     const usd = canTrade ? dollarsIn(text, row.maxUsd) : 0;
@@ -571,7 +654,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
                 <input
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder={`Tell ${selected.name}…   or   make an agent that watches Neuralink`}
+                  placeholder="route SOL, phoenix, hl GOLD, or tell the agent what to do"
                   className="h-14 min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-5 text-base outline-none"
                 />
                 <button type="submit" disabled={working || !draft.trim()} className="h-14 rounded-full bg-white px-5 text-sm font-semibold text-black disabled:opacity-40">

@@ -16,8 +16,11 @@ import { quoteRoute, SOL } from "@/lib/jup-sign";
 import { spendCap } from "@/lib/spend-cap";
 import { deskFeeAccount, sendCut } from "@/lib/desk-fee";
 import { fileFill } from "@/lib/trade-log";
+import { addressRisk, rememberPayee } from "@/lib/address-risk";
+import { priorityIx, slotHash } from "@/lib/slot";
 
 const TOKEN = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+let priority = 5_000;
 const TOKEN_2022 = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 const ATA_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 const MEMO = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
@@ -101,13 +104,9 @@ function u64(amount: bigint): Uint8Array {
 }
 
 async function latestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: number }> {
-  const result = (await rpc("getLatestBlockhash", [{ commitment: "confirmed" }])) as {
-    value?: { blockhash?: string; lastValidBlockHeight?: number };
-  };
-  const hash = result?.value?.blockhash;
-  const last = result?.value?.lastValidBlockHeight;
-  if (!hash || !Number.isSafeInteger(last)) throw new Error("No blockhash.");
-  return { blockhash: hash, lastValidBlockHeight: last as number };
+  const row = await slotHash(rpc);
+  priority = row.microLamports;
+  return { blockhash: row.hash, lastValidBlockHeight: row.lastValidBlockHeight };
 }
 
 async function blockhash(): Promise<string> {
@@ -127,6 +126,8 @@ async function accountExists(address: PublicKey): Promise<boolean> {
  * `deskFee` (from later main) adds an optional TransferChecked desk cut and is returned as `feeUsd`.
  */
 export async function payUsdc(input: { owner: string; to: string; cents?: number; usd?: number; memo?: string; deskFee?: boolean }): Promise<{ signature: string; reference: string; feeUsd: number }> {
+  const risk = addressRisk(input.to);
+  if (risk.stop) throw new Error(risk.line);
   return withWalletExecutionLock(input.owner, async () => {
   let owner: PublicKey;
   let to: PublicKey;
@@ -240,7 +241,7 @@ export async function payUsdc(input: { owner: string; to: string; cents?: number
   const tx = new Transaction();
   tx.feePayer = owner;
   tx.recentBlockhash = latest.blockhash;
-  tx.add(...ix);
+  tx.add(priorityIx(priority), ...ix);
   // Journal the signed transaction's signature before it is broadcast; the receipt is the chain confirmation.
   const { signature } = await journaledSend({
     storage: window.localStorage,
@@ -251,6 +252,7 @@ export async function payUsdc(input: { owner: string; to: string; cents?: number
     rpc,
   });
   fileFill({ owner: input.owner, symbol: "USDC", side: "send", usd: cents / 100, mint: USDC_MINT.toBase58(), signature });
+  rememberPayee(input.to);
   return { signature, reference: reference.toBase58(), feeUsd };
   });
 }
@@ -316,7 +318,7 @@ export async function payToken(input: { owner: string; to: string; mint: string;
   const tx = new Transaction();
   tx.feePayer = owner;
   tx.recentBlockhash = await blockhash();
-  tx.add(...ix);
+  tx.add(priorityIx(priority), ...ix);
   const signature = await signAndBroadcast(tx);
   fileFill({ owner: input.owner, symbol: input.symbol, side: "send", usd: amount, mint: input.mint, signature });
   return { signature };
@@ -355,7 +357,7 @@ export async function paySol(input: { owner: string; to: string; sol: number }):
   const tx = new Transaction();
   tx.feePayer = owner;
   tx.recentBlockhash = latest.blockhash;
-  tx.add(SystemProgram.transfer({ fromPubkey: owner, toPubkey: to, lamports }));
+  tx.add(priorityIx(priority), SystemProgram.transfer({ fromPubkey: owner, toPubkey: to, lamports }));
   const { signature } = await journaledSend({
     storage: window.localStorage,
     draft: { ...journalDraft, lastValidBlockHeight: latest.lastValidBlockHeight },
@@ -434,7 +436,7 @@ export async function payBatch(input: { owner: string; rows: { to: string; usd: 
   const tx = new Transaction();
   tx.feePayer = owner;
   tx.recentBlockhash = await blockhash();
-  tx.add(...ix);
+  tx.add(priorityIx(priority), ...ix);
   const signature = await signAndBroadcast(tx);
   fileFill({ owner: input.owner, symbol: "USDC", side: "send", usd: sum, mint: USDC_MINT.toBase58(), signature });
   return signature;
@@ -491,7 +493,7 @@ export async function payMint(input: { owner: string; to: string; mint: string; 
   const tx = new Transaction();
   tx.feePayer = owner;
   tx.recentBlockhash = await blockhash();
-  tx.add(...ix);
+  tx.add(priorityIx(priority), ...ix);
   const signature = await signAndBroadcast(tx);
   fileFill({ owner: input.owner, symbol: "SPL", side: "send", usd: input.usd || 0, mint: input.mint, signature });
   return signature;
