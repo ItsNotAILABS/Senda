@@ -4,11 +4,11 @@
  * Source: https://docs.bitso.com/bitso-payouts-funding/reference/createwithdrawal
  * Never call with agent/browser supplied approval flags or recipient data.
  */
-import {createHmac,createHash} from "node:crypto";
+import {createHmac} from "node:crypto";
 const HOST=Object.freeze({stage:"https://api-stage.bitso.com",production:"https://api.bitso.com"});
 const ROUTE="/v3/withdrawals";
 const IDENT=/^[A-Za-z0-9_-]{8,40}$/;
-const DECIMAL=/^[1-9][0-9]{0,8}$/;
+const REMITTANCE=/^[A-Za-z0-9._:-]{1,64}$/;
 export function validClabe(value){
  if(typeof value!=="string"||!/^[0-9]{18}$/.test(value)||value.startsWith("710"))return false;
  const weights=[3,7,1];
@@ -32,12 +32,21 @@ export function prepareMxnClabePayout(record,now=Date.now()){
    record.beneficiaryVerified!==true||record.fundsReserved!==true||
    record.fxQuoteVerified!==true||record.disclosuresAcknowledged!==true||
    record.transferType!=="licensed-remittance"||
+   !REMITTANCE.test(record.remittanceId||"")||
+   typeof record.remittanceIssuerName!=="string"||!record.remittanceIssuerName.trim()||
+   record.remittanceIssuerName.length>120||
+   typeof record.remittanceForeignSp!=="string"||!record.remittanceForeignSp.trim()||
+   record.remittanceForeignSp.length>120||
    !Number.isSafeInteger(record.quoteExpiresAtMs)||record.quoteExpiresAtMs<=now||
    record.quoteExpiresAtMs>now+3600000)
    throw Error("PAYOUT_NOT_AUTHORIZED");
  const amount=pesosFromMinor(record.amountMinor);
  const body={currency:"mxn",protocol:"clabe",amount,
-  beneficiary:record.beneficiary.trim(),clabe:record.clabe,origin_id:record.originId};
+  beneficiary:record.beneficiary.trim(),clabe:record.clabe,origin_id:record.originId,
+  payment_type:"spei_incoming_remittance_type",
+  remittance_id:record.remittanceId,
+  remittance_issuer_name:record.remittanceIssuerName.trim(),
+  remittance_foreign_sp:record.remittanceForeignSp.trim()};
  if(typeof record.rfc==="string"&&/^[A-Z&Ñ]{3,4}[0-9]{6}[A-Z0-9]{3}$/.test(record.rfc))
   body.rfc=record.rfc;
  if(typeof record.notesRef==="string"&&record.notesRef.length<=40)
@@ -51,18 +60,20 @@ export function signBitsoPost({key,secret,nonce,jsonBody}){
  const digest=createHmac("sha256",secret).update(String(nonce)+"POST"+ROUTE+jsonBody).digest("hex");
  return "Bitso "+key+":"+nonce+":"+digest;
 }
-function redact(record){
+function redact(record,fingerprintKey){
+ if(typeof fingerprintKey!=="string"||fingerprintKey.length<32)throw Error("FINGERPRINT_SECRET_REQUIRED");
  return {transferId:record.transferId,originId:record.originId,
-  recipientFingerprint:createHash("sha256").update(record.clabe).digest("hex").slice(0,20)};
+  recipientFingerprint:createHmac("sha256",fingerprintKey).update(record.clabe).digest("hex").slice(0,20)};
 }
 export function createBitsoMxnPayoutService({
  environment="stage",key,secret,nonceFactory,loadAuthorizedTransfer,
  reserveIdempotency,recordSubmission,fetchImpl=globalThis.fetch,
- livePayoutEnabled=false,now=Date.now
+ fingerprintKey,livePayoutEnabled=false,now=Date.now
 }={}){
  if(!Object.hasOwn(HOST,environment)||typeof nonceFactory!=="function"||
   typeof loadAuthorizedTransfer!=="function"||typeof reserveIdempotency!=="function"||
-  typeof recordSubmission!=="function"||typeof fetchImpl!=="function")throw Error("PAYOUT_SERVICE_INCOMPLETE");
+  typeof recordSubmission!=="function"||typeof fetchImpl!=="function"||
+  typeof fingerprintKey!=="string"||fingerprintKey.length<32)throw Error("PAYOUT_SERVICE_INCOMPLETE");
  if(environment==="production"&&livePayoutEnabled!==true)throw Error("PRODUCTION_BITSO_PAYOUTS_DISABLED");
  if(livePayoutEnabled!==true)throw Error("BITSO_PAYOUTS_DISABLED");
  return Object.freeze({
@@ -74,8 +85,12 @@ export function createBitsoMxnPayoutService({
    const body=prepareMxnClabePayout(record,now());
    if(record.transferId!==transferId)throw Error("TRANSFER_ID_MISMATCH");
    const reserved=await reserveIdempotency({transferId,originId:body.origin_id,
-    recipientFingerprint:redact(record).recipientFingerprint});
+    recipientFingerprint:redact(record,fingerprintKey).recipientFingerprint});
    if(reserved!==true)return {status:"DUPLICATE_OR_IN_FLIGHT",transferId,submitted:false};
+   // Durable attempt journal MUST be written before network submission.
+   // If a process crashes after this marker, reconcile origin_id. Never blind retry.
+   await recordSubmission({...redact(record,fingerprintKey),status:"SUBMISSION_STARTED",
+    submitted:false,verifiedDelivered:false,retryAllowed:false});
    const serialized=JSON.stringify(body);
    let outcome;
    try{
@@ -99,7 +114,7 @@ export function createBitsoMxnPayoutService({
     // A timeout after POST may mean money moved. Never retry blindly.
     outcome={status:"SUBMISSION_OUTCOME_UNCERTAIN",submitted:true,retryAllowed:false};
    }
-   await recordSubmission({...redact(record),...outcome,verifiedDelivered:false});
+   await recordSubmission({...redact(record,fingerprintKey),...outcome,verifiedDelivered:false});
    return {...outcome,transferId,verifiedDelivered:false};
   }
  });
