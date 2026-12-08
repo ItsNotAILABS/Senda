@@ -1,31 +1,41 @@
 import unittest
 
-from senda.agent_bill import Chain, bill_body, checkpoint_due, entry_hash
+from senda.agent_bill import Chain, atoms_from_usd, bill, b58decode, checkpoint_due, entry_hash, read_bill, verify_chain
+
+MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+VECTOR = "ec82887b416463d9fbca755ebf5dc90a8b97cb6fee8cd9ed08fa1f90baa5442b5ed732824c2c13007298b3b4f4d69de746a45e81d8d44b7ed634d0ca4ecd1a69"
 
 
-class AgentBillTest(unittest.TestCase):
-    def test_shared_vector(self):
-        body = bill_body("platform", "Desk", "pay", "100000", "/agents")
-        first = entry_hash(1, "0" * 128, body)
-        second = entry_hash(1, "0" * 128, body)
-        self.assertEqual(
-            first,
-            "8b21ac7c5e83da745ed3121518900c5dc6cb5edb657fa69561ecb6767e2d72abe078478dab98ff38e701a34b208aa8078c4e432c1572bf5bed07b675fd3cc5a9",
-        )
-        self.assertEqual(len(first), 128)
-        self.assertNotEqual(first, entry_hash(2, "0" * 128, body))
+class AgentBillV1Test(unittest.TestCase):
+    def test_cents_and_the_mint(self):
+        self.assertEqual(atoms_from_usd("1.00"), "1000000")
+        self.assertEqual(atoms_from_usd("0.10"), "100000")
+        self.assertEqual(atoms_from_usd("100"), "100000000")
+        with self.assertRaises(ValueError):
+            atoms_from_usd("100.01")
+        self.assertEqual(len(b58decode(MINT)), 32)
 
-    def test_chain_links_and_the_hundredth_is_a_checkpoint(self):
+    def test_the_official_bill_hashes_with_the_other_languages(self):
+        body = bill("platform", "Desk", MINT, "1000000", "/agents")
+        self.assertEqual(read_bill(body)["amount"], "1000000")
+        self.assertEqual(entry_hash(1, "0" * 128, body), VECTOR)
+        with self.assertRaises(ValueError):
+            bill("nope", "Desk", MINT, "1000000", "/agents")
+        with self.assertRaises(ValueError):
+            bill("platform", "Desk", "pay", "1000000", "/agents")
+
+    def test_a_broken_link_is_refused(self):
         book = Chain()
-        first = book.append(bill_body("third-party", "Outside", "pay", "100000", "/agents"))
-        second = book.append(bill_body("platform", "Desk", "pay", "100000", "/agents", "sig"))
+        first = book.append(bill("platform", "Desk", MINT, "1000000", "/agents"))
+        second = book.append(bill("third-party", "Outside", MINT, "100000", "/agents"))
         self.assertEqual(second["prev"], first["hash"])
+        verify_chain(book.rows)
+        broken = dict(second)
+        broken["prev"] = "1" * 128
+        with self.assertRaises(ValueError):
+            verify_chain([first, broken])
         self.assertFalse(checkpoint_due(99))
         self.assertTrue(checkpoint_due(100))
-
-    def test_a_bad_link_is_refused(self):
-        with self.assertRaises(ValueError):
-            entry_hash(1, "00", "body")
 
 
 if __name__ == "__main__":

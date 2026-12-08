@@ -10,5 +10,7 @@ export { scoreAgent } from "./verify.ts";
 export type { AgentCheck, AgentVerify, VerifyFacts } from "./verify.ts";
 export { appendAudit, auditPublicKey, checkpointDue, entryHash, loadAudit, signCheckpoint, verifyCheckpoint } from "./audit.ts";
 export type { AuditCheckpoint, AuditEntry } from "./audit.ts";
+export { SCHEMA, GENESIS, atomsFromUsd, readBill, verifyChain, writeBill } from "./v1.ts";
+export type { BillV1, ChainRow } from "./v1.ts";
 export { acceptBill, billBody, prepareBill } from "./sdk.ts";
 export type { AgentKind } from "./sdk.ts";

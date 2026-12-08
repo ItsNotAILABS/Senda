@@ -9,7 +9,8 @@ mod book;
 mod cover;
 mod pay;
 
-pub use agent_bill::{bill_body, checkpoint_due, entry_hash};
+pub use agent_bill::{atoms_from_usd, bill, checkpoint_due, entry_hash, genesis, verify_chain};
+pub use book::{cheapest, premium, Name};
 pub use cover::{CoverKind, CoverTerms};
 pub use pay::{memo, transfer, usd_to_atoms, Pay, TOKEN_PROGRAM, USDC_MINT};
 
