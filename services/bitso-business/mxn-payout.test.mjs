@@ -7,16 +7,18 @@ const now=1800000000000;
 const transferId="transfer-xyz-123";
 const exampleClabe="646180110400000007";
 const record={transferId,originId:"senda-abc-987",
+ remittanceId:"remittance-abc-987",remittanceIssuerName:"Jane Smith",
+ remittanceForeignSp:"Authorized U.S. Remittance Partner",
  clabe:exampleClabe,beneficiary:"Juan Perez",currency:"MXN",protocol:"clabe",
  verifiedProviderId:"bitso-business",approvalState:"owner-authorized",
  partnerEntitlementVerified:true,complianceVerified:true,
  beneficiaryVerified:true,fundsReserved:true,fxQuoteVerified:true,
  disclosuresAcknowledged:true,transferType:"licensed-remittance",
  quoteExpiresAtMs:now+60000,amountMinor:"5000"};
-const key="bitso-test-key",secret="a".repeat(48);
+const key="bitso-test-key",secret="a".repeat(48),fingerprintKey="local-test-payout-fingerprint-secret-2026";
 function make(options={}){const ledger=[],calls=[];let reservations=0;
  const service=createBitsoMxnPayoutService({
-  environment:"stage",key,secret,now:()=>now,livePayoutEnabled:true,
+  environment:"stage",key,secret,fingerprintKey,now:()=>now,livePayoutEnabled:true,
   nonceFactory:()=>String(1800000000000+reservations),
   loadAuthorizedTransfer:async()=>options.record||record,
   reserveIdempotency:async()=>{reservations++;return options.allowReserve===false?false:true},
@@ -45,11 +47,13 @@ test("request uses Bitso taxonomy and exact signed JSON body",async()=>{
  const result=await service.submit(transferId);
  assert.equal(result.status,"PROVIDER_ACCEPTED_PENDING_RECONCILIATION");
  assert.equal(result.verifiedDelivered,false);
- assert.equal(calls.length,1);assert.equal(ledger.length,1);
+ assert.equal(calls.length,1);assert.equal(ledger.length,2);
  assert.equal(calls[0].url,"https://api-stage.bitso.com/v3/withdrawals");
  const body=JSON.parse(calls[0].request.body);
  assert.deepEqual(body,{currency:"mxn",protocol:"clabe",amount:"50.00",
-  beneficiary:"Juan Perez",clabe:exampleClabe,origin_id:"senda-abc-987"});
+  beneficiary:"Juan Perez",clabe:exampleClabe,origin_id:"senda-abc-987",
+  payment_type:"spei_incoming_remittance_type",remittance_id:"remittance-abc-987",
+  remittance_issuer_name:"Jane Smith",remittance_foreign_sp:"Authorized U.S. Remittance Partner"});
  const signed=calls[0].request.headers.Authorization;
  const expected="Bitso "+key+":1800000000001:"+
   createHmac("sha256",secret).update("1800000000001POST/v3/withdrawals"+calls[0].request.body).digest("hex");
@@ -66,11 +70,12 @@ test("a transport timeout is outcome-uncertain and cannot auto retry",async()=>{
  const result=await service.submit(transferId);
  assert.equal(result.status,"SUBMISSION_OUTCOME_UNCERTAIN");
  assert.equal(result.retryAllowed,false);
- assert.equal(ledger[0].verifiedDelivered,false);
+ assert.equal(ledger.at(-1).verifiedDelivered,false);
 });
 test("denies unauthorized or expired outbound requests",async()=>{
  for(const patch of [{approvalState:"agent-self-approved"},{fundsReserved:false},
-  {partnerEntitlementVerified:false},{quoteExpiresAtMs:now-100},{clabe:"111"}]){
+  {partnerEntitlementVerified:false},{quoteExpiresAtMs:now-100},{clabe:"111"},
+  {remittanceId:""},{remittanceIssuerName:""},{remittanceForeignSp:""}]){
   const {service,calls}=make({record:{...record,...patch}});
   await assert.rejects(()=>service.submit(transferId));
   assert.equal(calls.length,0);
@@ -78,7 +83,7 @@ test("denies unauthorized or expired outbound requests",async()=>{
 });
 test("no payout module can be used without explicit entitlement flag",()=>{
  assert.throws(()=>createBitsoMxnPayoutService({
-  environment:"production",key,secret,livePayoutEnabled:false,
+  environment:"production",key,secret,fingerprintKey,livePayoutEnabled:false,
   nonceFactory:()=>String(now),loadAuthorizedTransfer:async()=>record,
   reserveIdempotency:async()=>true,recordSubmission:async()=>{}
  }));
