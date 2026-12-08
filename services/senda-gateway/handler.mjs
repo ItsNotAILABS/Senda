@@ -26,7 +26,7 @@ export async function handleService(request,{env=process.env,queryFactory,dispat
  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??""))
   return json(415,{ok:false,code:"JSON_REQUIRED",requestId});
  let body;try{body=await parse(request);}catch(e){
-  return json(e instanceof SendaGatewayError?e.status:400,{ok:false,code:e.code??"BAD_REQUEST",requestId});}
+  return json(e instanceof SendaGatewayError?e.status:400,{ok:false,code:e instanceof SendaGatewayError?e.code:"BAD_REQUEST",requestId});}
  const scope=scopeFor(body.action);
  if(!scope)return json(404,{ok:false,code:"ACTION_NOT_FOUND",requestId});
  let query,principal;try{
