@@ -7,7 +7,7 @@ import {researchLog,logReceipt,hash} from "./research-log.mjs";
 import {nativeSample} from "./native-tape.mjs";
 import {archiveSample} from "./tape-store.mjs";
 const HERE=import.meta.dirname, ORIGIN="senda-trade://app", API=SENDA+"/api/agent", GECKO="https://api.geckoterminal.com/api/v2/networks/solana";
-const ASSETS=new Set(["/index.html","/styles.css","/renderer.mjs","/chart-tools.mjs"]);
+const ASSETS=new Set(["/index.html","/styles.css","/renderer.mjs","/chart-tools.mjs","/market-math.mjs","/pro-chart.mjs"]);
 protocol.registerSchemesAsPrivileged([{scheme:"senda-trade",privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 app.enableSandbox();
 let log;
