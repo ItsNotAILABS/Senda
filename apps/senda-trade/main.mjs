@@ -5,6 +5,7 @@ import { SENDA,SOL,marketRows,candles,isAddress,quoteIntent,quoteReceipt,route,e
 import {backtest,advisor} from "./strategy.mjs";
 import {researchLog,logReceipt,hash} from "./research-log.mjs";
 import {nativeSample} from "./native-tape.mjs";
+import {archiveSample} from "./tape-store.mjs";
 const HERE=import.meta.dirname, ORIGIN="senda-trade://app", API=SENDA+"/api/agent", GECKO="https://api.geckoterminal.com/api/v2/networks/solana";
 const ASSETS=new Set(["/index.html","/styles.css","/renderer.mjs","/chart-tools.mjs"]);
 protocol.registerSchemesAsPrivileged([{scheme:"senda-trade",privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
@@ -119,9 +120,9 @@ handle("nativeTape",async(id,pool,tf)=>{
  const endpoint=process.env.SENDA_SOLANA_RPC_URL||"https://api.mainnet-beta.solana.com";
  try{
   const u=new URL(endpoint);if(u.protocol!=="https:"||u.username||u.password)throw Error("HTTPS RPC required");
-  const rpc=async(method,params)=>{const reply=await json(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},12000);if(reply.error||reply.id!==1||!Object.hasOwn(reply,"result"))throw Error("RPC "+method+" failed");return reply.result;};
+  const deadline=Date.now()+45000;const rpc=async(method,params)=>{if(Date.now()>=deadline)throw Error("Native scan time budget reached");const reply=await json(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},12000);if(reply.error||reply.id!==1||!Object.hasOwn(reply,"result"))throw Error("RPC "+method+" failed");return reply.result;};
   const genesis=await rpc("getGenesisHash",[]);if(genesis!=="5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d")throw Error("RPC is not Solana mainnet");
-  return await nativeSample(rpc,{pool,mint:r.mint,seconds:{"5m":300,"15m":900,"1H":3600,"4H":14400,"1D":86400}[tf],limit:30});
+  const sample=await nativeSample(rpc,{pool,mint:r.mint,seconds:{"5m":300,"15m":900,"1H":3600,"4H":14400,"1D":86400}[tf],limit:30});return await archiveSample(join(app.getPath("userData"),"native-tape"),sample);
  }finally{nativeBusy=false;}
 });
 const pages={trade:"/invest",perps:"/invest",predictions:"/social/events",agents:"/agents",liquify:"/liquify",payments:"/payments",portfolio:"/vault",wallet:"/wallet"};

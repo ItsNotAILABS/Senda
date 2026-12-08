@@ -1,0 +1,2 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {indicators,oscillators,viewport} from "./chart-tools.mjs";
+test("constant series and warmup",()=>{const bars=Array.from({length:40},(_,i)=>({t:i,c:5,v:10,baseVolume:2}));const x=indicators(bars),o=oscillators(bars);assert.equal(x[18].sma,null);assert.equal(x[19].sma,5);assert.equal(x[39].upper,5);assert.equal(x[39].vwap,5);assert.equal(o[13].rsi,null);assert.equal(o[14].rsi,50);assert.equal(o[39].hist,0);assert.deepEqual(viewport(100,20,10),{start:70,end:90});});
