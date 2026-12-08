@@ -7,7 +7,8 @@ const discriminator=createHash("sha256").update("event:SwapEvent").digest().suba
 export function decodeSwap(data){
  const b=Buffer.from(data,"base64");
  // Current Raydium CPMM SwapEvent schema; reject other versions rather than guess.
- if(b.length!==170||!b.subarray(0,8).equals(discriminator)||b[88]>1||b[169]>1)return null;
+ if(b.length<8||!b.subarray(0,8).equals(discriminator))return null;
+ if(b.length!==170||b[88]>1||b[169]>1)throw Error("Unsupported SwapEvent layout");
  return {pool:key58(b.subarray(8,40)),inputRaw:b.readBigUInt64LE(56),outputRaw:b.readBigUInt64LE(64),inputFee:b.readBigUInt64LE(72),outputFee:b.readBigUInt64LE(80),inputMint:key58(b.subarray(89,121)),outputMint:key58(b.subarray(121,153))};
 }
 export function extractPrints(tx,{pool,mint,decimals,signature,slot,index}){
