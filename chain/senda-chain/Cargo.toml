@@ -6,3 +6,4 @@ description = "USDC pay and cover terms for the Senda desk. No program id. The w
 license = "MIT"
 
 [dependencies]
+sha2 = "0.10"

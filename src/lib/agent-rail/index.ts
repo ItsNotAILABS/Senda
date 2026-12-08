@@ -8,3 +8,7 @@ export { capCheck, tradeCheck } from "./trade.ts";
 export { walletCheck } from "./wallet.ts";
 export { scoreAgent } from "./verify.ts";
 export type { AgentCheck, AgentVerify, VerifyFacts } from "./verify.ts";
+export { appendAudit, auditPublicKey, checkpointDue, entryHash, loadAudit, signCheckpoint, verifyCheckpoint } from "./audit.ts";
+export type { AuditCheckpoint, AuditEntry } from "./audit.ts";
+export { acceptBill, billBody, prepareBill } from "./sdk.ts";
+export type { AgentKind } from "./sdk.ts";

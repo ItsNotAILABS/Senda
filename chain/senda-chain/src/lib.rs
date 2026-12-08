@@ -4,11 +4,12 @@
 //! A cover is the same transfer with these terms in the memo. There is no
 //! Senda program and no program id. The wallet signs.
 
+mod agent_bill;
 mod book;
 mod cover;
 mod pay;
 
-pub use book::{cheapest, premium, Name};
+pub use agent_bill::{bill_body, checkpoint_due, entry_hash};
 pub use cover::{CoverKind, CoverTerms};
 pub use pay::{memo, transfer, usd_to_atoms, Pay, TOKEN_PROGRAM, USDC_MINT};
 
