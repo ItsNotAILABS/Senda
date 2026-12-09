@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { NativeCandlePanel } from "@/components/native-candle-panel";
 import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
 import { MarketMatrix } from "@/components/market-matrix";
@@ -37,18 +38,6 @@ const TF_LABEL: Record<Tf, string> = {
   "240": "4h",
   "480": "8h",
   "720": "12h",
-};
-const TF_SEC: Record<Tf, number> = {
-  "1": 60,
-  "3": 180,
-  "5": 300,
-  "15": 900,
-  "30": 1800,
-  "60": 3600,
-  "120": 7200,
-  "240": 14400,
-  "480": 28800,
-  "720": 43200,
 };
 const CHARTS = "senda.chart.v1";
 const DRAW = "senda.draw.v1";
@@ -165,17 +154,12 @@ function px(n: number): string {
   return n.toPrecision(4);
 }
 
-function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] {
-  const t = Math.floor(Date.now() / 1000 / bucket) * bucket;
-  if (!base.length) return [{ time: t, open: price, high: price, low: price, close: price }];
-  const last = base[base.length - 1];
-  if (t > last.time) return [...base.slice(-200), { time: t, open: last.close, high: Math.max(last.close, price), low: Math.min(last.close, price), close: price }];
-  if (t < last.time) return base;
-  return [...base.slice(0, -1), { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) }];
-}
-
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
-export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: string; symbol: string; className?: string }) {
+export function PrintChart(props: { mint: string; symbol: string; className?: string }) {
+  const [native,setNative]=useState(false);
+  return <div><div className="flex gap-2 border border-white/10 bg-[#080d13] p-2 text-xs"><button type="button" className={native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(true)}>SENDA Native</button><button type="button" className={!native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(false)}>External reference</button></div>{native?<NativeCandlePanel key={props.mint} {...props}/>:<ReferencePrintChart {...props}/>}</div>;
+}
+function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: string; symbol: string; className?: string }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
   const [state, setState] = useState<"ask" | "empty" | "ready">("ask");
   const [levels, setLevels] = useState<number[]>([]);
@@ -227,7 +211,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         const cached = readBars(mint, span);
         if (cached.length > 1) {
           setBars(cached);
-          setFeed(cached.filter((row) => (row.volume || 0) > 0).length >= 8 ? "jup-chart" : "none");
+          setFeed("none");
           setState("ready");
           setSaved(true);
         } else {
@@ -242,7 +226,6 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   useEffect(() => {
     if (!mint) return;
     let on = true;
-    const bucket = TF_SEC[span];
     const pull = () => {
       void fetch(`https://lite-api.jup.ag/price/v3?ids=${mint}`, { headers: { accept: "application/json" } })
         .then((res) => res.json())
@@ -252,14 +235,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           if (!(price > 0)) return;
           setLivePx((cur) => (Math.abs(cur - price) < price * 0.00005 ? cur : price));
           setFresh(true);
-          const t = Math.floor(Date.now() / 1000 / bucket) * bucket;
-          setBars((cur) => {
-            if (cur.length < 2) return cur;
-            const last = cur[cur.length - 1];
-            if (Math.abs(last.close - price) < price * 0.00005 && t <= last.time) return cur;
-            if (t > last.time) return [...cur.slice(-200), { time: t, open: last.close, high: price, low: price, close: price }];
-            return [...cur.slice(0, -1), { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) }];
-          });
+
         })
         .catch(() => undefined);
     };
@@ -274,17 +250,14 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   useEffect(() => {
     if (!mint) return;
     let on = true;
-    const bucket = TF_SEC[span];
     const refresh = () => {
       printBook({ data: { mint, span } })
         .then((loaded) => {
           if (!on || loaded.bars.length < 2) return;
           setFeed(loaded.source);
-          setBars((cur) => {
-            const price = cur.length ? cur[cur.length - 1].close : 0;
-            return price > 0 ? paintLive(loaded.bars, price, bucket) : loaded.bars;
-          });
+          setBars(loaded.bars);
           setState("ready");
+          setSaved(false);
           setFresh(true);
         })
         .catch(() => undefined);
@@ -662,7 +635,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           {state === "ask" ? "Loading" : "No pool candles yet."}
         </div>
       )}
-      {state === "ready" ? <MarketMatrix bars={matrixBars} pool={feed !== "none"} source={feed === "none" ? "price-only" : feed} symbol={symbol} /> : null}
+      {state === "ready" ? <MarketMatrix bars={matrixBars} pool={!saved && (feed === "gecko-pool" || feed === "jup-chart")} source={!saved && (feed === "gecko-pool" || feed === "jup-chart") ? feed : "price-only"} symbol={symbol} /> : null}
       {screen ? (
         <div className="fixed inset-0 z-[80] flex flex-col bg-black">
           <div className="flex items-center gap-1 overflow-x-auto px-2 pt-[max(0.35rem,env(safe-area-inset-top))]">

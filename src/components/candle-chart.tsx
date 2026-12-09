@@ -179,9 +179,9 @@ export const CandleChart = forwardRef<ChartHandle, {
         vols.push({ time, value: bar.volume, color: bar.close >= bar.open ? (vivid ? "rgba(198,245,106,0.72)" : "rgba(8,153,129,0.55)") : (vivid ? "rgba(255,93,115,0.72)" : "rgba(242,54,69,0.55)") });
       }
     }
-    const times = data.map((row) => String(row.time));
-    const prev = seen.current ? seen.current.split(",") : [];
-    const grown = prev.length > 0 && times.length >= prev.length && prev.every((t, i) => times[i] === t);
+    const times = data.map((row) => JSON.stringify(row));
+    const prev = seen.current ? seen.current.split("\n") : [];
+    const grown = prev.length > 0 && times.length === prev.length && prev.slice(0,-1).every((t, i) => times[i] === t);
     const tip = data[data.length - 1];
     const ts = chart.current?.timeScale();
     const firstLook = Boolean(fitKey) && fitted.current !== fitKey && data.length > 1;
@@ -189,18 +189,18 @@ export const CandleChart = forwardRef<ChartHandle, {
       (s as ISeriesApi<"Candlestick">).update(tip);
       const vol = vols[vols.length - 1];
       if (vol && vol.time === tip.time) volume.current?.update(vol);
-      seen.current = times.join(",");
+      seen.current = times.join("\n");
     } else if (kind === "line") {
       (s as ISeriesApi<"Line">).setData(closes);
       volume.current?.setData(vols);
-      seen.current = times.join(",");
+      seen.current = times.join("\n");
     } else if (kind === "volume") {
       (s as ISeriesApi<"Histogram">).setData(vols);
-      seen.current = times.join(",");
+      seen.current = times.join("\n");
     } else {
       (s as ISeriesApi<"Candlestick">).setData(data);
       volume.current?.setData(vols);
-      seen.current = times.join(",");
+      seen.current = times.join("\n");
     }
     const close = tip;
     if (close && kind === "candles") {
@@ -209,7 +209,7 @@ export const CandleChart = forwardRef<ChartHandle, {
     }
     if (!(grown && !firstLook) && kind !== "volume") {
       const price = s as ISeriesApi<"Candlestick">;
-      const minMove = precision >= 5 ? 0.00001 : precision >= 3 ? 0.001 : 0.01;
+      const minMove = 10 ** -precision;
       price.applyOptions({ priceFormat: { type: "price", precision, minMove } });
       const nextKey = `${precision}|${levels.join(",")}|${band?.low ?? ""}|${band?.high ?? ""}|${dayOpen}`;
       if (nextKey !== linesKey.current) {
@@ -230,7 +230,7 @@ export const CandleChart = forwardRef<ChartHandle, {
       }
     }
     const chartApi = chart.current;
-    if (chartApi && !grown) {
+    if (chartApi) {
       const keep = new Set(overlays.map((row) => row.id));
       for (const [id, study] of studies.current) {
         if (!keep.has(id)) {
