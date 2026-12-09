@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { NativeCandlePanel } from "@/components/native-candle-panel";
 import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
+import { freshTail } from "@/lib/ohlcv-integrity.mjs";
 import { MarketMatrix } from "@/components/market-matrix";
 import { lineOf, readTape, saveTape } from "@/lib/indicators";
 import { printBook } from "@/lib/print-bars";
@@ -273,7 +274,8 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   }, [mint, span]);
 
   const last = bars.length ? bars[bars.length - 1].close : 0;
-  const tape = readTape(bars);
+  const sourceFresh = freshTail(bars,Number(span)*60) && !saved && (feed==="gecko-pool"||feed==="jup-chart");
+  const tape = sourceFresh ? readTape(bars) : null;
   useEffect(() => {
     if (tape) saveTape(symbol, tape);
   }, [symbol, bars]);
@@ -638,7 +640,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
           {state === "ask" ? "Loading" : "No pool candles yet."}
         </div>
       )}
-      {state === "ready" ? <MarketMatrix bars={matrixBars} pool={!saved && (feed === "gecko-pool" || feed === "jup-chart")} source={!saved && (feed === "gecko-pool" || feed === "jup-chart") ? feed : "price-only"} symbol={symbol} /> : null}
+      {state === "ready" ? <MarketMatrix bars={matrixBars} pool={sourceFresh} source={sourceFresh && (feed === "gecko-pool" || feed === "jup-chart") ? feed : "price-only"} symbol={symbol} /> : null}
       {screen ? (
         <div className="fixed inset-0 z-[80] flex flex-col bg-black">
           <div className="flex items-center gap-1 overflow-x-auto px-2 pt-[max(0.35rem,env(safe-area-inset-top))]">
