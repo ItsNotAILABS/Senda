@@ -30,3 +30,8 @@ Confirm name/ticker and legal classification with qualified counsel, approvals f
 - Repository discovery module: PARTIAL, not yet routed or authenticated.
 - Devnet launch: PARTIAL, script written; no transaction receipt.
 - Mainnet mint, marketplace, owner verification, listings and trading: not implemented.
+
+## Native Ventures desk — second pass
+The existing /launch route retains the original LaunchDesk and adds VenturesDesk. Public GitHub discovery uses a server function; devnet mint inspection uses finalized RPC state; the browser rehearsal requires an injected wallet, explicit DEVNET ONLY consent, a cross-tab lock, rent/fee balance checks, verification of the signed message, and a local journal written before sending. Reconciliation checks finalized transaction credit to the intended wallet and current fixed-supply authorities. The local journal is not a cross-device ledger; do not clear it before checking the signature. The UI has no public mainnet issuance or trading. Wallet/browser compatibility, full typecheck/build, real RPC execution, maintainer consent and public listing remain release gates.
+
+Two isolated Node policy/discovery regression tests passed using local copies; full repository clone and RPC were blocked by DNS. This is not end-to-end certification.
