@@ -157,7 +157,7 @@ function px(n: number): string {
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
 export function PrintChart(props: { mint: string; symbol: string; className?: string }) {
   const [native,setNative]=useState(false);
-  return <div><div className="flex gap-2 border border-white/10 bg-[#080d13] p-2 text-xs"><button type="button" className={native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(true)}>SENDA Native</button><button type="button" className={!native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(false)}>External reference</button></div>{native?<NativeCandlePanel key={props.mint} {...props}/>:<ReferencePrintChart {...props}/>}</div>;
+  return <div><div className="flex gap-2 border border-white/10 bg-[#080d13] p-2 text-xs"><button type="button" className={native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(true)}>SENDA Native</button><button type="button" className={!native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(false)}>External reference</button></div>{native?<NativeCandlePanel key={props.mint} {...props}/>:<ReferencePrintChart key={props.mint} {...props}/>}</div>;
 }
 function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: string; symbol: string; className?: string }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
@@ -195,6 +195,10 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
     if (!mint) return;
     let live = true;
     setBars([]);
+    setFeed("none");
+    setSaved(false);
+    setFresh(false);
+    setHover(null);
     setState("ask");
     printBook({ data: { mint, span } })
       .then((loaded) => {
@@ -258,7 +262,6 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
           setBars(loaded.bars);
           setState("ready");
           setSaved(false);
-          setFresh(true);
         })
         .catch(() => undefined);
     };
@@ -498,9 +501,9 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
         <span className="text-[#787b86]">V <span className="text-[#d1d4dc]">{shown?.volume && shown.volume > 0 ? shown.volume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"}</span></span>
       </div>
       <p className="px-3 pb-1 text-[11px] text-[#787b86]">
-        {livePx > 0 ? `${symbol} is ${px(livePx)} right now. ` : ""}
+        {livePx > 0 ? `${symbol} reference mark: ${px(livePx)}. ` : ""}
         {feed === "gecko-pool" ? "Volume is the Solana pool. " : feed === "jup-chart" ? "Volume is Jupiter’s chart. " : feed === "venue" ? "The Solana pool did not answer. This print is the CoinGecko mark, not the pool. " : ""}
-        The line is {TF_LABEL[span]} bars. The price above them is the live mark.
+        The line is {TF_LABEL[span]} bars. Reference marks do not change the candle OHLC.
       </p>
       {zone ? (
         <div className="flex items-center gap-2 px-3 pb-1 font-mono text-[11px] text-[#089981]">
