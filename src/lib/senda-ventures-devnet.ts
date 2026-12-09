@@ -29,9 +29,14 @@ export async function reconcileVenture(j:MintJournal) {
  if(status.confirmationStatus!=="finalized")return {state:"PENDING" as const};
  const tx=await c.getTransaction(j.signature,{commitment:"finalized",maxSupportedTransactionVersion:0});
  if(!tx||!tx.meta||tx.meta.err)return {state:"UNKNOWN" as const};
+ if(tx.version!=="legacy")throw Error("Unexpected transaction version");
  const keys=tx.transaction.message.getAccountKeys();
  const mint=new PublicKey(j.mint), owner=new PublicKey(j.owner);
  if(!keys.get(0)?.equals(owner)||!Array.from({length:keys.length},(_,i)=>keys.get(i)).some(k=>k?.equals(mint)))throw Error("Receipt does not match mint and signer");
+ const ata=getAssociatedTokenAddressSync(mint,owner);
+ const balances=tx.meta.postTokenBalances??[];
+ const credited=balances.find(b=>b.mint===j.mint&&keys.get(b.accountIndex)?.equals(ata)&&b.owner===j.owner);
+ if(!credited||credited.uiTokenAmount.amount!==j.supply||credited.uiTokenAmount.decimals!==DECIMALS)throw Error("Finalized issuance credit not established");
  const state=await inspectDevnetMint(j.mint);
  if(state.mintAuthority!==null||state.freezeAuthority!==null||state.decimals!==DECIMALS||BigInt(state.supply)>BigInt(j.supply))throw Error("Unexpected mint state");
  return {state:"DEVNET" as const,slot:status.slot,...state};
@@ -63,6 +68,7 @@ export async function launchVentureTest(whole:string, expectedOwner:string, cons
   const expected=bs58.encode(tx.serializeMessage());
   const signed=await p.signTransaction(tx);
   const raw=signed.serialize();
+  if(p.publicKey?.toString()!==expectedOwner)throw Error("Wallet changed during approval");
   const parsed=Transaction.from(raw);
   if(bs58.encode(parsed.serializeMessage())!==expected||!parsed.verifySignatures()||!parsed.signature)throw Error("Wallet returned a different or invalid transaction");
   const signature=bs58.encode(parsed.signature);
