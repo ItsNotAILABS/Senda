@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {LiquifyExecutionDesk} from "@/components/liquify-execution-desk";
 import {compareLiquifyRoutes,type LiquifyV2Comparison} from "@/lib/liquify-v2";
 const W_SOL="So11111111111111111111111111111111111111112";
 const USDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -42,5 +43,6 @@ export function LiquifyRouteCompare(){
    {result.routes.length===0?<p className="text-xs text-amber-200">No fresh eligible quotes were returned.</p>:null}
    <p className="text-[11px] text-white/40">Quotes reflect different venue contracts and fees. Ranking by output alone does not prove execution eligibility, all-in cost or expected settlement.</p>
   </div>:null}
+  <LiquifyExecutionDesk inputMint={inputMint} outputMint={outputMint} amount={amount}/>
  </section>;
 }
