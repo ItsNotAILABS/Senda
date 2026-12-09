@@ -1,0 +1,55 @@
+/**
+ * Senda service-to-service SDK. Run on trusted application servers, not in
+ * browser bundles. It only calls /api/services and cannot broadcast funds.
+ */
+const ACTIONS=Object.freeze([
+ "catalog.list","liquify.markets","liquify.rails","liquify.compare",
+ "events.markets","events.market","parralax.research",
+ "payments.usdc.request","agents.capabilities"
+]);
+export function createSendaServicesClient({
+ origin,serviceToken,fetchImpl=globalThis.fetch,timeoutMs=10000,allowLocal=false
+}={}){
+ if(typeof origin!=="string")throw Error("SENDA_SERVICE_ORIGIN_REQUIRED");
+ let url;
+ try{url=new URL(origin);}catch{throw Error("SENDA_SERVICE_ORIGIN_INVALID");}
+ const local=allowLocal&&url.protocol==="http:"&&["127.0.0.1","localhost"].includes(url.hostname);
+ if((url.protocol!=="https:"&&!local)||url.username||url.password||url.search||url.hash||
+    url.pathname!=="/")throw Error("SENDA_SERVICE_ORIGIN_INVALID");
+ if(typeof serviceToken!=="string"||!/^[A-Za-z0-9_-]{32,256}$/.test(serviceToken))
+  throw Error("SENDA_SERVICE_TOKEN_REQUIRED");
+ if(typeof fetchImpl!=="function"||!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)
+  throw Error("SENDA_SERVICE_CLIENT_INVALID");
+ const endpoint=new URL("/api/services",url).toString();
+ async function call(action,args={}){
+  if(!ACTIONS.includes(action))throw Error("SENDA_ACTION_NOT_ALLOWED");
+  if(!args||typeof args!=="object"||Array.isArray(args))throw Error("SENDA_ARGS_INVALID");
+  const result=await fetchImpl(endpoint,{
+   method:"POST",headers:{"content-type":"application/json",accept:"application/json",
+    authorization:"Bearer "+serviceToken},
+   body:JSON.stringify({action,args}),redirect:"error",cache:"no-store",
+   signal:AbortSignal.timeout(timeoutMs)
+  });
+  let data;try{data=await result.json();}catch{throw Error("SENDA_RESPONSE_INVALID");}
+  if(!result.ok||data?.ok!==true){
+   const code=typeof data?.code==="string"&&/^[A-Z0-9_]{2,60}$/.test(data.code)?
+    data.code:"SENDA_SERVICE_UNAVAILABLE";
+   const error=new Error(code);error.status=result.status;throw error;
+  }
+  if(data.schema!=="senda.services.response.v1"||data.action!==action||
+     data.financialExecution!==false)throw Error("SENDA_RESPONSE_CONTRACT_MISMATCH");
+  return data.data;
+ }
+ return Object.freeze({
+  call,
+  catalog:()=>call("catalog.list"),
+  markets:(args={})=>call("liquify.markets",args),
+  rails:marketId=>call("liquify.rails",{marketId}),
+  compare:(inputMint,outputMint,amountRaw)=>call("liquify.compare",{inputMint,outputMint,amountRaw}),
+  events:(args={})=>call("events.markets",args),
+  event:ticker=>call("events.market",{ticker}),
+  research:(requestId,instrument,horizon="1d")=>call("parralax.research",{requestId,instrument,horizon}),
+  prepareUsdc:(to,cents,memo="")=>call("payments.usdc.request",{to,cents,memo}),
+  agentCapabilities:()=>call("agents.capabilities")
+ });
+}
