@@ -2,7 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { strictSeries, freshTail } from "@/lib/ohlcv-integrity.mjs";
+import { strictSeries, freshTail, contiguousTail } from "@/lib/ohlcv-integrity.mjs";
 
 export type PrintBar = { t: number; o: number; h: number; l: number; c: number; v: number };
 export type PrintTf = "1m" | "3m" | "5m" | "15m" | "30m" | "1H" | "2H" | "4H" | "8H" | "12H" | "1D";
@@ -61,22 +61,27 @@ async function llamaCandles(mint: string, tf: PrintTf): Promise<PrintBar[]> {
   );
   if (!res.ok) return [];
   const json = (await res.json()) as { coins?: Record<string, { prices?: Array<{ timestamp?: number; price?: number }> }> };
-  const prices = Object.values(json.coins ?? {})[0]?.prices ?? [];
+  const prices = json.coins?.[`solana:${mint}`]?.prices ?? [];
   const bars: PrintBar[] = [];
   for (const point of prices) {
-    const px = Number(point.price);
-    const t = Number(point.timestamp) * 1000;
-    if (!(px > 0) || !(t > 0)) continue;
+    const px = point.price;
+    const stamp=point.timestamp;
+    if(typeof px!=="number"||!Number.isFinite(px)||px<=0||typeof stamp!=="number"||!Number.isSafeInteger(stamp)||stamp<=0||stamp>now)continue;
+    const t=stamp*1000;
     // An actual sampled mark, used only by the explicitly selected mark line.
     bars.push({ t, o: px, h: px, l: px, c: px, v: 0 });
   }
-  return bars;
+  return [...new Map(bars.map(b=>[b.t,b])).values()].sort((a,b)=>a.t-b.t);
 }
 
 async function pullCandles(mint: string, tf: PrintTf, source: "pool" | "mark" = "pool"): Promise<{ bars: PrintBar[]; note: string }> {
   const key = `${mint}:${tf}:${source}`;
   const hit = candleCache.get(key);
-  if (hit && Date.now() - hit.at < 90_000) return { bars: hit.bars, note: hit.note };
+  if (hit && Date.now() - hit.at < (source==="pool"&&tf==="1m"?15000:60000)) {
+    const q=tfQuery(tf),step=q.aggregate*(q.frame==="minute"?60:q.frame==="hour"?3600:86400);
+    const rows=hit.bars.map(b=>({time:b.t/1000,open:b.o,high:b.h,low:b.l,close:b.c,volume:b.v}));
+    return {bars:hit.bars,note:source==="pool"&&(!freshTail(rows,step)||!contiguousTail(rows,step,30))?"Historical or gapped pool OHLCV · signals disabled.":hit.note};
+  }
   const pending = inflight.get(key);
   if (pending) return pending;
   const job = (async () => {
@@ -114,7 +119,7 @@ async function pullCandles(mint: string, tf: PrintTf, source: "pool" | "mark" = 
         const bars = observed.map(b=>({t:b.time*1000,o:b.open,h:b.high,l:b.low,c:b.close,v:b.volume??0}));
         if (bars.length >= 2 && bars.some((b) => b.v > 0)) {
           const step = q.aggregate * (q.frame === "minute" ? 60 : q.frame === "hour" ? 3600 : 86400);
-          const out = { bars, note: freshTail(observed,step) ? "Pool OHLCV · GeckoTerminal · USD." : "Historical pool OHLCV · stale; signals disabled." };
+          const out = { bars, note: freshTail(observed,step) && contiguousTail(observed,step,30) ? "Pool OHLCV · GeckoTerminal · USD." : "Historical or gapped pool OHLCV · signals disabled." };
           candleCache.set(key, { at: Date.now(), ...out });
           return out;
         }

@@ -10,3 +10,5 @@ Renderer hardening: history requests are generation-guarded; historical OHLC/vol
 
 ## Financial truth pass
 Removed fabricated 32-bar flat chart, mark mutation in both chart surfaces, automatic mark-to-trade fallback, missing-OHLC substitution, and fixed mock price line in appearance settings. Explicit mark line displays sampled mark values only. External provider bars now validate numeric OHLC and reject conflicting same-time records; stale histories do not qualify for Matrix volume signals. Test-only fixtures remain separate. Existing reference sources are still available and clearly distinguished; no user wallet behavior changed.
+
+Signal integrity: recent 30 observed bars must be contiguous and fresh; cached or failed refresh data cannot qualify for active Matrix volume signals. Provider timestamps are normalized without manufacturing OHLC. Native chart exposes observed buy/sell USDC amounts, count and slot range for the selected candle. Scope is market/chart paths; intentional research/backtesting fixtures are not live trades. Latest full app checks failed and logs were unavailable; do not promote without build and live ingestion verification.

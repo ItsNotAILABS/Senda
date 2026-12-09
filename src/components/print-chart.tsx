@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { NativeCandlePanel } from "@/components/native-candle-panel";
 import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
-import { freshTail } from "@/lib/ohlcv-integrity.mjs";
+import { freshTail, contiguousTail, strictSeries } from "@/lib/ohlcv-integrity.mjs";
 import { MarketMatrix } from "@/components/market-matrix";
 import { lineOf, readTape, saveTape } from "@/lib/indicators";
 import { printBook } from "@/lib/print-bars";
@@ -213,7 +213,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
       })
       .catch(() => {
         if (!live) return;
-        const cached = readBars(mint, span);
+        const cached = strictSeries(readBars(mint, span));
         if (cached.length > 1) {
           setBars(cached);
           setFeed("none");
@@ -231,18 +231,22 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   useEffect(() => {
     if (!mint) return;
     let on = true;
+    let pending=false;
+    setLivePx(0);
     const pull = () => {
-      void fetch(`https://lite-api.jup.ag/price/v3?ids=${mint}`, { headers: { accept: "application/json" } })
-        .then((res) => res.json())
+      if(pending)return;
+      pending=true;
+      void fetch(`https://lite-api.jup.ag/price/v3?ids=${mint}`, { headers: { accept: "application/json" }, signal:AbortSignal.timeout(7000) })
+        .then((res) => {if(!res.ok)throw Error("Reference mark unavailable");return res.json();})
         .then((body: Record<string, { usdPrice?: number }>) => {
           if (!on) return;
           const price = Number(body?.[mint]?.usdPrice) || 0;
-          if (!(price > 0)) return;
+          if (!Number.isFinite(price)||!(price > 0)) {setFresh(false);return;}
           setLivePx((cur) => (Math.abs(cur - price) < price * 0.00005 ? cur : price));
           setFresh(true);
 
         })
-        .catch(() => undefined);
+        .catch(() => {if(on)setFresh(false);}).finally(()=>{pending=false;});
     };
     pull();
     const id = window.setInterval(pull, 8_000);
@@ -255,16 +259,20 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   useEffect(() => {
     if (!mint) return;
     let on = true;
+    let pending=false;
     const refresh = () => {
+      if(pending)return;
+      pending=true;
       printBook({ data: { mint, span } })
         .then((loaded) => {
-          if (!on || loaded.bars.length < 2) return;
+          if (!on) return;
+          if(loaded.bars.length<2){setSaved(true);setFeed("none");return;}
           setFeed(loaded.source);
           setBars(loaded.bars);
           setState("ready");
           setSaved(false);
         })
-        .catch(() => undefined);
+        .catch(() => {if(on){setSaved(true);setFeed("none");}}).finally(()=>{pending=false;});
     };
     const id = window.setInterval(refresh, 45_000);
     return () => {
@@ -274,11 +282,11 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   }, [mint, span]);
 
   const last = bars.length ? bars[bars.length - 1].close : 0;
-  const sourceFresh = freshTail(bars,Number(span)*60) && !saved && (feed==="gecko-pool"||feed==="jup-chart");
+  const sourceFresh = freshTail(bars,Number(span)*60) && contiguousTail(bars,Number(span)*60,30) && !saved && (feed==="gecko-pool"||feed==="jup-chart");
   const tape = sourceFresh ? readTape(bars) : null;
   useEffect(() => {
     if (tape) saveTape(symbol, tape);
-  }, [symbol, bars]);
+  }, [symbol, bars, tape]);
   const matrixBars = useMemo(
     () => bars.map((row) => ({ t: row.time, o: row.open, h: row.high, l: row.low, c: row.close, v: row.volume && row.volume > 0 ? row.volume : 0 })),
     [bars],
@@ -488,8 +496,8 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
       ) : null}
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 pb-1 pt-2 text-[12px]">
         <span className="inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight text-[#d1d4dc]"><MarkFace symbol={symbol} mint={mint} size={22} />{symbol}</span>
-        {fresh && livePx > 0 ? <span className="text-[11px] text-[#089981]">Live</span> : null}
-        {saved ? <span className="text-[11px] text-[#787b86]">Saved chart</span> : null}
+        {fresh && livePx > 0 ? <span className="text-[11px] text-[#089981]">Mark received</span> : null}
+        {saved ? <span className="text-[11px] text-[#787b86]">Historical / unverified refresh</span> : null}
         <span className="font-mono text-[18px] tabular-nums text-[#d1d4dc]">{px(livePx || last)}</span>
         {move != null ? (
           <span className={`font-mono tabular-nums ${move < 0 ? "text-[#f23645]" : "text-[#089981]"}`}>

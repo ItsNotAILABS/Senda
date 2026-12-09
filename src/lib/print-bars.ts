@@ -2,7 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { strictSeries, freshTail } from "@/lib/ohlcv-integrity.mjs";
+import { strictSeries, freshTail, epochSeconds, contiguousTail } from "@/lib/ohlcv-integrity.mjs";
 import { cachedJson } from "@/lib/net-cache";
 import type { DerivBar } from "@/lib/deriv-book";
 
@@ -36,7 +36,7 @@ async function geckoBars(mint: string, span: string): Promise<DerivBar[]> {
   const g = await cachedJson(
     `https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/${picked[0]}`,
     picked[1],
-    { headers: { accept: "application/json", "user-agent": UA } },
+    { headers: { accept: "application/json", "user-agent": UA } }, {allowStale:false},
   );
   if (!g.ok) return [];
   const list = (g.body as { data?: { attributes?: { ohlcv_list?: number[][] } } })?.data?.attributes?.ohlcv_list || [];
@@ -65,11 +65,11 @@ export async function jupBars(mint: string, span: string): Promise<DerivBar[]> {
   const to = Math.floor(Date.now() / 60_000) * 60_000;
   const r = await cachedJson(
     `https://datapi.jup.ag/v2/charts/${mint}?interval=${interval}&to=${to}&candles=160`,
-    60_000,
+    60_000, undefined, {allowStale:false},
   );
   if (!r.ok) return [];
   const candles = (r.body as { candles?: Array<{ time?: number; open?: number; high?: number; low?: number; close?: number; volume?: number }> }).candles || [];
-  return strictSeries(candles.map(row=>({time:row.time,open:row.open,high:row.high,low:row.low,close:row.close,volume:row.volume})));
+  return strictSeries(candles.map(row=>({time:epochSeconds(row.time),open:row.open,high:row.high,low:row.low,close:row.close,volume:row.volume})));
 }
 
 function hasVolume(rows: DerivBar[]): boolean {
@@ -89,7 +89,7 @@ async function venueBars(mint: string, span: string): Promise<DerivBar[]> {
     headers: { accept: "application/json" },
   });
   if (!r.ok || !Array.isArray(r.body)) return [];
-  return strictSeries((r.body as unknown[]).filter(Array.isArray).map(row=>({time:typeof row[0]==="number"?Math.floor(row[0]/1000):null,open:row[1],high:row[2],low:row[3],close:row[4]})));
+  return strictSeries((r.body as unknown[]).filter(Array.isArray).map(row=>({time:epochSeconds(row[0]),open:row[1],high:row[2],low:row[3],close:row[4]})));
 }
 
 /** Pool bars when they carry volume. Jupiter's chart when the pool print does not. A mapped venue book only if both are empty. */
@@ -129,6 +129,6 @@ export async function poolMatrixBars(mint: string) {
     c: row.close,
     v: row.volume && row.volume > 0 ? row.volume : 0,
   }));
-  const pool = (loaded.source === "gecko-pool" || loaded.source === "jup-chart") && freshTail(loaded.bars,900) && bars.length >= 30 && bars.slice(-21).every((row) => row.v > 0);
+  const pool = (loaded.source === "gecko-pool" || loaded.source === "jup-chart") && freshTail(loaded.bars,900) && contiguousTail(loaded.bars,900,30) && bars.length >= 30 && bars.slice(-21).every((row) => row.v > 0);
   return { bars, pool, source: pool && (loaded.source === "gecko-pool" || loaded.source === "jup-chart") ? loaded.source : "price-only" };
 }

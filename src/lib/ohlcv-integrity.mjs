@@ -12,3 +12,13 @@ export function strictSeries(rows,now=Math.floor(Date.now()/1000)){
 export function freshTail(rows,step,now=Math.floor(Date.now()/1000)){
  return Number.isInteger(step)&&step>0&&rows.length>0&&rows.at(-1).time<=now&&now-rows.at(-1).time<=3*step;
 }
+// Provider timestamps may be seconds or milliseconds, never infer price fields.
+export function epochSeconds(value){
+ if(typeof value!=="number"||!Number.isSafeInteger(value)||value<=0)return NaN;
+ return value>=1e12?Math.floor(value/1000):value;
+}
+export function contiguousTail(rows,step,count=21){
+ if(!Number.isInteger(step)||step<=0||!Number.isInteger(count)||count<2||rows.length<count)return false;
+ const tail=rows.slice(-count);
+ return tail.every((b,i)=>Number.isSafeInteger(b.time)&&b.time%step===0&&(i===0||b.time-tail[i-1].time===step));
+}
