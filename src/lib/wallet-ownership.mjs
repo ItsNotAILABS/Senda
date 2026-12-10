@@ -60,6 +60,16 @@ function assertQuery(query){
 export async function issueWalletLink({query,userId,wallet,domain="senda.pocketnova.app",
  now=Date.now,nonceFactory=()=>randomBytes(32).toString("hex"),idFactory=randomUUID}={}){
  assertQuery(query);
+ userFingerprint(userId);base58Bytes(wallet);canonicalDomain(domain);
+ const quota=await query(
+  "INSERT INTO senda_wallet_link_quota(user_id,window_start,issued_count) "+
+  "VALUES ($1,to_timestamp(floor(extract(epoch from now())/300)*300),1) "+
+  "ON CONFLICT (user_id,window_start) DO UPDATE SET "+
+  "issued_count=senda_wallet_link_quota.issued_count+1 "+
+  "WHERE senda_wallet_link_quota.issued_count<5 RETURNING issued_count",
+  [userId]
+ );
+ if(!Array.isArray(quota)||quota.length!==1)throw Error("WALLET_CHALLENGE_RATE_LIMITED");
  const issuedAt=now(),expiresAt=issuedAt+300000;
  if(!Number.isSafeInteger(issuedAt)||issuedAt<1)throw Error("INVALID_CLOCK");
  const id=idFactory(),nonce=nonceFactory();
