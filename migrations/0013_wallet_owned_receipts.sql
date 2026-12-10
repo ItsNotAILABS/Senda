@@ -24,3 +24,12 @@ CREATE INDEX IF NOT EXISTS senda_wallet_owner_link_user
 -- Challenges are consumed atomically and should be expired/deleted by a private retention job.
 -- A wallet cannot be claimed by a different Senda account unless a separate
 -- authenticated unlink and re-link procedure is explicitly developed.
+
+-- Atomic per-account 5-minute issuance quota; no ephemeral process counters.
+CREATE TABLE IF NOT EXISTS senda_wallet_link_quota (
+ user_id TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+ window_start TIMESTAMPTZ NOT NULL,
+ issued_count INTEGER NOT NULL CHECK (issued_count BETWEEN 1 AND 5),
+ PRIMARY KEY(user_id,window_start)
+);
+-- Expired challenge and quota rows are removed by private scheduled retention.
