@@ -44,10 +44,10 @@ before(async () => {
   const [{ n }] = await aq("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='public'");
   assert.equal(n, 0, "Require a fresh disposable database, never reset an existing database");
   await aq(await readFile(new URL("../migrations/0012_senda_service_gateway.sql", import.meta.url), "utf8"));
+  await aq(await readFile(new URL("../migrations/0013_senda_gateway_admission.sql", import.meta.url), "utf8"));
   await aq("CREATE ROLE gateway_it_runtime LOGIN PASSWORD 'integration-only-runtime'");
   await aq("GRANT USAGE ON SCHEMA public TO gateway_it_runtime");
-  await aq("GRANT SELECT ON senda_service_credentials TO gateway_it_runtime");
-  await aq("GRANT SELECT,INSERT,UPDATE ON senda_service_quota TO gateway_it_runtime");
+  await aq("GRANT EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer) TO gateway_it_runtime");
   await aq("GRANT INSERT ON senda_service_audit TO gateway_it_runtime");
   await aq("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO gateway_it_runtime");
   a = runtime(); b = runtime();
@@ -76,6 +76,8 @@ test("real provisioning, hashed credential, scope and tenant attribution", async
   assert.equal(ar[1].key_suffix, hash(one).slice(-12));
   assert.equal(await totalQuota(one), 2);
   assert.equal(await totalQuota(two), 1);
+  await assert.rejects(rows(a)("SELECT * FROM senda_service_credentials"), e => e.code === "42501");
+  await assert.rejects(rows(a)("UPDATE senda_service_quota SET request_count=0"), e => e.code === "42501");
   await assert.rejects(rows(a)("SELECT * FROM senda_service_audit"), e => e.code === "42501");
   await assert.rejects(rows(a)("UPDATE senda_service_credentials SET tenant_id='other'"), e => e.code === "42501");
 });
@@ -136,11 +138,11 @@ test("expiry enforced by PostgreSQL clock across pools", async () => {
 
 test("database permission failures fail closed; restore and reconnect", async () => {
   const key = await issue("tenant-recovery");
-  await aq("REVOKE SELECT ON senda_service_credentials FROM gateway_it_runtime");
+  await aq("REVOKE EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer) FROM gateway_it_runtime");
   try {
     assertError(await call(a,key),503,"AUTH_STORE_UNAVAILABLE");
     assert.equal((await quota(key)).length,0);
-  } finally { await aq("GRANT SELECT ON senda_service_credentials TO gateway_it_runtime"); }
+  } finally { await aq("GRANT EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer) TO gateway_it_runtime"); }
   await aq("REVOKE INSERT ON senda_service_audit FROM gateway_it_runtime");
   try {
     assertError(await call(b,key),503,"AUDIT_UNAVAILABLE");
@@ -175,4 +177,58 @@ test("gateway remains disabled without explicit test-local enablement", async ()
   const response = await handleService(new Request("http://127.0.0.1/api/services",{method:"POST"}), {env:{}});
   assert.equal(response.status,503);
   assert.equal((await response.json()).code,"SERVICE_DISABLED");
+});
+
+async function waitForAdmissionLock(pid) {
+  for (let i=0;i<100;i++) {
+    const [activity]=await aq("SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1",[pid]);
+    if(activity?.wait_event_type==="Lock") return;
+    await pause(25);
+  }
+  throw Error("Admission never reached a real PostgreSQL lock");
+}
+test("revocation holding the credential lock wins against queued admission", {timeout:15000}, async()=>{
+  const key=await issue("tenant-revoke-race");
+  const operator=await admin.connect();
+  const client=await a.connect();
+  let pending;
+  try {
+    const {rows:[{pid}]}=await client.query("SELECT pg_backend_pid() AS pid");
+    await operator.query("BEGIN");
+    assert.deepEqual(await revokeServiceCredential(rows(operator),hash(key)),{revoked:true});
+    pending=call(client,key);
+    await waitForAdmissionLock(pid);
+    await operator.query("COMMIT");
+    assertError(await pending,401,"UNAUTHORIZED");
+    assert.equal(await totalQuota(key),0);
+    assert.equal((await audits("tenant-revoke-race")).length,0);
+    console.log("Revocation race receipt: queued admission rejected after committed revocation");
+  } finally {
+    await operator.query("ROLLBACK").catch(()=>{});
+    if(pending) await pending.catch(()=>{});
+    client.release(); operator.release();
+  }
+});
+test("expiry while waiting for the credential lock rejects admission", {timeout:15000}, async()=>{
+  const key=await issue("tenant-expiry-race");
+  const operator=await admin.connect();
+  const client=await b.connect();
+  let pending;
+  try {
+    const {rows:[{pid}]}=await client.query("SELECT pg_backend_pid() AS pid");
+    await operator.query("BEGIN");
+    await operator.query("UPDATE senda_service_credentials SET created_at=now()-interval '1 day',expires_at=clock_timestamp()+interval '1 second' WHERE key_sha256=$1",[hash(key)]);
+    pending=call(client,key);
+    await waitForAdmissionLock(pid);
+    await operator.query("SELECT pg_sleep(1.1)");
+    await operator.query("COMMIT");
+    assertError(await pending,401,"UNAUTHORIZED");
+    assert.equal(await totalQuota(key),0);
+    assert.equal((await audits("tenant-expiry-race")).length,0);
+    console.log("Expiry race receipt: expired queued admission rejected");
+  } finally {
+    await operator.query("ROLLBACK").catch(()=>{});
+    if(pending) await pending.catch(()=>{});
+    client.release(); operator.release();
+  }
 });
