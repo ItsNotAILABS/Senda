@@ -55,19 +55,19 @@ export function hashServiceKey(token){
 export async function authorizeService({query,token,scope,limit=60}){
  if(typeof query!=="function")throw new SendaGatewayError(503,"AUTH_STORE_UNAVAILABLE");
  const hash=hashServiceKey(token);
- const keys=await query(
-  "SELECT tenant_id,scopes FROM senda_service_credentials WHERE key_sha256=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())",
-  [hash]);
- if(keys.length!==1||typeof keys[0].tenant_id!=="string"||!Array.isArray(keys[0].scopes))
-  throw new SendaGatewayError(401,"UNAUTHORIZED");
- if(!keys[0].scopes.includes(scope))throw new SendaGatewayError(403,"SCOPE_DENIED");
- const quota=await query(
-  "INSERT INTO senda_service_quota (key_sha256,window_minute,request_count) VALUES ($1,date_trunc('minute',now()),1) "+
-  "ON CONFLICT (key_sha256,window_minute) DO UPDATE SET request_count=senda_service_quota.request_count+1 "+
-  "WHERE senda_service_quota.request_count<$2 RETURNING request_count",
-  [hash,limit]);
- if(quota.length!==1)throw new SendaGatewayError(429,"RATE_LIMITED");
- return Object.freeze({tenantId:keys[0].tenant_id,keyHash:hash,scope});
+ if(!Number.isSafeInteger(limit)||limit<1||limit>60)
+  throw new SendaGatewayError(503,"AUTH_STORE_UNAVAILABLE");
+ const admitted=await query(
+  "SELECT tenant_id,result_code FROM public.senda_gateway_admit($1,$2,$3)",
+  [hash,scope,limit]);
+ if(admitted.length!==1)throw new SendaGatewayError(503,"AUTH_STORE_UNAVAILABLE");
+ const row=admitted[0];
+ if(row.result_code==="UNAUTHORIZED")throw new SendaGatewayError(401,"UNAUTHORIZED");
+ if(row.result_code==="SCOPE_DENIED")throw new SendaGatewayError(403,"SCOPE_DENIED");
+ if(row.result_code==="RATE_LIMITED")throw new SendaGatewayError(429,"RATE_LIMITED");
+ if(row.result_code!=="OK"||typeof row.tenant_id!=="string")
+  throw new SendaGatewayError(503,"AUTH_STORE_UNAVAILABLE");
+ return Object.freeze({tenantId:row.tenant_id,keyHash:hash,scope});
 }
 export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch}={}){
  const x=object(args);
