@@ -31,6 +31,7 @@ const call = async (pool, key, action = "catalog.list", args = {}) => {
   return { status: response.status, body: await response.json() };
 };
 const quota = async key => aq("SELECT request_count,window_minute FROM senda_service_quota WHERE key_sha256=$1 ORDER BY window_minute", [hash(key)]);
+const totalQuota = async key => (await quota(key)).reduce((n,x)=>n+x.request_count,0);
 const audits = async tenant => aq("SELECT tenant_id,key_suffix,action,request_id,result_code,elapsed_ms FROM senda_service_audit WHERE tenant_id=$1 ORDER BY id", [tenant]);
 const assertOk = x => { assert.equal(x.status, 200); assert.equal(x.body.financialExecution, false); };
 const assertError = (x, status, code) => { assert.equal(x.status, status); assert.equal(x.body.code, code); };
@@ -73,8 +74,8 @@ test("real provisioning, hashed credential, scope and tenant attribution", async
   assert.equal(br.length, 1); assert.equal(br[0].request_id, beta.body.requestId);
   assert.equal(br[0].key_suffix, hash(two).slice(-12));
   assert.equal(ar[1].key_suffix, hash(one).slice(-12));
-  assert.equal((await quota(one))[0].request_count, 2);
-  assert.equal((await quota(two))[0].request_count, 1);
+  assert.equal(await totalQuota(one), 2);
+  assert.equal(await totalQuota(two), 1);
   await assert.rejects(rows(a)("SELECT * FROM senda_service_audit"), e => e.code === "42501");
   await assert.rejects(rows(a)("UPDATE senda_service_credentials SET tenant_id='other'"), e => e.code === "42501");
 });
@@ -104,6 +105,8 @@ test("100 concurrent requests across independent pools: exactly 60 admitted", {t
 
 test("previous minute exhaustion does not consume the current window", async () => {
   const key = await issue("tenant-rollover");
+  const [{ seconds }] = await aq("SELECT extract(second FROM clock_timestamp())::float8 AS seconds");
+  if (seconds > 55) await pause(Math.ceil((60-seconds)*1000)+100);
   await aq("INSERT INTO senda_service_quota VALUES ($1,date_trunc('minute',now())-interval '1 minute',60)",[hash(key)]);
   assertOk(await call(a,key));
   assert.deepEqual((await quota(key)).map(x=>x.request_count),[60,1]);
@@ -116,7 +119,7 @@ test("committed revocation blocks both pools, without new quota or audit", async
   assert.deepEqual(await revokeServiceCredential(aq,hash(key)),{revoked:false});
   const out = await Promise.all([call(a,key),call(b,key)]);
   out.forEach(x=>assertError(x,401,"UNAUTHORIZED"));
-  assert.equal((await quota(key))[0].request_count,1);
+  assert.equal(await totalQuota(key),1);
   assert.equal((await audits("tenant-revoked")).length,1);
 });
 
@@ -127,7 +130,7 @@ test("expiry enforced by PostgreSQL clock across pools", async () => {
   await aq("SELECT pg_sleep(0.5)");
   assertError(await call(a,key),401,"UNAUTHORIZED");
   assertError(await call(b,key),401,"UNAUTHORIZED");
-  assert.equal((await quota(key))[0].request_count,1);
+  assert.equal(await totalQuota(key),1);
   assert.equal((await audits("tenant-expiring")).length,1);
 });
 
