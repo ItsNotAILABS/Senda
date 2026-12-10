@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {CheckCircle2,LockKeyhole,Link2,RefreshCw,ShieldAlert} from "lucide-react";
 import {connectPhantom,phantomProvider} from "@/lib/phantom";
 import {useWalletCtx} from "@/lib/wallet-context";
@@ -13,6 +13,8 @@ function hex(bytes:Uint8Array){return Array.from(bytes,b=>b.toString(16).padStar
 export function WalletReceiptSync(){
  const wallet=useWalletCtx();
  const owner=wallet.w.links.find(x=>x.kind==="phantom"||x.kind==="solana")?.address??"";
+ const currentOwner=useRef(owner);
+ currentOwner.current=owner;
  const [available,setAvailable]=useState(false);
  const [linked,setLinked]=useState<string[]>([]);
  const [rows,setRows]=useState<Array<{signature:string;status:string;slot:string;
@@ -20,6 +22,7 @@ export function WalletReceiptSync(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ useEffect(()=>{setRows([]);setError("");setNotice("");},[owner]);
  useEffect(()=>{
   let active=true;
   void myVerifiedWallets({data:{}}).then(result=>{
@@ -55,11 +58,12 @@ export function WalletReceiptSync(){
    }
    if(!verified)throw Error("Wallet not verified.");
    const history=await myOwnedReceipts({data:{wallet:owner,limit:20}});
+   if(currentOwner.current!==owner)throw Error("WALLET_CHANGED_DURING_SYNC");
    setRows(history.rows.map(row=>({
     signature:row.signature,status:row.status,slot:row.slot,delta_usdc_raw:row.delta_usdc_raw
    })));
    setNotice("Wallet ownership verified. Public chain receipts are available across signed-in devices.");
-  }catch(e){setError(e instanceof Error?e.message:"Unable to verify wallet receipt sync.");}
+  }catch(e){if(currentOwner.current===owner)setError(e instanceof Error?e.message:"Unable to verify wallet receipt sync.");}
   finally{setBusy(false);}
  }
  if(!available)return null;
