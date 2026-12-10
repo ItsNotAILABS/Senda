@@ -32,13 +32,18 @@ export function verifyReceipt(row,key){
 }
 export async function executeCommand({command,args,cwd,timeoutMs=120000}){
  if(!["node","npm"].includes(command)||!Array.isArray(args)||args.some(x=>typeof x!=="string"))throw Error("COMMAND_NOT_ALLOWED");
+ // Never leak production payment API keys, wallet secrets or DB passwords
+ // into a verification subprocess. Only technical runtime variables survive.
+ const inherited=["PATH","HOME","TMPDIR","TMP","LANG","LC_ALL","TZ","SYSTEMROOT"];
+ const cleanEnv=Object.fromEntries(inherited.filter(k=>typeof process.env[k]==="string").map(k=>[k,process.env[k]]));
  const bin=command==="node"?process.execPath:"npm";
  return new Promise(resolveResult=>{
-  const child=spawn(bin,args,{cwd,shell:false,stdio:["ignore","pipe","pipe"],env:{...process.env,CI:"true",SENDA_ACTIONS_MODE:"verify-only"}});
-  let bytes=0,summary="";
+  const child=spawn(bin,args,{cwd,shell:false,stdio:["ignore","pipe","pipe"],env:{...cleanEnv,CI:"true",NODE_ENV:"test",SENDA_ACTIONS_MODE:"verify-only",
+    DATABASE_URL:"",SENDA_SETTLEMENT_PROVIDER:"",SENDA_SETTLEMENT_WEBHOOK_SECRET:""}});
+  let bytes=0;
   const digest=createHash("sha256");
   for(const stream of [child.stdout,child.stderr])stream.on("data",buf=>{
-   bytes+=buf.length;digest.update(buf);summary=(summary+String(buf)).slice(-1000);
+   bytes+=buf.length;digest.update(buf);
   });
   let done=false;
   function finish(code,reason){
