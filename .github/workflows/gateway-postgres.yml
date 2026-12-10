@@ -4,6 +4,8 @@ on:
     paths:
       - 'services/senda-gateway/**'
       - 'migrations/0012_senda_service_gateway.sql'
+      - 'migrations/0013_senda_gateway_admission.sql'
+      - 'scripts/senda-services.test.mjs'
       - 'scripts/senda-services.postgres.integration.mjs'
       - '.github/workflows/gateway-postgres.yml'
   workflow_dispatch:
@@ -20,10 +22,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Record runner prerequisites
+        run: |
+          mkdir -p "$RUNNER_TEMP/gateway-evidence"
+          { node --version; npm --version; docker --version; git rev-parse HEAD; } | tee "$RUNNER_TEMP/gateway-evidence/prerequisites.txt"
       - name: Install only the gateway's PostgreSQL driver
         run: |
           npm install --prefix "$RUNNER_TEMP/gateway-deps" --ignore-scripts --no-audit --no-fund pg@8.16.3
           ln -s "$RUNNER_TEMP/gateway-deps/node_modules" node_modules
+          node --check scripts/senda-services.postgres.integration.mjs
+          node --check services/senda-gateway/core.mjs
       - name: Start disposable PostgreSQL
         run: |
           docker run -d --name senda-gateway-it -p 127.0.0.1:55432:5432 \
@@ -65,6 +73,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/gateway-evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/gateway-evidence/revision.txt"
+          docker logs senda-gateway-it > "$RUNNER_TEMP/gateway-evidence/postgres.log" 2>&1 || true
           docker inspect --format '{{.Image}}' senda-gateway-it > "$RUNNER_TEMP/gateway-evidence/image.txt" || true
       - uses: actions/upload-artifact@v4
         if: always()
