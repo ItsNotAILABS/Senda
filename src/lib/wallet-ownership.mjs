@@ -112,7 +112,7 @@ export async function confirmWalletLink({query,userId,challengeId,signatureHex,n
   "AND link.user_id<>$2) RETURNING wallet_address), "+
   "linked AS (INSERT INTO senda_wallet_owner_link "+
   "(network,wallet_address,user_id,challenge_id) "+
-  "SELECT 'mainnet-beta',wallet_address,$2,$1::uuid FROM consumed "+
+  "SELECT 'mainnet-beta',wallet_address,$2,$1::uuid FROM consumed WHERE true "+
   "ON CONFLICT (network,wallet_address) DO UPDATE "+
   "SET verified_at=now(),challenge_id=EXCLUDED.challenge_id "+
   "WHERE senda_wallet_owner_link.user_id=EXCLUDED.user_id RETURNING wallet_address) "+
@@ -138,7 +138,7 @@ export async function readOwnedReceiptPage({query,userId,wallet,limit=20,cursor=
   "SELECT wallet_address FROM senda_wallet_owner_link "+
   "WHERE user_id=$1 AND network='mainnet-beta' AND wallet_address=$2",[userId,wallet]
  );
- if(!Array.isArray(owned)||owned.length!==1)throw Error("WALLET_OWNERSHIP_REQUIRED");
+ if(!Array.isArray(owned)||owned.length!==1||owned[0].wallet_address!==wallet)throw Error("WALLET_OWNERSHIP_REQUIRED");
  const page=await readVerifiedReceiptPage(query,{owner:wallet,limit,cursor});
  return {...page,wallet,network:"mainnet-beta",spendingAuthorized:false,
   scope:"session-and-wallet-verified-public-chain-history"};
