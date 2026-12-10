@@ -4,7 +4,7 @@ import {authMiddleware} from "@/lib/auth/middleware";
 import {getSql,dbSource} from "@/lib/db";
 import {sourceDigest,validateFiles,validateProposal,type StudioFiles} from "./senda-studio-policy.mjs";
 import {verifyGithubRelease,type ReleaseEvidence} from "./senda-software-manifest.mjs";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash} from "node:crypto";
 const slot=z.number().int().min(1).max(20);
 const revision=z.number().int().min(1).max(2147483646);
 const path=z.enum(["index.html","style.css","app.js"]);
@@ -58,9 +58,14 @@ export const verifyStudioRelease=createServerFn({method:"POST"}).middleware([aut
  .handler(async({data,context}):Promise<ReleaseEvidence>=>{
  gate(context.userId);const project=await load(context.userId,data.slot);if(project.revision!==data.revision)throw Error("Revision changed");
  const manifest:unknown=JSON.parse(data.manifestJson);const evidence=await verifyGithubRelease(manifest);
+ for(const [path,content] of Object.entries(project.files)){
+ const a=evidence.artifacts.find(x=>x.path===path);
+ if(!a||a.bytes!==Buffer.byteLength(content)||a.sha256!==createHash("sha256").update(content).digest("hex"))throw Error("Verified GitHub artifacts do not match saved workspace: "+path);
+ }
  const sql=await getSql();
- await sql.query("insert into senda_studio_release_drafts(user_id,slot,revision,digest,manifest,evidence) select $1,$2,$3,$4,$5::jsonb,$6::jsonb where exists(select 1 from senda_studio_projects where user_id=$1 and slot=$2 and revision=$3) on conflict do nothing",[context.userId,data.slot,data.revision,evidence.manifestHash,data.manifestJson,JSON.stringify(evidence)]);
- return evidence; // GitHub evidence only; not proof workspace bytes match or deploy.
+ const stored=await sql.query("insert into senda_studio_release_drafts(user_id,slot,revision,digest,manifest,evidence) select $1,$2,$3,$4,$5::jsonb,$6::jsonb where exists(select 1 from senda_studio_projects where user_id=$1 and slot=$2 and revision=$3) on conflict do nothing returning digest",[context.userId,data.slot,data.revision,evidence.manifestHash,data.manifestJson,JSON.stringify(evidence)]);
+ if(!stored.length){const current=await load(context.userId,data.slot);if(current.revision!==data.revision)throw Error("Revision changed during release verification");const existing=await sql.query("select digest from senda_studio_release_drafts where user_id=$1 and slot=$2 and revision=$3 and digest=$4",[context.userId,data.slot,data.revision,evidence.manifestHash]);if(!existing.length)throw Error("Release draft was not persisted");}
+ return evidence; // Exact source match, not build or deployment proof.
 });
 export const exportStudioSource=createServerFn({method:"POST"}).middleware([authMiddleware])
  .validator((v:unknown)=>base.extend({revision}).parse(v)).handler(async({data,context})=>{
