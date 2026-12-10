@@ -1,6 +1,6 @@
 /** Private, non-executing PARRALAX risk client for Senda's authenticated server. */
 const id=x=>typeof x==="string"&&/^[a-zA-Z0-9._:-]{1,128}$/.test(x);
-const address=x=>typeof x==="string"&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(x);
+const address=x=>typeof x==="string"&&/^(?:[1-9A-HJ-NP-Za-km-z]{32,44}|[A-Z][A-Z0-9._:-]{1,31})$/.test(x);
 export function createPretradeClient({origin,serviceToken,fetchImpl=globalThis.fetch,timeoutMs=7500}={}){
  if(typeof origin!=="string"||typeof serviceToken!=="string"||serviceToken.length<32)
   throw Error("PRIVATE_PARRALAX_CONFIGURATION_REQUIRED");
