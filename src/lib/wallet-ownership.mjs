@@ -84,8 +84,8 @@ export function verifyWalletMessage({wallet,message,signatureHex}={}){
 }
 /**
  * First verify against the saved, immutable challenge. Then consume via an
- * atomic UPDATE where expired/used challenges fail. Conflicting account claims
- * never reassign a wallet to another user.
+ * single Postgres statement combining challenge consumption and wallet-link insertion.
+ * A failed or conflicting account claim cannot partially persist a wallet link.
  */
 export async function confirmWalletLink({query,userId,challengeId,signatureHex,now=Date.now}={}){
  assertQuery(query);userFingerprint(userId);
@@ -102,21 +102,25 @@ export async function confirmWalletLink({query,userId,challengeId,signatureHex,n
  if(!(Number(challenge.expires_ms)>now())||
     !verifyWalletMessage({wallet:challenge.wallet_address,message:challenge.message,signatureHex}))
   throw Error("WALLET_SIGNATURE_NOT_VERIFIED");
- const used=await query(
-  "UPDATE senda_wallet_link_challenge SET consumed_at=now() "+
-  "WHERE id=$1 AND user_id=$2 AND consumed_at IS NULL AND expires_at>now() RETURNING wallet_address",
-  [challengeId,userId]
- );
- if(!Array.isArray(used)||used.length!==1||used[0].wallet_address!==challenge.wallet_address)
-  throw Error("CHALLENGE_EXPIRED_OR_USED");
  const linked=await query(
-  "INSERT INTO senda_wallet_owner_link (network,wallet_address,user_id,challenge_id) "+
-  "VALUES ('mainnet-beta',$1,$2,$3) ON CONFLICT (network,wallet_address) DO UPDATE "+
+  "WITH consumed AS (UPDATE senda_wallet_link_challenge AS challenge "+
+  "SET consumed_at=now() WHERE challenge.id=$1::uuid AND challenge.user_id=$2 "+
+  "AND challenge.wallet_address=$3 AND challenge.message=$4 "+
+  "AND challenge.consumed_at IS NULL AND challenge.expires_at>now() "+
+  "AND NOT EXISTS (SELECT 1 FROM senda_wallet_owner_link AS link "+
+  "WHERE link.network='mainnet-beta' AND link.wallet_address=challenge.wallet_address "+
+  "AND link.user_id<>$2) RETURNING wallet_address), "+
+  "linked AS (INSERT INTO senda_wallet_owner_link "+
+  "(network,wallet_address,user_id,challenge_id) "+
+  "SELECT 'mainnet-beta',wallet_address,$2,$1::uuid FROM consumed "+
+  "ON CONFLICT (network,wallet_address) DO UPDATE "+
   "SET verified_at=now(),challenge_id=EXCLUDED.challenge_id "+
-  "WHERE senda_wallet_owner_link.user_id=EXCLUDED.user_id RETURNING wallet_address",
-  [challenge.wallet_address,userId,challengeId]
+  "WHERE senda_wallet_owner_link.user_id=EXCLUDED.user_id RETURNING wallet_address) "+
+  "SELECT wallet_address FROM linked",
+  [challengeId,userId,challenge.wallet_address,challenge.message]
  );
- if(!Array.isArray(linked)||linked.length!==1)throw Error("WALLET_ALREADY_LINKED_TO_ANOTHER_ACCOUNT");
+ if(!Array.isArray(linked)||linked.length!==1||linked[0].wallet_address!==challenge.wallet_address)
+  throw Error("CHALLENGE_EXPIRED_USED_OR_WALLET_OWNERSHIP_CONFLICT");
  return Object.freeze({linked:true,wallet:challenge.wallet_address,network:"mainnet-beta",
   authority:"wallet-ownership-proof",spendingAuthorized:false});
 }
