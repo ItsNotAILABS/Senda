@@ -3,7 +3,7 @@
  */
 import {createServerFn} from "@tanstack/react-start";
 import {z} from "zod";
-import {VersionedTransaction} from "@solana/web3.js";
+import {MessageV0,VersionedTransaction} from "@solana/web3.js";
 import nacl from "tweetnacl";
 import bs58 from "bs58";
 import {createHash} from "node:crypto";
@@ -46,12 +46,13 @@ function decodeTx(b64:string){
  throw Error("Invalid transaction length or encoding");
  let tx:VersionedTransaction;
  try{tx=VersionedTransaction.deserialize(bytes);}catch{throw Error("Unsupported Jupiter transaction");}
- if(tx.version!==0)throw Error("Only v0 Jupiter transactions are supported by this wallet lane");
+ if(tx.version!==0||!(tx.message instanceof MessageV0))throw Error("Only v0 Jupiter transactions are supported by this wallet lane");
  return tx;
 }
 function inspectSigners(tx:VersionedTransaction,owner:string,requireOwnerSignature:boolean){
  const msg=tx.message.serialize();
  const n=tx.message.header.numRequiredSignatures;
+ if(!(tx.message instanceof MessageV0))throw Error("Unsupported message version");
  const keys=tx.message.staticAccountKeys;
  if(n<1||n>12||keys.length<n||keys[0].toBase58()!==owner||
  tx.signatures.length!==n)throw Error("Unexpected Jupiter fee payer or signer list");
