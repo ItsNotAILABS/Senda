@@ -5,10 +5,12 @@ export function flow(prints,decimals,count=prints.length){
  if(!Array.isArray(prints)||prints.length>2000||!Number.isInteger(decimals)||decimals<0||decimals>18||!Number.isInteger(count)||count<0||count>prints.length)throw Error("Invalid flow input");
  const ids=new Set(),positions=new Set();
  for(const p of prints){if(typeof p.id!=="string"||ids.has(p.id)||!["buy","sell"].includes(p.side)||![p.slot,p.index,p.event,p.t].every(x=>Number.isSafeInteger(x)&&x>=0))throw Error("Invalid or duplicate print");const k=[p.slot,p.index,p.event].join(":");if(positions.has(k))throw Error("Duplicate event position");positions.add(k);ids.add(p.id);raw(p.baseRaw);raw(p.quoteRaw);}
- const rows=prints.slice().sort(order).slice(0,count);
+ const ordered=prints.slice().sort(order),rows=ordered.slice(0,count);
  const mul=10n**BigInt(decimals)*SCALE,price=p=>raw(p.quoteRaw)*mul/(raw(p.baseRaw)*1000000n);
  let buy=0n,sell=0n,base=0n,lo=null,hi=null;
- for(const p of rows){const q=raw(p.quoteRaw),v=price(p);base+=raw(p.baseRaw);if(p.side==="buy")buy+=q;else sell+=q;lo=lo===null||v<lo?v:lo;hi=hi===null||v>hi?v:hi;}
+ // Fixed bins across the entire captured window; replay changes only observed volume.
+ for(const p of ordered){const v=price(p);lo=lo===null||v<lo?v:lo;hi=hi===null||v>hi?v:hi;}
+ for(const p of rows){const q=raw(p.quoteRaw);base+=raw(p.baseRaw);if(p.side==="buy")buy+=q;else sell+=q;}
  const total=buy+sell,delta=buy-sell;
  const tick=lo===null?1n:((hi-lo)/24n+1n),levels=new Map();
  let cumulative=0n;const replay=[];
@@ -18,4 +20,8 @@ export function flow(prints,decimals,count=prints.length){
 export function formatAtoms(value,decimals){
  const x=BigInt(value),negative=x<0n,n=negative?-x:x,d=10n**BigInt(decimals),tail=String(n%d).padStart(decimals,"0").replace(/0+$/,"");
  return (negative?"-":"")+String(n/d)+(tail?"."+tail:"");
+}
+export function reconcile(result,expected){
+ if(!expected)return "UNKNOWN";
+ return result.count===expected.trades&&["baseRaw","quoteRaw","buyRaw","sellRaw"].every(k=>result[k]===expected[k])?"MATCH":"MISMATCH";
 }
