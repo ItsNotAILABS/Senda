@@ -16,5 +16,5 @@ export declare function listOwnedWallets(input:{
 }):Promise<Array<{wallet_address:string;network:string;verified_at:string}>>;
 export declare function readOwnedReceiptPage(input:{
  query:OwnershipQuery;userId:string;wallet:string;limit?:number;cursor?:ReceiptCursor|null
-}):Promise<{rows:Array<Record<string,unknown>>;nextCursor:ReceiptCursor|null;hasMore:boolean;
+}):Promise<{rows:Array<{signature:string;status:string;slot:string;block_time:string|null;delta_usdc_raw:string|null;checked_at:number}>;nextCursor:ReceiptCursor|null;hasMore:boolean;
  wallet:string;network:string;spendingAuthorized:boolean;scope:string}>;
