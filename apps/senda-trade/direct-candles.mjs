@@ -38,7 +38,7 @@ export async function collectDirect({rpc,pool,mint,limit=24}){
   return hits.map(p=>({...p,index}));
  });
  const prints=scanned.flatMap(r=>r.ok?r.value:[]);
- return {pool,mint,prints,requested:rows.length,rejected:scanned.filter(r=>!r.ok).length,receivedAt:Date.now()};
+ return {pool,mint,baseDecimals:decimals,prints,requested:rows.length,rejected:scanned.filter(r=>!r.ok).length,receivedAt:Date.now()};
 }
 export function directBars(sample,tf){
  if(!Object.hasOwn(FRAMES,tf))throw Error("Invalid timeframe");

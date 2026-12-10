@@ -56,3 +56,16 @@ export const getDirectNativeCandles=createServerFn({method:"POST"}).validator((i
  try{const sample=await directSample(data.mint),{directBars}=await import("../../apps/senda-trade/direct-candles.mjs"),x=response.parse(directBars(sample,data.tf));
  return {state:"ready",data:x,reason:x.bars.length?"Finalized transaction sample; coverage incomplete.":"No decoded swaps in the latest sampled transactions."};}catch{return {state:"unavailable",data:null,reason:"Direct RPC or supported CPMM pool discovery unavailable. Use SENDA Charts for sourced exchange history."};}
 });
+
+const flowPrint=z.object({id:z.string().max(120),signature:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/),slot:z.number().int().nonnegative(),index:z.number().int().nonnegative(),event:z.number().int().nonnegative(),t:z.number().int().positive(),side:z.enum(["buy","sell"]),baseRaw:raw,quoteRaw:raw,pool:address,mint:address}).refine(p=>p.id===p.signature+":"+p.event&&BigInt(p.baseRaw)>0n&&BigInt(p.quoteRaw)>0n);
+const flowResponse=z.object({pool:address,mint:address,from:z.number().int(),to:z.number().int(),prints:z.array(flowPrint).max(2000),baseDecimals:z.number().int().min(0).max(18),more:z.boolean(),coverage:z.enum(["INDEXED_NOT_EXHAUSTIVE","DIRECT_SAMPLE_NOT_EXHAUSTIVE"])});
+export type NativeFlow=z.infer<typeof flowResponse>;
+export const getNativeFlow=createServerFn({method:"POST"}).validator((input:unknown)=>z.object({mint:address,pool:address,from:z.number().int().positive(),to:z.number().int().positive(),source:z.enum(["direct","archive"])}).refine(x=>x.to>x.from&&x.to-x.from<=86400).parse(input)).handler(async({data}):Promise<{data:NativeFlow|null;reason:string}>=>{
+ try{
+  let payload:unknown;
+  if(data.source==="direct"){const s=await directSample(data.mint);if(s.pool!==data.pool)throw Error("Pool changed");payload={...data,baseDecimals:s.baseDecimals,prints:s.prints.filter(p=>{const t=(p as {t:number}).t;return t>=data.from&&t<data.to;}),more:false,coverage:"DIRECT_SAMPLE_NOT_EXHAUSTIVE"};}
+  else{const origin=process.env.SENDA_DATA_ORIGIN,token=process.env.SENDA_DATA_TOKEN;if(!origin||!token||token.length<32)throw Error("Archive not configured");const url=new URL(origin);if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["127.0.0.1","localhost"].includes(url.hostname)))throw Error("Invalid origin");if(url.username||url.password||url.search||url.hash)throw Error("Invalid origin");const markets=registry.parse(JSON.parse(process.env.SENDA_DATA_MARKETS||"[]"));if(!markets.some(m=>m.pool===data.pool&&m.mint===data.mint))throw Error("Unconfigured pool");const request=new URL("/v1/prints",url);request.search=new URLSearchParams({pool:data.pool,mint:data.mint,from:String(data.from),to:String(data.to)}).toString();const res=await fetch(request,{headers:{authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(8000)});if(!res.ok)throw Error("Print window unavailable");payload=await res.json();}
+  const x=flowResponse.parse(payload);if(x.pool!==data.pool||x.mint!==data.mint||x.from!==data.from||x.to!==data.to||x.prints.some(p=>p.pool!==x.pool||p.mint!==x.mint||p.t<x.from||p.t>=x.to))throw Error("Print window mismatch");
+  return {data:x,reason:"Observed swap events; coverage incomplete."};
+ }catch{return {data:null,reason:"The selected print window could not be retrieved."};}
+});
