@@ -2,6 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { strictSeries, freshTail, epochSeconds, contiguousTail } from "@/lib/ohlcv-integrity.mjs";
 import { cachedJson } from "@/lib/net-cache";
 import type { DerivBar } from "@/lib/deriv-book";
 
@@ -33,30 +34,13 @@ async function geckoBars(mint: string, span: string): Promise<DerivBar[]> {
   };
   const picked = spec[span] ?? spec["15"];
   const g = await cachedJson(
-    `https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/${picked[0]}`,
+    `https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/${picked[0]}&currency=usd&token=${mint}`,
     picked[1],
-    { headers: { accept: "application/json", "user-agent": UA } },
+    { headers: { accept: "application/json", "user-agent": UA } }, {allowStale:false},
   );
+  if (!g.ok) return [];
   const list = (g.body as { data?: { attributes?: { ohlcv_list?: number[][] } } })?.data?.attributes?.ohlcv_list || [];
-  const bars = list
-    .map((row) => ({
-      time: Math.floor(row[0]),
-      open: row[1],
-      high: row[2],
-      low: row[3],
-      close: row[4],
-      volume: row[5] > 0 ? row[5] : undefined,
-    }))
-    .filter((b) => b.time > 0 && b.close > 0)
-    .sort((a, b) => a.time - b.time);
-  const out: DerivBar[] = [];
-  let last = -1;
-  for (const bar of bars) {
-    if (bar.time <= last) continue;
-    last = bar.time;
-    out.push(bar);
-  }
-  return out;
+  return strictSeries(list.map(row=>({time:row[0],open:row[1],high:row[2],low:row[3],close:row[4],volume:row[5]})));
 }
 
 const JUP_SPAN: Record<string, string> = {
@@ -81,28 +65,11 @@ export async function jupBars(mint: string, span: string): Promise<DerivBar[]> {
   const to = Math.floor(Date.now() / 60_000) * 60_000;
   const r = await cachedJson(
     `https://datapi.jup.ag/v2/charts/${mint}?interval=${interval}&to=${to}&candles=160`,
-    60_000,
+    60_000, undefined, {allowStale:false},
   );
   if (!r.ok) return [];
   const candles = (r.body as { candles?: Array<{ time?: number; open?: number; high?: number; low?: number; close?: number; volume?: number }> }).candles || [];
-  const out: DerivBar[] = [];
-  let last = -1;
-  for (const row of candles) {
-    const time = Math.floor(Number(row.time) || 0);
-    const close = Number(row.close) || 0;
-    if (!(time > last) || !(close > 0)) continue;
-    last = time;
-    const volume = Number(row.volume) || 0;
-    out.push({
-      time,
-      open: Number(row.open) || close,
-      high: Number(row.high) || close,
-      low: Number(row.low) || close,
-      close,
-      ...(volume > 0 ? { volume } : {}),
-    });
-  }
-  return out;
+  return strictSeries(candles.map(row=>({time:epochSeconds(row.time),open:row.open,high:row.high,low:row.low,close:row.close,volume:row.volume})));
 }
 
 function hasVolume(rows: DerivBar[]): boolean {
@@ -122,24 +89,7 @@ async function venueBars(mint: string, span: string): Promise<DerivBar[]> {
     headers: { accept: "application/json" },
   });
   if (!r.ok || !Array.isArray(r.body)) return [];
-  const out: DerivBar[] = [];
-  let last = -1;
-  for (const row of r.body as unknown[]) {
-    if (!Array.isArray(row)) continue;
-    const raw = Number(row[0]) || 0;
-    const time = raw > 1e12 ? Math.floor(raw / 1000) : Math.floor(raw);
-    const close = Number(row[4]) || 0;
-    if (!(time > last) || !(close > 0)) continue;
-    last = time;
-    out.push({
-      time,
-      open: Number(row[1]) || close,
-      high: Number(row[2]) || close,
-      low: Number(row[3]) || close,
-      close,
-    });
-  }
-  return out;
+  return strictSeries((r.body as unknown[]).filter(Array.isArray).map(row=>({time:epochSeconds(row[0]),open:row[1],high:row[2],low:row[3],close:row[4]})));
 }
 
 /** Pool bars when they carry volume. Jupiter's chart when the pool print does not. A mapped venue book only if both are empty. */
@@ -179,6 +129,6 @@ export async function poolMatrixBars(mint: string) {
     c: row.close,
     v: row.volume && row.volume > 0 ? row.volume : 0,
   }));
-  const pool = loaded.source !== "none" && bars.length >= 30 && bars.slice(-21).every((row) => row.v > 0);
-  return { bars, pool, source: loaded.source === "none" ? "price-only" : loaded.source };
+  const pool = (loaded.source === "gecko-pool" || loaded.source === "jup-chart") && freshTail(loaded.bars,900) && contiguousTail(loaded.bars,900,30) && bars.length >= 30 && bars.slice(-21).every((row) => row.v > 0);
+  return { bars, pool, source: pool && (loaded.source === "gecko-pool" || loaded.source === "jup-chart") ? loaded.source : "price-only" };
 }

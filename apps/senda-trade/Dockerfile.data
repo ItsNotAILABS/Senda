@@ -1,0 +1,9 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY core.mjs native-tape.mjs candle-rollup.mjs market-index.mjs market-service.mjs ./
+RUN mkdir /data && chown node:node /data
+USER node
+ENV SENDA_DATA_DB=/data/market.sqlite SENDA_DATA_BIND=0.0.0.0 SENDA_DATA_PORT=8789
+VOLUME ["/data"]
+EXPOSE 8789
+CMD ["node","market-service.mjs"]

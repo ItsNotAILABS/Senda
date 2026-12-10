@@ -18,6 +18,7 @@ export function HomeLine({ mint }: { mint: string }) {
   const [closes, setCloses] = useState<number[]>([]);
   useEffect(() => {
     let live = true;
+    setCloses([]);
     takePrint(mint)
       .then((got) => {
         if (!live) return;

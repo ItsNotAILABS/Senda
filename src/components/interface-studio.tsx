@@ -36,7 +36,7 @@ function download(name:string,body:string) {
 }
 function screenFor(id:string){return SCREENS.find(s=>s.id===id)??SCREENS[0];}
 function compactColor(color:string){return /^#[a-fA-F0-9]{6}$/.test(color)?color:"#51dbf8";}
-function DemoTerminal({ theme, device }:{theme:InterfaceTheme;device:"desktop"|"mobile"}) {
+function LayoutPreview({ theme, device }:{theme:InterfaceTheme;device:"desktop"|"mobile"}) {
  const base=PRESETS.find(x=>x.id===theme.preset)??PRESETS[0];
  const color=compactColor(theme.accent);
  const narrow=device==="mobile";
@@ -53,11 +53,7 @@ function DemoTerminal({ theme, device }:{theme:InterfaceTheme;device:"desktop"|"
      <span className="rounded-full px-2 py-1 text-[10px]" style={{background:color+"20",color}}>Data: —</span>
     </div>
     <div className="relative mt-3 h-32 overflow-hidden rounded-lg border" style={{borderColor:base.border,background:"repeating-linear-gradient(0deg, transparent 0px, transparent 27px, "+base.border+"70 28px),repeating-linear-gradient(90deg,transparent 0px,transparent 45px,"+base.border+"55 46px)"}}>
-     <svg aria-hidden="true" viewBox="0 0 360 125" className="absolute inset-0 h-full w-full">
-      <path d="M0 103 L35 91 L65 99 L100 69 L135 82 L165 52 L190 61 L219 42 L247 57 L285 25 L309 40 L358 19" stroke={color} strokeWidth="2.5" fill="none" strokeDasharray="7 6" opacity=".7"/>
-      <path d="M0 124 L0 103 L35 91 L65 99 L100 69 L135 82 L165 52 L190 61 L219 42 L247 57 L285 25 L309 40 L358 19 L358 125Z" fill={color} opacity=".07"/>
-     </svg>
-     <span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 font-mono text-[9px] text-white/65">DESIGN SHAPE · NOT PRICE DATA</span>
+     <span className="absolute inset-0 grid place-items-center text-xs opacity-60">No market observations in appearance settings</span>
     </div>
     <div className="mt-3 grid grid-cols-3 gap-1">
      {["Volume", "Liquidity", "Open interest"].map(a=><div key={a} className="rounded-lg border p-2" style={{borderColor:base.border}}>
@@ -70,7 +66,7 @@ function DemoTerminal({ theme, device }:{theme:InterfaceTheme;device:"desktop"|"
     <div className="mt-3 space-y-2">
      {["Asset", "Size", "Expected output"].map(x=><div key={x} className="rounded-lg border p-2" style={{borderColor:base.border}}><p className="text-[10px] opacity-55">{x}</p><p className="font-mono text-xs">—</p></div>)}
     </div>
-    <div className="mt-3 rounded-lg py-2 text-center text-[11px] font-bold" style={{background:color,color:base.background}}>Wallet signs · concept</div>
+    <div className="mt-3 rounded-lg py-2 text-center text-[11px] font-bold" style={{background:color,color:base.background}}>Order entry not available in appearance settings</div>
    </div>
   </div>
   <div className="flex justify-between px-3 py-2 font-mono text-[9px] opacity-60"><span>{narrow?"340px MOBILE":"DESKTOP ADAPTIVE"}</span><span>{theme.density.toUpperCase()} DENSITY</span></div>
@@ -252,7 +248,7 @@ export function InterfaceStudio() {
     </section>
     <section className="min-w-0 rounded-2xl border border-white/10 bg-[#0d1421] p-4">
      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><p className="font-mono text-[10px] text-cyan-300">RESPONSIVE VISUAL CHECK</p><h2 className="mt-1 text-lg font-semibold">Trading terminal layout study</h2></div><div className="flex rounded-xl border border-white/15 p-1"><button onClick={()=>setDevice("desktop")} className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-3 text-xs ${device==="desktop"?"bg-cyan-300 text-[#07111d]":"text-white/60"}`}><Monitor className="size-4"/>Desktop</button><button onClick={()=>setDevice("mobile")} className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-3 text-xs ${device==="mobile"?"bg-cyan-300 text-[#07111d]":"text-white/60"}`}><Smartphone className="size-4"/>Mobile</button></div></div>
-     <div className="rounded-2xl border border-dashed border-white/10 bg-[#060a12] p-3 sm:p-5"><DemoTerminal theme={theme} device={device}/></div>
+     <div className="rounded-2xl border border-dashed border-white/10 bg-[#060a12] p-3 sm:p-5"><LayoutPreview theme={theme} device={device}/></div>
      <p className="mt-3 text-[11px] text-white/40">This is a static design sandbox, not a snapshot of the live app. Chart shapes and labels are placeholders, not market quotes, simulated portfolio balances, or execution receipts.</p>
      <div className="mt-3 flex flex-wrap gap-2">{PRESETS.map(p=><button type="button" key={p.id} onClick={()=>updateTheme({preset:p.id,accent:p.accent})} className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs ${p.id===theme.preset?"border-cyan-300/60":"border-white/10"}`}><span className="size-3 rounded-full" style={{background:p.accent}}/>{p.name}</button>)}</div>
     </section>
