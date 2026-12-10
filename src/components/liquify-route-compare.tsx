@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {planJupiterAction} from "@/lib/jupiter-agent.mjs";
 import {LiquifyExecutionDesk} from "@/components/liquify-execution-desk";
 import {compareLiquifyRoutes,type LiquifyV2Comparison} from "@/lib/liquify-v2";
 const W_SOL="So11111111111111111111111111111111111111112";
@@ -10,9 +11,10 @@ export function LiquifyRouteCompare(){
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
  const [result,setResult]=useState<LiquifyV2Comparison|null>(null);
+ const [advice,setAdvice]=useState<ReturnType<typeof planJupiterAction>|null>(null);
  const compare=async()=>{
-  setResult(null);setError("");setLoading(true);
-  try{setResult(await compareLiquifyRoutes({data:{inputMint,outputMint,amount}}));}
+  setResult(null);setAdvice(null);setError("");setLoading(true);
+  try{const fresh=await compareLiquifyRoutes({data:{inputMint,outputMint,amount}});setResult(fresh);setAdvice(planJupiterAction(fresh));}
   catch(e){setError(e instanceof Error?e.message:"Quote providers unavailable");}
   finally{setLoading(false);}
  };
@@ -42,6 +44,11 @@ export function LiquifyRouteCompare(){
    </div>)}
    {result.routes.length===0?<p className="text-xs text-amber-200">No fresh eligible quotes were returned.</p>:null}
    <p className="text-[11px] text-white/40">Quotes reflect different venue contracts and fees. Ranking by output alone does not prove execution eligibility, all-in cost or expected settlement.</p>
+  </div>:null}
+  {advice?<div className="rounded-xl border border-cyan-400/20 bg-cyan-950/20 p-3 text-xs" aria-live="polite">
+   <p className="font-semibold text-cyan-200">SENDA Jupiter Agent · research only</p>
+   <p className="mt-1 text-white/70">{advice.decision==="REQUOTE_REQUIRED"?"Indicative top route: "+advice.proposedRoute?.venue+" · "+advice.proposedRoute?.outAmountRaw+" raw output. Request a fresh executable order before wallet review.":"No fresh eligible liquidity. Nothing is authorized for signing."}</p>
+   <p className="mt-2 text-white/45">Agent cannot sign, broadcast, or approve your funds. Best raw output does not guarantee best execution.</p>
   </div>:null}
   <LiquifyExecutionDesk inputMint={inputMint} outputMint={outputMint} amount={amount}/>
  </section>;
