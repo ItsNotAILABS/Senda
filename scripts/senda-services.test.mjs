@@ -10,8 +10,8 @@ const env={SENDA_SERVICES_ENABLED:"true",DATABASE_URL:"postgres://test/unused"};
 function store(scopes=["catalog:read"],failAudit=false,limit=false){
  const queries=[];const query=async(sql,args)=>{
   queries.push({sql,args});
-  if(sql.includes("SELECT tenant_id"))return [{tenant_id:"tenant-1",scopes}];
-  if(sql.includes("senda_service_quota"))return limit?[]:[{request_count:1}];
+  if(sql.includes("senda_gateway_admit"))return [{tenant_id:"tenant-1",
+   result_code:!scopes.includes(args[1])?"SCOPE_DENIED":limit?"RATE_LIMITED":"OK"}];
   if(sql.includes("senda_service_audit")){if(failAudit)throw Error("db");return [];}
   throw Error("Unexpected SQL");
  };
@@ -63,4 +63,13 @@ test("SDK allowlists commands and verifies non-executing envelope",async()=>{
  assert.deepEqual(await client.catalog(),{ok:true});
  await assert.rejects(client.call("wallet.sign"),/NOT_ALLOWED/);
  assert.throws(()=>createSendaServicesClient({origin:"http://evil.example",serviceToken:TOKEN}),/ORIGIN_INVALID/);
+});
+
+test("admission uses one SQL statement and rejects malformed database responses",async()=>{
+ const s=store();await authorizeService({query:s.query,token:TOKEN,scope:"catalog:read"});
+ assert.equal(s.queries.length,1);
+ assert.match(s.queries[0].sql,/senda_gateway_admit/);
+ await assert.rejects(authorizeService({query:async()=>[],token:TOKEN,scope:"catalog:read"}),e=>e.status===503);
+ await assert.rejects(authorizeService({query:async()=>[{tenant_id:"tenant-1",result_code:"UNKNOWN"}],token:TOKEN,scope:"catalog:read"}),e=>e.status===503);
+ await assert.rejects(authorizeService({query:s.query,token:TOKEN,scope:"catalog:read",limit:61}),e=>e.status===503);
 });
