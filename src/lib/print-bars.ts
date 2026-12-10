@@ -34,7 +34,7 @@ async function geckoBars(mint: string, span: string): Promise<DerivBar[]> {
   };
   const picked = spec[span] ?? spec["15"];
   const g = await cachedJson(
-    `https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/${picked[0]}`,
+    `https://api.geckoterminal.com/api/v2/networks/solana/pools/${pool}/${picked[0]}&currency=usd&token=${mint}`,
     picked[1],
     { headers: { accept: "application/json", "user-agent": UA } }, {allowStale:false},
   );

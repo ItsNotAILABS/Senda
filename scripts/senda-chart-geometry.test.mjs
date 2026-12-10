@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {viewport,zoomView,priceBounds,contiguousSegments} from "../src/lib/senda-chart-geometry.mjs";
+test("time scale keeps gaps and zoom keeps pointer time",()=>{const v=viewport([600,900,1800],300,10);assert.equal(v.end-v.start,3000);const z=zoomView(v,.25,.5);assert.equal(z.right-z.count*300*.75,v.start+(v.end-v.start)*.25);assert.equal(contiguousSegments([{time:600},{time:900},{time:1800}],300).length,2);});
+test("price scale remains finite for constant and subcent instruments",()=>{for(const log of [true,false]){const p=priceBounds([{low:.000000003,high:.000000003}],log);assert.ok(p.high>p.low);assert.ok(Number.isFinite(p.low));}assert.equal(priceBounds([{low:0,high:1}]),null);});

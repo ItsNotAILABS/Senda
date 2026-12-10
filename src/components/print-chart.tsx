@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { NativeCandlePanel } from "@/components/native-candle-panel";
-import { CandleChart, type ChartHandle } from "@/components/candle-chart";
+import type { ChartHandle } from "@/components/candle-chart";
+import { SendaCanvasChart as CandleChart } from "@/components/senda-canvas-chart";
+import { TradingViewMarket } from "@/components/tradingview-market";
 import { MarkFace } from "@/components/holding-cards";
 import { freshTail, contiguousTail, strictSeries } from "@/lib/ohlcv-integrity.mjs";
 import { MarketMatrix } from "@/components/market-matrix";
@@ -157,8 +159,8 @@ function px(n: number): string {
 
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
 export function PrintChart(props: { mint: string; symbol: string; className?: string }) {
-  const [native,setNative]=useState(false);
-  return <div><div className="flex gap-2 border border-white/10 bg-[#080d13] p-2 text-xs"><button type="button" className={native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(true)}>SENDA Native</button><button type="button" className={!native?"text-[#c6f56a]":"text-white/60"} onClick={()=>setNative(false)}>External reference</button></div>{native?<NativeCandlePanel key={props.mint} {...props}/>:<ReferencePrintChart key={props.mint} {...props}/>}</div>;
+  const [mode,setMode]=useState<"senda"|"native"|"tradingview">("senda");
+  return <div><div className="flex flex-wrap gap-1 border border-white/10 bg-[#080d13] p-2 text-xs">{([["senda","SENDA Charts"],["native","On-chain prints"],["tradingview","TradingView"]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} className={mode===id?"rounded bg-[#c6f56a] px-3 py-2 text-black font-semibold":"rounded px-3 py-2 text-white/60"} onClick={()=>setMode(id)}>{label}</button>)}</div>{mode==="native"?<NativeCandlePanel key={props.mint} {...props}/>:mode==="tradingview"?<TradingViewMarket key={props.mint} symbol={props.symbol}/>:<ReferencePrintChart key={props.mint} {...props}/>}</div>;
 }
 function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: string; symbol: string; className?: string }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
@@ -512,7 +514,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
       </div>
       <p className="px-3 pb-1 text-[11px] text-[#787b86]">
         {livePx > 0 ? `${symbol} reference mark: ${px(livePx)}. ` : ""}
-        {feed === "gecko-pool" ? "Volume is the Solana pool. " : feed === "jup-chart" ? "Volume is Jupiter’s chart. " : feed === "venue" ? "The Solana pool did not answer. This print is the CoinGecko mark, not the pool. " : ""}
+        {feed === "gecko-pool" ? "SENDA renderer · GeckoTerminal pool observations. " : feed === "jup-chart" ? "Volume is Jupiter’s chart. " : feed === "venue" ? "The Solana pool did not answer. This print is the CoinGecko mark, not the pool. " : ""}
         The line is {TF_LABEL[span]} bars. Reference marks do not change the candle OHLC.
       </p>
       {zone ? (
@@ -536,7 +538,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
       {bars.length > 1 ? (
         <div className="relative" ref={skin}>
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[42px] font-semibold tracking-[0.18em] text-white/[0.045]">{symbol}</span>
-          <CandleChart ref={chartRef} bars={bars} precision={precision} levels={levels} band={zone} overlays={overlays} kind={kind} dayOpen={dayOpen} fitKey={`${mint}:${span}:${kind}`} onFrame={() => { if (plots.length) setFrame((n) => n + 1); }} className={className} onHover={setHover} />
+          <CandleChart step={Number(span)*60} ref={chartRef} bars={bars} precision={precision} levels={levels} band={zone} overlays={overlays} kind={kind} dayOpen={dayOpen} fitKey={`${mint}:${span}:${kind}`} onFrame={() => { if (plots.length) setFrame((n) => n + 1); }} className={className} onHover={setHover} />
           <svg className="absolute inset-0 h-full w-full" style={{ pointerEvents: "none" }} data-frame={frame}>
             {plots.map((plot) => {
               const w = skin.current?.clientWidth || 320;
@@ -666,7 +668,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
               ×
             </button>
           </div>
-          <CandleChart bars={bars} precision={precision} kind="candles" vivid className="min-h-0 flex-1" />
+          <CandleChart step={Number(span)*60} bars={bars} precision={precision} kind="candles" vivid className="min-h-0 flex-1" />
         </div>
       ) : null}
       {shot && shot !== "tv" && shot !== "no-book" ? (
