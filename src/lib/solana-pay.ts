@@ -117,7 +117,7 @@ export async function payUsdc(input: { owner: string; to: string; usd: number; m
     reference = covered.reference;
   } catch (error) {
     const msg = error instanceof Error ? error.message : "";
-    if (!/cover is empty|used up|needs a little SOL/i.test(msg)) throw error;
+    if (!/cover is empty|used up|needs a little SOL|ENOENT|EACCES|EPERM|EROFS|no such file|read-only/i.test(msg)) throw error;
     const paid = await payToken({ owner: input.owner, to: input.to, mint: USDC_MINT.toBase58(), symbol: "USDC", amount: usd, decimals: 6, quiet: true });
     signature = paid.signature;
   }
@@ -218,6 +218,16 @@ export async function paySol(input: { owner: string; to: string; sol: number }):
   tx.recentBlockhash = await blockhash();
   tx.add(priorityIx(priority), SystemProgram.transfer({ fromPubkey: owner, toPubkey: to, lamports }));
   const signature = await signAndBroadcast(tx);
+  fileFill({
+    owner: input.owner,
+    symbol: "SOL",
+    side: "send",
+    usd: 0,
+    paidUi: input.sol,
+    paidAsset: "SOL",
+    mint: "So11111111111111111111111111111111111111112",
+    signature,
+  });
   rememberPayee(input.to);
   return signature;
 }

@@ -50,7 +50,15 @@ async function rpc(method: string, params: unknown[]): Promise<unknown> {
 
 async function sponsor(): Promise<Keypair> {
   const { mkdir, readFile, writeFile } = await import("node:fs/promises");
-  await mkdir("/workspace/data", { recursive: true });
+  try {
+    await mkdir("/workspace/data", { recursive: true });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "";
+    if (/ENOENT|EACCES|EPERM|EROFS|no such file|read-only/i.test(msg)) {
+      throw new Error("Send cover is empty. The USDC was not sent.");
+    }
+    throw error;
+  }
   try {
     const saved = JSON.parse(await readFile(KEY, "utf8")) as number[];
     return Keypair.fromSecretKey(Uint8Array.from(saved));
