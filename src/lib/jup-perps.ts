@@ -235,8 +235,8 @@ export async function signPerpRequest(b64: string, action: "increase-position" |
     }
     throw new Error(
       insideWalletApp()
-        ? "Phantom is open. Tap Connect Phantom, then open the position again. It signs in this window."
-        : "Connect a Solana wallet. On a phone, Phantom or Solflare opens to sign.",
+        ? "Phantom is open. Tap again. It signs in this window."
+        : "Connect a Solana wallet. On a phone, Phantom opens to sign.",
     );
   }
   if (p.signTransaction) {

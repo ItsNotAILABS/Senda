@@ -139,7 +139,7 @@ function ListingPage() {
           <h2 className="text-lg font-semibold">Store copy</h2>
           <p className="mt-3 text-sm"><span className="text-white/40">Title. </span>Senda</p>
           <p className="mt-2 text-sm"><span className="text-white/40">Short. </span>Trade, send, and receive from the wallet you already have. You sign.</p>
-          <p className="mt-2 text-sm text-white/70">Senda is a desk for the wallet you connect. You buy and sell on Solana through Jupiter. You move USDC to Hyperliquid or another chain through Mayan, and the fee is printed before you sign. You receive on the address Phantom already gave you. Senda does not hold the key, does not custody the balance, and is not a bank or a broker.</p>
+          <p className="mt-2 text-sm text-white/70">Senda is the desk for a wallet you already have. You swap on Solana. Jupiter, DFlow, and Raydium compete for the price, and the wallet signs the winner. You send USDC, sell what the wallet holds, and hand an agent a cap. The key stays in the wallet.</p>
         </section>
 
         <section className="mt-8">

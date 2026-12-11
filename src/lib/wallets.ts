@@ -4,9 +4,12 @@ type SolProvider = {
   isPhantom?: boolean;
   isSolflare?: boolean;
   isBackpack?: boolean;
-  connect: () => Promise<{ publicKey?: { toString: () => string } }>;
+  publicKey?: { toString: () => string };
+  connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey?: { toString: () => string } }>;
   signAndSendTransaction?: (tx: unknown) => Promise<{ signature: string | Uint8Array }>;
   signTransaction?: (tx: unknown) => Promise<{ serialize: () => Uint8Array }>;
+  on?: (event: string, cb: (key: { toString: () => string } | null) => void) => void;
+  off?: (event: string, cb: (key: { toString: () => string } | null) => void) => void;
 };
 
 type EvmProvider = {
@@ -26,6 +29,8 @@ export type WalletId =
   | "bitget"
   | "trust"
   | "coinbase-sol"
+  | "nightly"
+  | "coin98"
   | "metamask"
   | "rabby"
   | "coinbase"
@@ -47,6 +52,8 @@ const SOL: { id: WalletId; name: string; pick: (w: Window) => SolProvider | unde
   { id: "bitget", name: "Bitget", pick: (w) => (w as Win).bitkeep?.solana },
   { id: "trust", name: "Trust", pick: (w) => (w as Win).trustwallet?.solana },
   { id: "coinbase-sol", name: "Coinbase", pick: (w) => (w as Win).coinbaseSolana },
+  { id: "nightly", name: "Nightly", pick: (w) => (w as Win).nightly?.solana },
+  { id: "coin98", name: "Coin98", pick: (w) => (w as Win).coin98?.sol },
 ];
 
 const EVM: { id: WalletId; name: string; pick: (e: EvmProvider) => boolean }[] = [
@@ -65,6 +72,8 @@ type Win = Window & {
   bitkeep?: { solana?: SolProvider };
   trustwallet?: { solana?: SolProvider };
   coinbaseSolana?: SolProvider;
+  nightly?: { solana?: SolProvider };
+  coin98?: { sol?: SolProvider };
   ethereum?: EvmProvider & { providers?: EvmProvider[] };
 };
 
@@ -96,6 +105,68 @@ export function detectWallets(): WalletChoice[] {
 }
 
 const ACTIVE = "senda.activeWallet";
+const CHOSEN = "senda.chosenAccount";
+const LEAD = "senda.leadWallet";
+
+export function leadWallet(): WalletId {
+  try {
+    const id = localStorage.getItem(LEAD);
+    if (id && SOL.some((row) => row.id === id)) return id as WalletId;
+  } catch {
+    /* private mode */
+  }
+  return "phantom";
+}
+
+/** Changes who is asked first. It does not connect that wallet, and it does not open the others. */
+export function setLeadWallet(id: WalletId) {
+  try {
+    localStorage.setItem(LEAD, id);
+  } catch {
+    /* private mode */
+  }
+}
+
+export function leadName(): string {
+  return SOL.find((row) => row.id === leadWallet())?.name || "Phantom";
+}
+
+export function leadMobile(): "phantom" | "solflare" | "backpack" | "okx" | "trust" | "coinbase-sol" | null {
+  const id = leadWallet();
+  if (id === "phantom" || id === "solflare" || id === "backpack" || id === "okx" || id === "trust" || id === "coinbase-sol") return id;
+  return null;
+}
+
+export function chooseAccount(address: string) {
+  try {
+    sessionStorage.setItem(CHOSEN, address);
+  } catch {
+    /* private mode */
+  }
+}
+
+export function chosenAccount(): string {
+  try {
+    return sessionStorage.getItem(CHOSEN) || "";
+  } catch {
+    return "";
+  }
+}
+
+export type LiveSeat = { id: WalletId; name: string; address: string; chain: "solana" | "evm" };
+
+/** The account each installed wallet is showing. A wallet does not list the accounts it has closed. */
+export function liveSeats(): LiveSeat[] {
+  if (typeof window === "undefined") return [];
+  const out: LiveSeat[] = [];
+  for (const row of SOL) {
+    const provider = row.pick(window);
+    const address = provider?.publicKey?.toString() || "";
+    if (!address) continue;
+    out.push({ id: row.id, name: row.name, address, chain: "solana" });
+  }
+  return out;
+}
 
 export function rememberWallet(id: WalletId) {
   try {
@@ -105,19 +176,20 @@ export function rememberWallet(id: WalletId) {
   }
 }
 
-/** The wallet the person connected. Swaps sign there, not in a Senda key. */
+/** The wallet the person connected, or the lead. Other installed wallets are not opened. */
 export function activeSolProvider(): SolProvider | null {
   if (typeof window === "undefined") return null;
-  let id: string | null = null;
+  let remembered = "";
   try {
-    id = sessionStorage.getItem(ACTIVE);
+    remembered = sessionStorage.getItem(ACTIVE) || "";
   } catch {
-    id = null;
+    remembered = "";
   }
-  const ordered = SOL.filter((s) => s.id === id).concat(SOL.filter((s) => s.id !== id));
-  for (const s of ordered) {
-    const p = s.pick(window);
-    if (p?.connect && (p.signAndSendTransaction || p.signTransaction)) return p;
+  const ids = [remembered, leadWallet()];
+  for (const id of ids) {
+    const spec = SOL.find((row) => row.id === id);
+    const provider = spec?.pick(window);
+    if (provider?.connect && (provider.signAndSendTransaction || provider.signTransaction)) return provider;
   }
   return null;
 }
@@ -141,23 +213,23 @@ async function waitChoice(id: WalletId, ms: number): Promise<WalletChoice | unde
 export async function connectWallet(id: WalletId): Promise<{ address: string; label: string; chain: "solana" | "evm" }> {
   const inApp = insideWalletApp();
   let choice = detectWallets().find((w) => w.id === id);
-  const canOpen = id === "phantom" || id === "solflare" || id === "backpack";
+  const canOpen = id === "phantom" || id === "solflare" || id === "backpack" || id === "okx" || id === "trust" || id === "coinbase-sol";
   if (!choice?.installed && (inApp || (isPhoneBrowser() && canOpen))) {
     choice = await waitChoice(id, inApp ? 4000 : 600);
   }
-  if (!choice?.installed && !inApp && isPhoneBrowser() && (id === "phantom" || id === "solflare")) {
-    startMobileConnect(id);
-    return new Promise(() => {});
-  }
-  if (!choice?.installed && !inApp && isPhoneBrowser() && id === "backpack") {
-    openInsideBackpack();
-    return new Promise(() => {});
+  if (!choice?.installed && !inApp && isPhoneBrowser()) {
+    const mobile = id === "phantom" || id === "solflare" || id === "backpack" || id === "okx" || id === "trust" || id === "coinbase-sol" ? id : null;
+    if (mobile) {
+      if (mobile === "backpack") openInsideBackpack();
+      else startMobileConnect(mobile);
+      return new Promise(() => {});
+    }
   }
   if (!choice?.installed) {
     throw new Error(
       inApp
         ? "This page is already inside the wallet. Tap Connect again."
-        : `${choice?.name ?? "That wallet"} is not in this browser. On a phone, Phantom or Solflare opens as an app.`,
+        : `${choice?.name ?? "That wallet"} is not in this browser. On a phone, Phantom, Solflare, Backpack, OKX, Trust, or Coinbase opens this page inside the app.`,
     );
   }
   if (choice.chain === "solana") {
@@ -165,9 +237,10 @@ export async function connectWallet(id: WalletId): Promise<{ address: string; la
     const provider = spec?.pick(window);
     if (!provider) throw new Error(`${choice.name} is not in this browser.`);
     const res = await provider.connect();
-    const address = res?.publicKey?.toString();
+    const address = res?.publicKey?.toString() || provider.publicKey?.toString();
     if (!address) throw new Error(`${choice.name} returned no account.`);
     rememberWallet(id);
+    chooseAccount(address);
     return { address, label: choice.name, chain: "solana" };
   }
   const spec = EVM.find((e) => e.id === id);

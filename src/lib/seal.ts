@@ -11,7 +11,7 @@ import { finishGrant, listBlobs, openNonce, putBlob } from "@/lib/sealed-store";
 
 const MARK = "sen1.";
 const EVENT = "senda-seal";
-const PLAIN = new Set(["senda.seen.v1", "senda.howto.v1", "senda.passport.v1"]);
+const PLAIN = new Set(["senda.seen.v1", "senda.howto.v1", "senda.passport.v1", "senda.privacy.v1", "senda.phantom.account", "senda.passkey.v1", "senda.vault.park.v1"]);
 
 let aes: CryptoKey | null = null;
 let door: "wallet" | "phone" = "wallet";

@@ -204,7 +204,7 @@ export function PrivateDesk() {
             ))}
           </ul>
 
-          <div className={cn("rounded-2xl px-4 py-3", verified ? "bg-white/[0.06]" : "bg-[#ff5d73]/10")}>
+          <div className={cn("rounded-2xl px-4 py-3", verified ? "glass" : "bg-[#ff5d73]/10")}>
             <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">{verified ? "Signed answer" : "Unverified bytes"}</p>
             <p className="mt-2 text-sm leading-relaxed">{seal.text}</p>
             <p className="mt-3 break-all font-mono text-[10px] text-white/35">

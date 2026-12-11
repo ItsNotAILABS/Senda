@@ -71,12 +71,12 @@ function rsi(values: number[], n = 14): Array<number | null> {
   }
   gain /= n;
   loss /= n;
-  out[n] = loss === 0 ? (gain === 0 ? 50 : 100) : 100 - 100 / (1 + gain / loss);
+  out[n] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
   for (let i = n + 1; i < values.length; i += 1) {
     const d = values[i] - values[i - 1];
     gain = (gain * (n - 1) + Math.max(d, 0)) / n;
     loss = (loss * (n - 1) + Math.max(-d, 0)) / n;
-    out[i] = loss === 0 ? (gain === 0 ? 50 : 100) : 100 - 100 / (1 + gain / loss);
+    out[i] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
   }
   return out;
 }
@@ -85,9 +85,9 @@ function macdOf(values: number[]) {
   const fast = ema(values, 12);
   const slow = ema(values, 26);
   const line = values.map((_, i) => (fast[i] != null && slow[i] != null ? (fast[i] as number) - (slow[i] as number) : null));
-  const first = line.findIndex(v=>v!==null);
-  const signalRaw = first<0 ? [] : ema(line.slice(first) as number[],9);
-  const signal = line.map((v,i)=>v===null||first<0 ? null : signalRaw[i-first]??null);
+  const present = line.map((v) => v ?? 0);
+  const signalRaw = ema(present, 9);
+  const signal = line.map((v, i) => (v == null ? null : signalRaw[i]));
   const hist = line.map((v, i) => (v == null || signal[i] == null ? null : v - (signal[i] as number)));
   return { line, signal, hist };
 }
@@ -172,21 +172,16 @@ export function LiveChart({
       return;
     }
     let alive = true;
-    let pending = false;
-    setBars([]);
-    setNote("Loading observations…");
     const frame = book === "price" ? (SPANS.find((row) => row.id === span)?.tf ?? "15m") : tf;
     const source = book === "mark" ? "mark" : "pool";
     const pull = () => {
-      if(pending)return;
-      pending=true;
       getPrint({ data: { mint, tf: frame, source } })
         .then((out) => {
           if (!alive) return;
           setBars(out.bars);
           setNote(out.bars.length ? out.note : "The history did not come back.");
         })
-        .catch(() => {if(alive){setBars([]);setNote("The candle feed did not answer.");}}).finally(()=>{pending=false;});
+        .catch(() => alive && setNote("The candle feed did not answer."));
     };
     pull();
     const id = window.setInterval(pull, 20_000);
@@ -197,11 +192,34 @@ export function LiveChart({
   }, [mint, tf, book, span]);
 
   const shown = useMemo(() => {
-    if (book !== "price") return bars;
-    const picked = SPANS.find(row=>row.id===span);
-    const start = span==="YTD" ? new Date(new Date().getFullYear(),0,1).getTime() : picked&&picked.ms>0 ? Date.now()-picked.ms : 0;
-    return start>0 ? bars.filter(b=>b.t>=start) : bars;
-  },[bars,book,span]);
+    if (bars.length >= 2) {
+      let next = bars;
+      if (book === "price") {
+        const picked = SPANS.find((row) => row.id === span);
+        const start = span === "YTD" ? new Date(new Date().getFullYear(), 0, 1).getTime() : picked && picked.ms > 0 ? Date.now() - picked.ms : 0;
+        const cut = start > 0 ? bars.filter((b) => b.t >= start) : bars;
+        if (cut.length >= 2) next = cut;
+      }
+      if (!(live && live > 0)) return next;
+      const painted = next.slice();
+      const bar = { ...painted[painted.length - 1] };
+      bar.c = live;
+      bar.h = Math.max(bar.h, live);
+      bar.l = Math.min(bar.l, live);
+      painted[painted.length - 1] = bar;
+      return painted;
+    }
+    if (!(live && live > 0)) return bars;
+    const now = Date.now();
+    return Array.from({ length: 32 }, (_, i) => ({
+      t: now - (31 - i) * 3_600_000,
+      o: live,
+      h: live,
+      l: live,
+      c: live,
+      v: 0,
+    }));
+  }, [bars, live, book, span]);
 
   const px = closes(shown);
   const sma20 = sma(px, 20);
@@ -292,7 +310,6 @@ export function LiveChart({
       <p className="mb-1 px-1 text-[11px] text-white/40">
         {book === "desk" ? "Desk is this pool, with the studies." : book === "price" ? "Price is the same pool, as a line. Phantom draws its own chart inside its app. This is not that chart." : "Mark is DefiLlama. It is a second price, not the pool and not Phantom."}
       </p>
-      {live && live>0 ? <p className="px-1 text-[11px] text-white/50">Reference mark: {money(live)} · separate from trade history</p> : null}
       {board}
       {read.length ? <p className="px-1 pt-1 font-mono text-[10px] text-white/45">{read.join("  ·  ")}</p> : null}
       {screen ? (
@@ -313,7 +330,7 @@ export function LiveChart({
               bars={shown}
               note={note}
               tf={tf}
-              kind={drawKind}
+              kind="candles"
               tall
               sma={null}
               ema={null}

@@ -63,6 +63,22 @@ export const bridgeRace = createServerFn({ method: "POST" })
         if (!res.ok || !out?.amount) throw new Error(body.errorMessage || "deBridge did not quote.");
         return { out: Number(out.amount) / 10 ** (out.decimals ?? 6), note: "The order this desk can ask the wallet to sign" };
       }),
+      timed("LI.FI", async () => {
+        const q = new URLSearchParams({
+          fromChain: "1151111081099710",
+          toChain: "1",
+          fromToken: USDC_SOL,
+          toToken: USDC_ETH,
+          fromAmount: atoms,
+          fromAddress: SOL,
+          toAddress: ETH,
+        });
+        const res = await fetch(`https://li.quest/v1/quote?${q}`, { signal: AbortSignal.timeout(12_000) });
+        const body = (await res.json()) as { message?: string; estimate?: { toAmount?: string; tool?: string } };
+        const raw = body.estimate?.toAmount;
+        if (!res.ok || !raw) throw new Error(body.message || "LI.FI did not quote.");
+        return { out: Number(raw) / 1e6, note: body.estimate?.tool || "LI.FI" };
+      }),
       timed("Mayan", async () => {
         const q = new URLSearchParams({
           amountIn: String(data.usd),

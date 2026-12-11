@@ -111,7 +111,7 @@ export function OfflineRail() {
       {nets.length ? (
         <ul className="mt-3 space-y-2">
           {nets.map((leg) => (
-            <li key={leg.to} className="rounded-2xl bg-white/[0.04] p-3">
+            <li key={leg.to} className="rounded-2xl glass p-3">
               <p className="text-sm font-semibold">${leg.usd.toFixed(2)} USDC</p>
               <p className="mt-1 break-all font-mono text-[10px] text-white/40">{leg.to}</p>
               <p className="mt-1 text-[11px] text-white/45">{leg.ids.length > 1 ? `${leg.ids.length} holds, one signature.` : "One hold."} Not sent.</p>
@@ -163,7 +163,7 @@ export function OfflineRail() {
       {openTrades.length ? (
         <ul className="mt-3 space-y-2">
           {openTrades.map((row) => (
-            <li key={row.id} className="rounded-2xl bg-white/[0.04] p-3">
+            <li key={row.id} className="rounded-2xl glass p-3">
               <p className="text-sm font-semibold">{row.side === "buy" ? "Buy" : "Sell"} {row.symbol}</p>
               <p className="mt-1 text-[11px] text-white/45">
                 {row.kind === "curve" ? `${row.sol} SOL on ${row.pool}` : `$${row.usd.toFixed(2)} USDC`}

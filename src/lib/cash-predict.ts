@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { CASH } from "@/lib/jup-sign";
 import type { KalshiRow } from "@/lib/kalshi-book";
+import { countryOf } from "@/lib/predict-country";
 
 const PRED = "https://api.jup.ag/prediction/v1";
 const META = "https://prediction-markets-api.dflow.net/api/v1";
@@ -33,6 +34,7 @@ function rowsFrom(events: Array<Record<string, unknown>>): KalshiRow[] {
     const title = meta.title?.trim() || "Market";
     const close = String(meta.closeTime || "").slice(0, 10);
     const category = String(ev.category || "Markets");
+    const tags = Array.isArray(ev.tags) ? ev.tags.map((tag) => String(tag)).join(" ") : "";
     const eventId = String(ev.eventId || title);
     const eventVol = Number(ev.volumeUsd || 0) / 1e6 || 0;
     for (const market of marketsOf(ev)) {
@@ -58,7 +60,9 @@ function rowsFrom(events: Array<Record<string, unknown>>): KalshiRow[] {
         last: yes,
         noAsk: no,
         vol: Number(pricing.volume || 0) || eventVol,
+        liq: 0,
         close,
+        country: countryOf(`${title} ${leg} ${category} ${String(ev.subcategory || "")} ${tags}`),
       });
     }
   }
@@ -114,6 +118,7 @@ export const predictPage = createServerFn({ method: "POST" })
       .object({
         q: z.string().max(80).optional(),
         category: z.string().max(48).optional(),
+        country: z.string().max(48).optional(),
         offset: z.number().int().min(0).max(250_000).optional(),
         limit: z.number().int().min(1).max(240).optional(),
       })
@@ -126,20 +131,27 @@ export const predictPage = createServerFn({ method: "POST" })
     }
     const q = (data.q ?? "").trim().toLowerCase();
     const category = (data.category ?? "").trim();
+    const country = (data.country ?? "").trim();
     let rows = pred.rows;
     if (category) rows = rows.filter((r) => r.category === category);
+    if (country) rows = rows.filter((r) => r.country === country);
     if (q) rows = rows.filter((r) => `${r.ticker} ${r.title} ${r.yes} ${r.event}`.toLowerCase().includes(q));
     else rows = rows.slice().sort((a, b) => b.vol - a.vol);
     const offset = data.offset ?? 0;
     const limit = data.limit ?? 60;
     const cats = new Map<string, number>();
-    for (const r of pred.rows) cats.set(r.category, (cats.get(r.category) ?? 0) + 1);
+    const places = new Map<string, number>();
+    for (const r of pred.rows) {
+      cats.set(r.category, (cats.get(r.category) ?? 0) + 1);
+      if (r.country) places.set(r.country, (places.get(r.country) ?? 0) + (r.vol || 0));
+    }
     return {
       rows: rows.slice(offset, offset + limit),
       total: rows.length,
       loaded: pred.rows.length,
       done: pred.done,
       categories: [...cats.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ id, n })),
+      countries: [...places.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ id, n })),
     };
   });
 

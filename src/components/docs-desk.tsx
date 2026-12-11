@@ -7,7 +7,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
   {
     id: "start",
     label: "Start",
-    lede: "What this desk is, and what it refuses to pretend.",
+    lede: "The desk, the wallet, and the rails.",
     pages: [
       {
         id: "what",
@@ -16,14 +16,14 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "The desk",
             p: [
-              "Senda is the operating layer on tokenized pre-IPO names that already trade on Solana. You connect a wallet you already have. You buy a mint. You hold it there. You can pay someone in USDC, cover a drop, play the print, or hand a bounded job to an agent.",
-              "A brokerage cannot see the mint, and it is closed at midnight. A swap page can fill a route and then leaves you there. This is the desk in between.",
+              "Senda is the money desk for a wallet you already have. You swap on Solana. Jupiter, DFlow, and Raydium quote the pair, and you sign the route that pays more. You hold the token in that wallet. You pay someone in USDC, sell what the wallet holds, or hand an agent a cap and let it work inside it.",
+              "A brokerage closes. A swap page fills one route and stops. This desk stays open: the book, the payment, the private rail, and the agent.",
             ],
           },
           {
-            h: "What it is not",
+            h: "The account",
             p: [
-              "Not a broker. Not a bank. Not a card network. Not a custodian. The private key never enters Senda. If a wallet is not installed in this browser, it is not offered.",
+              "The account is the wallet. Phantom, Solflare, or Backpack holds the key. Senda builds the transaction, simulates it, and the wallet signs. The secret never enters the desk.",
             ],
           },
         ],
@@ -55,13 +55,39 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "Injected only",
             p: [
-              "Phantom, Solflare, Backpack, and the other Solana wallets in the picker are offered only when their provider is actually in this window. Connect returns a public key. Senda does not receive the secret, and it does not create a key for you.",
+              "Phantom, Solflare, Backpack, and the other Solana wallets in the picker appear when their provider is in this window. Connect returns the public key. The secret stays in the wallet. Senda does not mint a key for you.",
             ],
           },
           {
             h: "What a signature is",
             p: [
               "A buy, a sell, a convert, a cover premium, and a USDC payment are transactions. The desk builds them, simulates them, and asks the wallet to sign. If simulation fails, the wallet is not asked.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "accounts",
+        title: "Accounts",
+        body: [
+          {
+            h: "One dropdown",
+            p: [
+              "The rail shows Accounts and the one that is open. The list lives in the dropdown: every Phantom account this browser has seen, numbered, and every Coffer wallet on the account.",
+            ],
+          },
+          {
+            h: "Phantom",
+            p: [
+              "Phantom keeps more than one account inside one wallet. A site cannot list them and cannot switch the active one. When you open an account in Phantom, Senda records it as the next number. The number that is open is the one that signs. The others can be viewed.",
+            ],
+          },
+          {
+            h: "Coffer",
+            p: [
+              "An agent does not mint a key. Senda asks Coffer, POST /v1/wallets, type agent, with a label, a purpose, a network, and an agent identity. Coffer seals the key. The response is an id and an address. The secret is not in that response.",
+              "The dropdown reads GET /v1/wallets, a page at a time, and keeps going until the account is listed. A wallet shows up when it is made. Deleted wallets are left out. The same call is what an agent uses, so the list and the generator stay one path.",
+              "Trading, transfers, bank, and neobank are operational wallets. The label is fixed. Opening that job again returns the address that already exists. A switch does not mint a replacement, so the balance stays on the address that held it. The key stays at Coffer. These are not burner wallets. They sit under a nested wallet, Senda limits. Coffer refuses a build over 500000000 base units, which is 0.5 SOL or 500 USDC. The refusal happens before the key is opened.",
             ],
           },
         ],
@@ -76,7 +102,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           },
           {
             h: "In this browser",
-            p: ["Senda cash is a ledger on this machine. Send, a shop charge, real play, and some premiums move it. Clearing the site clears it. It is not a bank balance and it does not follow you to another computer."],
+            p: ["Cash on this device is the ledger for Send, a shop charge, real play, and some premiums. It lives in this browser. Clearing the site clears it. It stays on this machine."],
           },
         ],
       },
@@ -282,9 +308,78 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
     ],
   },
   {
+    id: "money",
+    label: "Money",
+    lede: "One directory. The chain, this device, and the rail the other person already uses.",
+    pages: [
+      {
+        id: "network",
+        title: "The network",
+        body: [
+          {
+            h: "You name the person",
+            p: [
+              "Send starts with who you are paying. A Solana address goes to USDC, and Phantom signs. A $ cashtag is Cash App or Chime. An @ handle is Venmo, Wise, or X Money. An email is Zelle, and it can also be a Pix key. A CLABE that checks is Mexico SPEI. Eleven or fourteen digits are a Pix key. Twenty digits are a Peru CCI. Twenty-two digits are an Argentina CBU or CVU. A UPI id ending in a known suffix is UPI.",
+              "A word with no mark matches nothing. The screen says so. The directory is the wallet, those apps, the eight house corridors, blinded notes, a bearer, a claim link, and an agent.",
+            ],
+          },
+          {
+            h: "The door",
+            p: [
+              "POST /api/senda is the same directory for another app. universe is phantom, notes, bearer, house, stocks, network, person, or agents. The response says who signs. Senda does not hold the key. network map lists the nodes. network route returns the matches for a who.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "person",
+        title: "An app they already have",
+        body: [
+          {
+            h: "Base, not Phantom",
+            p: [
+              "Paying a Venmo, Cash App, Revolut, Wise, PayPal, or Zelle handle quotes Base USDC through Peer and builds two unsigned transactions: an approve, then a deposit into escrow. An Ethereum wallet on Base signs them. Phantom on Solana cannot. The recipient does not open a wallet. A buyer pays their app. Tell them not to refund it. Senda does not see that payment and does not hold the USDC.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "bearer",
+        title: "The bearer",
+        body: [
+          {
+            h: "The code is the money",
+            p: [
+              "A SENDAPrivate bearer is a Solana key that lives after the hash. The server never receives it. Passing the whole code is not a transaction. Putting USDC in, paying part of it to a wallet, splitting part into a new code, and sending all of it out are transactions. None of them carries a memo.",
+              "Paying part leaves the rest in the same code. Splitting makes a second code and moves only that amount, plus a little SOL so the new code can send later. The chain shows this address paying that address. It does not show a name. It still shows the wallet that first funded the parent. That funding transfer is not hidden.",
+            ],
+          },
+          {
+            h: "The note",
+            p: [
+              "A note is a different rail. The mint signs a serial it cannot see. The book stores the hash of a spent serial, the denomination, and the counts. It does not store a wallet, a payer, or a receiver. A note can be issued only when the pool can back it. An empty pool refuses. A note is not a bearer, and a bearer is not a confidential token transfer.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "house",
+        title: "The house",
+        body: [
+          {
+            h: "A quote is not a payout",
+            p: [
+              "Mexico, Guatemala, El Salvador, the United States, Brazil, Colombia, Argentina, and Peru are corridors with a fee and a limit. The house can quote one. You still sign USDC. A stored order is not a credit that already arrived in a bank. BlindPay, Bridge, and LI.FI are not connected. MoneyGram Ramps is a separate door: a server session, their widget, your USDC signature, then a status read. completed means the pickup reference is live. paid_out means the cash was collected. Without MONEYGRAM_RAMPS_SECRET this desk opens neither a session nor a reference. Sandbox references cannot be redeemed. Fees are inside the widget, not on this page.",
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
     id: "limits",
     label: "Limits",
-    lede: "Live, and not built.",
+    lede: "What is live.",
     pages: [
       {
         id: "live",
@@ -293,7 +388,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "What runs",
             p: [
-              "Prints. A Jupiter quote and a signature. Portfolio from token accounts. A USDC payment. Practice and real play. A shop number against browser cash. A cover premium you sign. An agent that runs and waits. A board you can pay.",
+              "Prints. A Jupiter quote and a signature. Portfolio from token accounts. A USDC payment. A bearer that can pay part of itself or split a new code. Blinded notes. A network that routes a handle, a CLABE, or an address onto a rail that already exists. Practice and real play. A shop number against browser cash. A cover premium you sign. An agent that runs and waits. A board you can pay.",
             ],
           },
         ],
@@ -305,7 +400,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "Do not read these as done",
             p: [
-              "A brokerage account. Margin. A bank wire. A Visa or Mastercard BIN. Apple Pay. An agent key. A shift after the tab closes. Limit orders. A login that carries this browser’s cash to another computer. A Senda program. There is no program id.",
+              "A brokerage account. Margin. A completed bank payout through BlindPay or Bridge. Those two, and LI.FI, are not configured. MoneyGram Ramps is the cash pickup, and it stays closed until MONEYGRAM_RAMPS_SECRET is set. A webhook from them is a hint. The status read is what confirms completed or paid_out. Samsung publishes no payout API. A Stablecoin Account payout is a USDC send to the Solana address in Samsung Wallet. Stripe USDC leaves only from a financial account, via outbound setup and an outbound transfer. There is no Visa partnership. A Visa or Mastercard BIN. Apple Pay. An agent key. A shift after the tab closes. Limit orders. A login that carries this browser’s cash to another computer. Confidential SPL transfers. The bearer is a key in the link, and a note is a blind signature. Neither one hides the funding transfer that put USDC in. A handle on Venmo, Cash App, Revolut, Wise, PayPal, or Zelle is a Base escrow plan. Senda does not sign it and does not see the fiat payment. A house quote is a quote, not a payout that already landed. Cross-chain send to an address on another chain is not proven here. A ZelleUSD mainnet mint is not this desk. The Zelle desk is a devnet drill: the amount is hidden, a bank can be frozen, and the auditor cannot move the dollars. It does not sign, and it does not pay India. Jupiter’s verified identity, credit score, and proof of wealth are not called. The passport on this phone is a key, not a document. Jupiter Lend’s BLSH market was announced and is not open, so there is no borrow. USDPT is not a mint on this desk. Polymarket prices are live, and the trade stays on their site.",
             ],
           },
         ],

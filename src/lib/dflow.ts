@@ -24,6 +24,36 @@ function atoms(usd: number, side: "buy" | "sell", price: number, decimals: numbe
   return Math.max(1, Math.round(usd * 1e6));
 }
 
+type RawOrder = {
+  outAmount?: string;
+  inAmount?: string;
+  otherAmountThreshold?: string;
+  priceImpactPct?: string | number;
+  transaction?: string;
+  venue?: string;
+  routePlan?: Array<{ venue?: string; marketName?: string }>;
+};
+
+async function pull(url: string, headers: Record<string, string>, inputMint: string, outputMint: string): Promise<DflowQuote | { ok: false; reason: string }> {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!res) return { ok: false, reason: "DFlow did not answer." };
+  if (!res.ok) return { ok: false, reason: `DFlow ${res.status}` };
+  const json = (await res.json()) as RawOrder;
+  if (!json.outAmount) return { ok: false, reason: "DFlow returned no amount." };
+  const named = json.routePlan?.map((row) => row.venue || row.marketName).filter((row): row is string => Boolean(row)) ?? [];
+  return {
+    ok: true,
+    outAmount: String(json.outAmount),
+    inAmount: String(json.inAmount || ""),
+    otherAmountThreshold: String(json.otherAmountThreshold || json.outAmount),
+    priceImpactPct: String(json.priceImpactPct ?? "0"),
+    venue: json.venue || named.join(" → ") || "DFlow",
+    transaction: json.transaction || null,
+    inputMint,
+    outputMint,
+  };
+}
+
 async function order(input: {
   mint: string;
   usd: number;
@@ -48,56 +78,24 @@ async function order(input: {
   if (key) headers["x-api-key"] = key;
   let last = "DFlow did not answer.";
   for (const host of hosts) {
-    const res = await fetch(`${host}?${q}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
-    if (!res) continue;
-    if (!res.ok) {
-      last = `DFlow ${res.status}`;
-      continue;
-    }
-    const json = (await res.json()) as {
-      outAmount?: string;
-      inAmount?: string;
-      otherAmountThreshold?: string;
-      priceImpactPct?: string;
-      transaction?: string;
-      routePlan?: Array<{ venue?: string }>;
-    };
-    if (!json.outAmount) {
-      last = "DFlow had no route.";
-      continue;
-    }
-    const impact = Math.abs(Number(json.priceImpactPct || 0));
-    if (impact > 5) return { ok: false, reason: `DFlow impact is ${impact.toFixed(1)}%. The wallet was not asked to sign.` };
-    return {
-      ok: true,
-      outAmount: json.outAmount,
-      inAmount: json.inAmount || String(amount),
-      otherAmountThreshold: json.otherAmountThreshold || json.outAmount,
-      priceImpactPct: json.priceImpactPct || "0",
-      venue: json.routePlan?.[0]?.venue || "DFlow",
-      transaction: json.transaction || null,
-      inputMint,
-      outputMint,
-    };
+    const row = await pull(`${host}?${q}`, headers, inputMint, outputMint);
+    if (row.ok) return row;
+    last = row.reason;
   }
   return { ok: false, reason: last };
 }
 
-/** Exact input, any two mints. Used when Swap races DFlow against Jupiter. */
 export async function quoteExact(input: {
   inputMint: string;
   outputMint: string;
   amount: number;
   owner?: string;
 }): Promise<DflowQuote | { ok: false; reason: string }> {
-  const amount = Math.floor(input.amount);
-  if (!(amount > 0) || input.inputMint === input.outputMint || input.inputMint.length < 32 || input.outputMint.length < 32) {
-    return { ok: false, reason: "That pair is not two different mints." };
-  }
+  if (!(input.amount > 0)) return { ok: false, reason: "Enter an amount." };
   const q = new URLSearchParams({
     inputMint: input.inputMint,
     outputMint: input.outputMint,
-    amount: String(amount),
+    amount: String(Math.floor(input.amount)),
     slippageBps: "50",
   });
   if (input.owner) q.set("userPublicKey", input.owner);
@@ -107,73 +105,54 @@ export async function quoteExact(input: {
   if (key) headers["x-api-key"] = key;
   let last = "DFlow did not answer.";
   for (const host of hosts) {
-    const res = await fetch(`${host}?${q}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
-    if (!res) continue;
-    if (!res.ok) {
-      last = `DFlow ${res.status}`;
-      continue;
-    }
-    const json = (await res.json()) as {
-      outAmount?: string;
-      inAmount?: string;
-      otherAmountThreshold?: string;
-      priceImpactPct?: string;
-      transaction?: string;
-      routePlan?: Array<{ venue?: string }>;
-    };
-    if (!json.outAmount) {
-      last = "DFlow had no route.";
-      continue;
-    }
-    const impact = Math.abs(Number(json.priceImpactPct || 0));
-    if (impact > 5) return { ok: false, reason: `DFlow impact is ${impact.toFixed(1)}%. The wallet was not asked to sign.` };
-    return {
-      ok: true,
-      outAmount: json.outAmount,
-      inAmount: json.inAmount || String(amount),
-      otherAmountThreshold: json.otherAmountThreshold || json.outAmount,
-      priceImpactPct: json.priceImpactPct || "0",
-      venue: json.routePlan?.[0]?.venue || "DFlow",
-      transaction: json.transaction || null,
-      inputMint: input.inputMint,
-      outputMint: input.outputMint,
-    };
+    const row = await pull(`${host}?${q}`, headers, input.inputMint, input.outputMint);
+    if (row.ok) return row;
+    last = row.reason;
   }
   return { ok: false, reason: last };
 }
 
-export const dflowExact = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z.object({
-      inputMint: z.string().min(32).max(48),
-      outputMint: z.string().min(32).max(48),
-      amount: z.number().positive().max(1e15),
-      owner: z.string().min(32).max(48).optional(),
-    }).parse(input),
-  )
-  .handler(async ({ data }) => quoteExact(data));
+const bookInput = z.object({
+  mint: z.string().min(32).max(48),
+  usd: z.number().positive(),
+  side: z.enum(["buy", "sell"]),
+  price: z.number().nonnegative(),
+  decimals: z.number().int().min(0).max(12),
+});
 
 export const dflowQuote = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z.object({
-      mint: z.string().min(32).max(48),
-      usd: z.number().positive().max(1_000_000),
-      side: z.enum(["buy", "sell"]),
-      price: z.number().nonnegative().optional(),
-      decimals: z.number().int().min(0).max(12).optional(),
-    }).parse(input),
-  )
-  .handler(async ({ data }) => order({ ...data, price: data.price ?? 0, decimals: data.decimals ?? 6 }));
+  .validator((input: unknown) => bookInput.parse(input))
+  .handler(async ({ data }) => order(data));
 
 export const dflowOrder = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z.object({
-      owner: z.string().min(32).max(48),
-      mint: z.string().min(32).max(48),
-      usd: z.number().positive().max(1_000_000),
-      side: z.enum(["buy", "sell"]),
-      price: z.number().nonnegative().optional(),
-      decimals: z.number().int().min(0).max(12).optional(),
-    }).parse(input),
-  )
-  .handler(async ({ data }) => order(data.price == null ? { ...data, price: 0, decimals: data.decimals ?? 6 } : { ...data, price: data.price, decimals: data.decimals ?? 6 }));
+  .validator((input: unknown) => bookInput.extend({ owner: z.string().min(32).max(48) }).parse(input))
+  .handler(async ({ data }) => order(data));
+
+const exactInput = z.object({
+  inputMint: z.string().min(32).max(48),
+  outputMint: z.string().min(32).max(48),
+  amount: z.number().positive(),
+  owner: z.string().min(32).max(48).optional(),
+});
+
+export const dflowExact = createServerFn({ method: "POST" })
+  .validator((input: unknown) => exactInput.parse(input))
+  .handler(async ({ data }) => quoteExact(data));
+
+export type DflowEquity = { ticker: string; mint: string; provider: string };
+
+/** Tokenized stocks DFlow will quote. A 404 means this key is not enabled for equities. Nothing is invented. */
+export const dflowEquities = createServerFn({ method: "GET" }).handler(async () => {
+  const key = process.env.DFLOW_API_KEY?.trim() || "";
+  if (!key) return { ok: false as const, error: "DFLOW_API_KEY is not set. The equity list stays closed." };
+  const res = await fetch("https://quote-api.dflow.net/equities", {
+    headers: { accept: "application/json", "x-api-key": key },
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  if (!res) return { ok: false as const, error: "DFlow did not answer." };
+  if (res.status === 404) return { ok: false as const, error: "This DFlow key is not enabled for equities." };
+  if (!res.ok) return { ok: false as const, error: `DFlow ${res.status}` };
+  const body = (await res.json()) as DflowEquity[];
+  const rows = (Array.isArray(body) ? body : []).filter((row) => row.ticker && row.mint).slice(0, 80);
+  return { ok: true as const, rows };
+});

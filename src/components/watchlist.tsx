@@ -37,7 +37,9 @@ export type DeskMode =
   | "poly"
   | "offers"
   | "slabs"
-  | "private";
+  | "private"
+  | "stack"
+  | "vow";
 
 export function Watchlist({
   rows,

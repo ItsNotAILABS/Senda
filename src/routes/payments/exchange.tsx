@@ -1,4 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { MoneyRailView } from "@/components/money-rail-view";
-export const Route = createFileRoute("/payments/exchange")({component: Page});
-function Page(){return <MoneyRailView mode="exchange"/>;}
+import { SendView } from "@/components/desk-views";
+export const Route = createFileRoute("/payments/exchange")({
+  component: Page,
+});
+
+function Page() {
+  return <SendView page="exchange" />;
+}

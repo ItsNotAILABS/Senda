@@ -1,7 +1,6 @@
 import type { ProductPage } from "@/components/product-shell";
 
 export const TRADE_PAGES: ProductPage[] = [
-  { href: "/invest/safety", label: "Token Safety", hint: "Read-only mint inspection and V2 quote previews" },
   { href: "/invest", label: "Terminal", hint: "Chart, markets, and the trading box" },
   { href: "/invest/world", label: "FX & metals", hint: "Metals, FX, indexes" },
   { href: "/invest/world?lane=energy", label: "Commodities", hint: "Energy and softs" },
@@ -33,13 +32,11 @@ export const PRE_PAGES: ProductPage[] = [
 ];
 
 export const PLAY_PAGES: ProductPage[] = [
-  { href: "/social/events-v3", label: "Events V3", hint: "Public contract research and sourced volume" },
-  { href: "/social/contingency", label: "Contingency", hint: "Scenario research, not insurance" },
   { href: "/social", label: "Lobby", hint: "Games on a print, and the live prediction books" },
-  { href: "/invest?desk=kalshi", label: "Predict", hint: "Kalshi's book. A linked key can place it." },
+  { href: "/invest?desk=kalshi", label: "Predict", hint: "Solana signs. Kalshi shows the public ladder." },
   { href: "/invest?desk=slabs", label: "Slabs", hint: "Collector Crypt. USDC. You sign." },
   { href: "/invest?desk=private", label: "Private", hint: "Senda signs the answer. You verify it." },
-  { href: "/invest?desk=poly", label: "Polymarket", hint: "Their book. Senda does not hold it." },
+  { href: "/invest?desk=poly", label: "Polymarket", hint: "Live prices and their public ladder. The trade stays on their site." },
   { href: "/social/wheel", label: "Wheel", hint: "The print stops it" },
   { href: "/social/slots", label: "Slots", hint: "Three faces from the book" },
   { href: "/social/updown", label: "Up / Down", hint: "Call the next move" },
@@ -54,9 +51,17 @@ export const PLAY_PAGES: ProductPage[] = [
 
 export const SEND_PAGES: ProductPage[] = [
   { href: "/payments", label: "Send", hint: "To a person" },
+  { href: "/payments/network", label: "Network", hint: "One directory. The rail is chosen." },
+  { href: "/payments/payouts", label: "Payouts", hint: "Samsung, Stripe USDC, MoneyGram" },
+  { href: "/payments/shop", label: "Shop", hint: "A USDC bill. A clock. One signature." },
+  { href: "/payments/plan", label: "Plan", hint: "Floor, send budget, stock sleeve" },
+  { href: "/passport", label: "Passport", hint: "This phone. Not Jupiter’s identity." },
+  { href: "/payments/zelle", label: "Zelle", hint: "ZLUSD. The amount stays off the tape." },
   { href: "/payments/usdc", label: "USDC", hint: "Cash out at an exchange, or send it" },
-  { href: "/payments/mexico", label: "Mexico", hint: "USDC to their Solana address. A peso quote, not a bank." },
+  { href: "/payments/mexico", label: "Mexico", hint: "USDC, quoted in pesos. MXNB’s Solana mint is empty." },
+  { href: "/payments/house", label: "House rails", hint: "Mexico, Guatemala, El Salvador, the US. Rosis posts the south." },
   { href: "/payments/gift", label: "Gift", hint: "A link. The vault pays the fee." },
+  { href: "/private", label: "SENDAPrivate", hint: "Alpha. A bearer. The code is the money." },
   { href: "/payments/accept", label: "Accept", hint: "Pay a solana: link" },
   { href: "/payments/request", label: "Request", hint: "Ask them for it" },
   { href: "/payments/nearby", label: "Nearby", hint: "The phone beside you" },
@@ -91,6 +96,8 @@ export const WORK_PAGES: ProductPage[] = [
 export const LISTED_PAGES: ProductPage[] = [
   { href: "/equities", label: "Market", hint: "Quote-checked xStocks" },
   { href: "/equities/borrow", label: "Borrow", hint: "What Kamino will lend" },
+  { href: "/equities/liquidity", label: "Liquidity", hint: "A Jupiter quote, plus the lend that is already open." },
+  { href: "/equities/bullish", label: "Bullish", hint: "BLSH announced. Open stock loans are Kamino." },
 ];
 
 export const PORTFOLIO_PAGES: ProductPage[] = [
@@ -107,11 +114,15 @@ export const CONVERT_PAGES: ProductPage[] = [
 
 export const WALLET_PAGES: ProductPage[] = [
   { href: "/wallets", label: "Connect", hint: "Phone opens Phantom or Solflare" },
+  { href: "/wallets/activity", label: "Activity", hint: "Balances, pending sends, receipts" },
   { href: "/wallets/power", label: "Buying power", hint: "Robinhood into USDC" },
 ];
 
 export const SOLANA_PAGES: ProductPage[] = [
   { href: "/solana", label: "Markets", hint: "Jupiter coins and the names" },
+  { href: "/solana/edges", label: "Edges", hint: "Clock, notary, mint policy, nonce" },
+  { href: "/solana/things", label: "Things", hint: "A paper, a pass, a handoff. Not a trade." },
+  { href: "/solana/launch", label: "Launch", hint: "A product or software, a price, a split." },
   { href: "/solana/pre8", label: "PRE8", hint: "The book as one number" },
   { href: "/solana/signer", label: "Signer", hint: "Which wallet buys" },
 ];
@@ -133,6 +144,7 @@ export const DOCS_PAGES: ProductPage[] = [
   { href: "/docs/wallets", label: "Wallets", hint: "Who signs" },
   { href: "/docs/prestocks", label: "PreStocks", hint: "The names" },
   { href: "/docs/pay", label: "Pay", hint: "USDC" },
+  { href: "/docs/money", label: "Money", hint: "The network, the bearer, the note" },
   { href: "/docs/cards", label: "Cards", hint: "The number" },
   { href: "/docs/play", label: "Play", hint: "The felt" },
   { href: "/docs/cover", label: "Cover", hint: "The 10% line" },

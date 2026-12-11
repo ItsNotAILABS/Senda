@@ -2,6 +2,7 @@ import {useMemo,useState} from "react";
 import {Link} from "@tanstack/react-router";
 import {ArrowRight,Globe2,Search,ShieldCheck,ExternalLink} from "lucide-react";
 import {CorridorCard} from "@/components/corridor-card";
+import {LiquifyCurve} from "@/components/liquify-curve";
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS,LIQUIFY_PRODUCTS,listMarkets,railsForMarket,classifyPath} from "@/lib/liquify-global.mjs";
 
 const statusStyles={"code-present":"border-cyan-300/30 bg-cyan-300/10 text-cyan-200",candidate:"border-amber-300/20 bg-amber-300/10 text-amber-200","not-connected":"border-white/10 bg-white/5 text-white/50"};
@@ -17,7 +18,8 @@ export function LiquifyGlobalDesk(){
  const current=classifyPath({marketId:selected,railId:rail,asset});
  const regions=[...new Set(LIQUIFY_MARKETS.map(x=>x.region))];
  const choose=(id:string)=>{const next=LIQUIFY_MARKETS.find(x=>x.id===id);if(!next)return;setSelected(id);setAsset(next.assets[0]);setRail(next.rails[0]);};
- return <div className="mx-auto max-w-[1510px] space-y-5 px-4 py-6 text-white sm:px-6">
+ return <div className="mx-auto max-w-[1510px] space-y-5 px-4 py-6 pb-28 text-white sm:px-6">
+  <LiquifyCurve />
   <section className="overflow-hidden rounded-[28px] border border-cyan-300/15 bg-[radial-gradient(circle_at_82%_0%,#174c59_0%,#101c2a_38%,#080b14_90%)] p-5 sm:p-8">
    <p className="font-mono text-[11px] tracking-[.22em] text-cyan-300">SENDA / FOURTH CORE PRODUCT</p>
    <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Liquify <span className="text-cyan-300">Global</span></h1>

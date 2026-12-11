@@ -5,12 +5,14 @@ import { cn } from "@/lib/utils";
 const FACES: Array<[NewsDesk | "all", string]> = [
   ["all", "All"],
   ["crypto", "Crypto"],
+  ["finance", "Finance"],
+  ["ai", "AI"],
   ["commodities", "Commodities"],
   ["names", "PreStocks"],
   ["macro", "Macro"],
 ];
 
-const TAGS = ["BTC", "ETH", "SOL", "GOLD", "OIL", "FED", "OPENAI", "SPACEX", "SEC"];
+const TAGS = ["BTC", "ETH", "SOL", "NVIDIA", "OPENAI", "GOLD", "OIL", "FED", "SPACEX"];
 
 let last: { rows: Headline[]; at: number } = { rows: [], at: 0 };
 let inflight: Promise<Headline[]> | null = null;

@@ -3,7 +3,7 @@
 import type { SwapCoin } from "@/lib/swap-book";
 
 export type ConvertEngine = "jupiter" | "dflow" | "stable" | "fx" | "stake" | "share" | "via-usdc";
-export type EngineWin = "jupiter" | "dflow" | "via-usdc";
+export type EngineWin = "jupiter" | "dflow" | "raydium" | "via-usdc";
 
 export function pickEngine(
   pay: SwapCoin | undefined,
@@ -12,7 +12,7 @@ export function pickEngine(
   winner: EngineWin = hops > 1 ? "via-usdc" : "jupiter",
 ): { id: ConvertEngine; line: string } {
   if (winner === "dflow") {
-    return { id: "dflow", line: "DFlow pays more than Jupiter on this pair. One signature. The wallet signs the DFlow transaction." };
+    return { id: "dflow", line: "DFlow pays more. Jupiter stays. If this transaction cannot be signed, Jupiter is next." };
   }
   if (winner === "via-usdc" || hops > 1) {
     return { id: "via-usdc", line: "No direct route on Jupiter or DFlow. Convert to USDC, then into the token you picked. Two signatures. The wallet signs both." };
@@ -37,5 +37,5 @@ export function pickEngine(
   if (pay?.group === "Metals" || recv?.group === "Metals" || pay?.group === "Commodities" || recv?.group === "Commodities") {
     return { id: "share", line: "Commodity convert. Jupiter. The token tracks the fund or the metal. It is not the bar." };
   }
-  return { id: "jupiter", line: "Jupiter route. One signature." };
+  return { id: "jupiter", line: "Jupiter pays more, or DFlow did not quote. DFlow stays. If this transaction cannot be signed, DFlow is next." };
 }

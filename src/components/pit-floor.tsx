@@ -1,9 +1,8 @@
-import "@/lib/buffer-polyfill";
+import { installSendBuffer } from "@/lib/buffer-polyfill";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ChainBook } from "@/components/chain-book";
-import { CoinDesk } from "@/components/coin-desk";
 import { ProgramDesk } from "@/components/program-desk";
 import { PassportBar } from "@/components/passport-bar";
 import { FillButton } from "@/components/fill-button";
@@ -14,7 +13,6 @@ import { BasketsDesk } from "@/components/baskets-desk";
 import { EcosystemDesk } from "@/components/ecosystem-desk";
 import { LaunchDesk } from "@/components/launch-desk";
 import { LendDesk } from "@/components/lend-desk";
-import { MarketStream } from "@/components/market-stream";
 import { PerpDesk } from "@/components/perp-desk";
 import { RadarDesk } from "@/components/radar-desk";
 import { OptionChain } from "@/components/option-chain";
@@ -24,10 +22,8 @@ import { FuturesDesk } from "@/components/futures-desk";
 import { LoansDesk } from "@/components/loans-desk";
 import { SwapDesk } from "@/components/swap-desk";
 import { TradeTerminal } from "@/components/backpack-desk";
-import { EquityMount, HedgeMount, PreMount } from "@/components/trade-mounts";
+import { HedgeMount } from "@/components/trade-mounts";
 import { type DeskMode } from "@/components/watchlist";
-import { DerivDesk } from "@/components/deriv-desk";
-import { CommodityBook } from "@/components/commodity-book";
 import { HlTicket } from "@/components/hl-ticket";
 import { KalshiTape } from "@/components/kalshi-tape";
 import { SlabDesk } from "@/components/slab-desk";
@@ -36,10 +32,11 @@ import { OfferingBook } from "@/components/offering-book";
 import { OstiumBook } from "@/components/ostium-book";
 import { PairBook } from "@/components/pair-book";
 import { PhoenixDesk } from "@/components/phoenix-desk";
-import { PolyTape } from "@/components/poly-tape";
 import { SmartScreen } from "@/components/smart-screen";
 import { Terminal } from "@/components/terminal";
-import { TradeBoard } from "@/components/trade-board";
+import { TradeBoard, type BookId } from "@/components/trade-board";
+import { ConvictionDesk } from "@/components/conviction-desk";
+import { StackDesk } from "@/components/stack-desk";
 import { SolanaFloor } from "@/components/solana-floor";
 import { applyHouseDrop, loadHouseBook, markHouse, saveHouseBook, type HouseBook } from "@/lib/house-paper";
 import { openChainCover } from "@/lib/cover-chain";
@@ -50,6 +47,8 @@ import { settleOptions } from "@/lib/option-book";
 import { getHouse, HOUSE_FALLBACK, formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
+
+installSendBuffer();
 
 function Dollars({
   value,
@@ -81,11 +80,15 @@ export function PitFloor({
   onDebit,
   start,
   lane,
+  focus,
+  market,
 }: {
   frozen: boolean;
   chips: number;
   start?: DeskMode;
   lane?: "solana";
+  focus?: "private";
+  market?: BookId;
   onBuyIn: () => Promise<{ ok: boolean; error?: string }>;
   onTrade: (
     marketId: string,
@@ -96,8 +99,7 @@ export function PitFloor({
   onDebit: (amount: number, ref: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [addOpen, setAddOpen] = useState(false);
-  const [desk, setDesk] = useState<DeskMode>(start ?? "spot");
-  const [more, setMore] = useState(false);
+  const [desk, setDesk] = useState<DeskMode>(start ?? "tape");
   useEffect(() => {
     if (start) setDesk(start);
   }, [start]);
@@ -238,29 +240,31 @@ export function PitFloor({
   }
 
   const desks = [
+    ["tape", "All"],
+    ["hl", "Long / short"],
     ["spot", "Terminal"],
+    ["xstock", "Stocks"],
+    ["pre", "Pre-IPO"],
+    ["kalshi", "Predict"],
+    ["poly", "Polymarket"],
+    ["perps", "Jupiter perps"],
     ["world", "FX & metals"],
     ["comms", "Commodities"],
     ["options", "Options"],
-    ["perps", "Perps"],
-    ["pre", "PreStocks"],
-    ["xstock", "xStocks"],
-    ["ostium", "Ostium"],
-    ["hl", "Hyperliquid"],
-    ["bridge", "Bridge"],
-    ["vault", "Solana"],
-    ["tape", "Coins"],
-    ["phoenix", "Phoenix"],
-    ["pairs", "Pairs"],
-    ["kalshi", "Predict"],
+    ["stack", "Stack"],
+    ["vow", "Conviction"],
     ["slabs", "Slabs"],
     ["private", "Private"],
-    ["poly", "Polymarket"],
+    ["baskets", "Baskets"],
+    ["ostium", "Ostium"],
+    ["bridge", "Bridge"],
+    ["vault", "Solana"],
+    ["phoenix", "Phoenix"],
+    ["pairs", "Pairs"],
     ["offers", "All books"],
     ["prog", "Programs"],
     ["book", "Protect"],
     ["basket", "Index"],
-    ["baskets", "Baskets"],
     ["lend", "Rates"],
     ["minty", "Launch"],
     ["curve", "Curve"],
@@ -273,19 +277,27 @@ export function PitFloor({
     ["smart", "Smart"],
     ["term", "Shares"],
   ] as const;
-  const front = new Set(["spot", "kalshi", "slabs", "private", "baskets", "world", "comms", "pre", "xstock", "perps", "options"]);
-  const shown = desks.filter(([id]) => front.has(id) || more || id === desk);
+  const shown = desks;
   const about: Record<string, string> = {
+    tape: "Every coin, xStock, and PreStock Jupiter can price. The chart, the 24h volume, and the ticket are on the name. You sign.",
+    spot: "The chart and the ticket. You sign the swap, now or for an open mission.",
+    xstock: "Listed shares as tokens. The quote is checked before you sign.",
+    pre: "Private names. One book. You sign the swap.",
+    kalshi: "Yes or no. A Solana outcome can sign in Phantom. The Kalshi ladder is public.",
+    poly: "Polymarket prices and their public ladder. The trade stays on their site.",
+    perps: "Jupiter perps on SOL, ETH, and BTC. The margin is USDC on Solana. You sign.",
+    hl: "Long or short, no expiry. Crypto, stocks, private companies, gold, FX, and indexes. A share price and a valuation are different books. Hyperliquid clears it. You can lose the margin.",
+    world: "Gold, silver, FX, and indexes. The quote is the live book.",
+    comms: "Oil and the other commodities, from the same list.",
+    options: "A call or a put. The premium is what you sign.",
+    stack: "Senda prices the option. Jupiter swaps. Kamino lends. Twenty more Solana rates sit under it.",
+    vow: "Research, then a side and a size at the live mark. The reward is the move your way, and it grows only while that research stands. A wrong mark pays nothing.",
+    slabs: "Graded cards. USDC. You sign.",
+    private: "A private answer. Senda signs it. You verify it.",
     basket: "An equal pack of PreStocks. Each leg is a swap you sign.",
     baskets: "One receipt across the universes. Carry is a published rate. The program does not hold the tokens.",
     term: "Backpack shares Jupiter verifies, and the PreStock pool by real depth. You sign the swap.",
-    spot: "Trading terminal. Collapse either side and the chart takes that room. The box signs now, or for an open mission.",
     smart: "Direct against routed. The cheaper lane is the one that pays more token. Senda fee is zero.",
-    world: "FX, metals, oil, indexes. The quote is the live book, not a picture.",
-    comms: "Commodities you can read and trade from the same list.",
-    options: "A call or a put on a PreStock. The premium is what you sign.",
-    perps: "A perp on a name. Margin and leverage are on the ticket.",
-    pre: "The PreStock book, inside Trade.",
     bridge: "Move USDC to another chain. The source wallet signs.",
     vault: "What this Solana address holds.",
   };
@@ -299,25 +311,21 @@ export function PitFloor({
               key={id}
               type="button"
               onClick={() => setDesk(id)}
-              className={cn("min-h-10 shrink-0 rounded-full px-3 text-sm font-semibold", desk === id ? "bg-white text-black" : "bg-white/10 text-white/80")}
+              className={cn("min-h-10 shrink-0 rounded-full px-3 text-sm font-semibold", desk === id ? "gloss-yellow" : "glass-dark text-white/80")}
             >
               {label}
             </button>
           ))}
-          <button type="button" onClick={() => setMore((on) => !on)} className="min-h-10 shrink-0 rounded-full bg-white/10 px-3 text-sm font-semibold text-white/80">
-            {more ? "Less" : "More"}
-          </button>
         </div>
+        {about[desk] ? <p className="mt-2 text-[13px] leading-snug text-white/55">{about[desk]}</p> : null}
       </div>
     <main className="m-3 min-h-0 flex-1">
       {addOpen ? <AddMoneyScreen onClose={() => setAddOpen(false)} /> : null}
       <div className="min-h-0 overflow-auto rounded-[22px] border border-white/10 bg-[#10131c]">
 
       {desk === "term" ? <TradeTerminal names={pre} /> : null}
-      {desk === "spot" ? (lane === "solana" ? <SolanaFloor house={pre} /> : <TradeBoard />) : null}
+      {desk === "spot" || desk === "tape" || desk === "xstock" || desk === "pre" || desk === "world" || desk === "comms" || desk === "poly" ? (lane === "solana" && desk === "spot" ? <SolanaFloor house={pre} /> : <TradeBoard focus={desk === "tape" ? "Crypto" : desk === "xstock" ? "Listed" : desk === "pre" ? "PreStocks" : desk === "world" ? "Metals" : desk === "comms" ? "Commodities" : desk === "poly" ? "Predict" : market} />) : null}
       {desk === "smart" ? <SmartScreen /> : null}
-      {desk === "comms" ? <CommodityBook mode="trade" /> : null}
-      {desk === "tape" ? <CoinDesk /> : null}
       {desk === "prog" ? <ProgramDesk /> : null}
       {desk === "vault" ? (
         <div className="space-y-3 p-3">
@@ -325,7 +333,6 @@ export function PitFloor({
           <ChainBook />
         </div>
       ) : null}
-      {desk === "world" ? <DerivDesk /> : null}
       {desk === "minty" ? <LaunchDesk /> : null}
       {desk === "curve" ? <CurveDesk /> : null}
       {desk === "perps" ? <PerpDesk /> : null}
@@ -336,23 +343,22 @@ export function PitFloor({
       {desk === "book" ? <MarketStream house={pre} cash={chips} onDebit={onDebit} onCredit={onCredit} /> : null}
       {desk === "wrap" ? <RadarDesk house={pre} /> : null}
       {desk === "eco" ? <EcosystemDesk house={pre} /> : null}
-      {desk === "pre" ? <PreMount /> : null}
-      {desk === "xstock" ? <EquityMount /> : null}
       {desk === "futures" ? <FuturesDesk names={pre} /> : null}
       {desk === "loans" ? <LoansDesk /> : null}
       {desk === "bridge" ? <SwapDesk /> : null}
       {desk === "hedge" ? <HedgeMount /> : null}
       {desk === "cover" ? <CoverDesk names={pre} /> : null}
       {desk === "ostium" ? <OstiumBook /> : null}
-      {desk === "hl" ? <HlTicket /> : null}
+      {desk === "hl" ? <HlTicket start={focus === "private" ? "private" : "all"} /> : null}
       {desk === "phoenix" ? <PhoenixDesk /> : null}
       {desk === "pairs" ? <PairBook /> : null}
       {desk === "kalshi" ? <KalshiTape /> : null}
       {desk === "slabs" ? <SlabDesk /> : null}
       {desk === "private" ? <PrivateDesk /> : null}
-      {desk === "poly" ? <PolyTape /> : null}
       {desk === "offers" ? <OfferingBook /> : null}
 
+      {desk === "stack" ? <StackDesk /> : null}
+      {desk === "vow" ? <ConvictionDesk /> : null}
       {desk === "options" ? (
         <>
           <div className="flex gap-1 overflow-x-auto px-3 py-3">

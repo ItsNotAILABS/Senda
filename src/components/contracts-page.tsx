@@ -244,7 +244,7 @@ export function ContractsPage() {
           </div>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={pick.about} className="min-h-12 rounded-2xl border border-white/10 bg-black px-3 text-sm outline-none" />
         </div>
-        <div className="mt-3 rounded-2xl bg-white/[0.04] px-3 py-3">
+        <div className="mt-3 rounded-2xl glass px-3 py-3">
           <p className="font-mono text-[10px] tracking-[0.14em] text-white/40 uppercase">The contract</p>
           <p className="mt-2 text-sm leading-relaxed">{terms || "Enter an amount."}</p>
         </div>

@@ -314,7 +314,7 @@ export function UseDesk({ names }: { names: HouseListing[] }) {
         <div className="rounded-[28px] border border-white/10 bg-[#101018] p-5">
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Pair</p>
           <h2 className="mt-2 text-2xl">Buy the cheap one. Sell the rich one.</h2>
-          <p className="mt-2 text-sm text-muted">Two swaps. The long is under its mark. The short only sells if the wallet holds it.</p>
+          <p className="mt-2 text-sm text-muted">Two swaps. The buy is under its mark. The sell only goes through if the wallet holds the token. That sale is not a short.</p>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <label className="text-xs text-subtle">
               Long
@@ -323,7 +323,7 @@ export function UseDesk({ names }: { names: HouseListing[] }) {
               </select>
             </label>
             <label className="text-xs text-subtle">
-              Short
+              Sell the hold
               <select value={short?.symbol ?? ""} onChange={(e) => setShortSym(e.target.value)} className="mt-1 min-h-11 w-full rounded-2xl bg-black/40 px-3 text-sm outline-none">
                 {book.map((n) => <option key={n.id} value={n.symbol}>{n.symbol} {formatPremium(n.premium)}</option>)}
               </select>
@@ -341,7 +341,7 @@ export function UseDesk({ names }: { names: HouseListing[] }) {
             <button
               type="button"
               disabled={busy || !short}
-              onClick={() => short && void signLegs([{ symbol: short.symbol, mint: short.mint, side: "sell", usd, price: short.last }], `Short ${short.symbol}`).catch((e) => toast.error(e instanceof Error ? e.message : "No"))}
+              onClick={() => short && void signLegs([{ symbol: short.symbol, mint: short.mint, side: "sell", usd, price: short.last }], `Sell ${short.symbol}`).catch((e) => toast.error(e instanceof Error ? e.message : "No"))}
               className="min-h-11 rounded-full bg-white/10 px-4 text-sm font-semibold disabled:opacity-40"
             >
               Sell {short?.symbol} · ${usd}

@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FriendsMoneyDesk } from "@/components/friends-money-desk";
+import { SendView } from "@/components/desk-views";
 export const Route = createFileRoute("/payments/")({
- component: Page,
+  component: Page,
 });
-function Page(){
- return <FriendsMoneyDesk />;
+
+function Page() {
+  return <SendView page="send" />;
 }

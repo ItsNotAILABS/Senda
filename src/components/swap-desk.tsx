@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BRIDGE, quoteBridge, signBridge, type BridgeQuote } from "@/lib/bridge-swap";
 import { bridgeRace, type RaceRow } from "@/lib/bridge-race";
+import { routeField } from "@/lib/route-field";
 import { USDC } from "@/lib/jup-exec";
 import { SOL, quoteRoute, signRoute } from "@/lib/jup-sign";
 import { connectPhantom, phantomProvider } from "@/lib/phantom";
@@ -17,8 +18,20 @@ function SolPair() {
   const [got, setGot] = useState("");
   const [ms, setMs] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [landed, setLanded] = useState("");
+  const [field, setField] = useState("");
   const n = Number(amount);
+
+  useEffect(() => {
+    let on = true;
+    routeField()
+      .then((row) => {
+        if (on && row.protocols > 0) setField(`${row.protocols.toLocaleString("en-US")} protocols · ${row.chains} chains`);
+      })
+      .catch(() => undefined);
+    return () => {
+      on = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!(n > 0)) {
@@ -32,6 +45,8 @@ function SolPair() {
       return;
     }
     let on = true;
+    setGot("");
+    setMs(null);
     const timer = window.setTimeout(() => {
       const started = performance.now();
       void quoteRoute({
@@ -45,10 +60,10 @@ function SolPair() {
           setMs(Math.max(1, Math.round(performance.now() - started)));
           setGot(toSol ? `You get ${quote.outUi.toFixed(6)} SOL` : `You get $${quote.outUi.toFixed(4)} USDC`);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (on) {
             setMs(null);
-            setGot("No quote at this size.");
+            setGot(error instanceof Error ? error.message : "No quote at this size.");
           }
         });
     }, 300);
@@ -115,7 +130,7 @@ function SolPair() {
       <div key={got || "wait"} className="senda-swap rounded-2xl border border-white/10 bg-black/30 p-3">
         <p className="text-[10px] tracking-[0.14em] text-white/40 uppercase">You receive</p>
         <p className="mt-1 min-h-10 font-mono text-3xl tabular-nums text-[#d7e36a]">{got || (n > 0 ? "Quoting…" : "—")}</p>
-        <p className="mt-1 font-mono text-[11px] text-white/40">{ms ? `${ms}ms · Jupiter` : busy ? "Signing" : "The route reprints as you type."}</p>
+        <p className="mt-1 font-mono text-[11px] text-white/40">{ms ? `${ms}ms · Jupiter, Raydium if it pays more, then DFlow if the transaction cannot be signed` : busy ? "Signing" : "The route reprints as you type."}{field ? ` · ${field}` : ""}</p>
       </div>
       {landed ? (
         <p className="senda-paint mt-3 text-center font-mono text-sm text-[#d7e36a]">{landed} landed in the wallet.</p>
@@ -152,21 +167,21 @@ function RaceBoard() {
 
   return (
     <section className="rounded-2xl border border-white/10 p-3">
-      <p className="text-sm font-semibold">Same move, three quotes</p>
-      <p className="mt-1 text-xs text-muted">Solana USDC to Ethereum USDC. The figure is what that API returned just now. The order you sign is still the deBridge form under this.</p>
+      <p className="text-sm font-semibold">Same move, four quotes</p>
+      <p className="mt-1 text-xs text-muted">Solana USDC to Ethereum USDC. Relay, deBridge, Mayan, and LI.FI. The figure is what that API returned just now. The order you sign is still the deBridge form under this.</p>
       <div className="mt-2 flex gap-2">
         <input value={usd} onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-black px-3 text-white" />
         <button type="button" disabled={busy} onClick={() => void run()} className="h-11 rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">{busy ? "Quoting" : "Quote"}</button>
       </div>
       {rows.length ? (
         <ul className="mt-3 space-y-2">
-          {rows.map((row) => (
+          {[...rows].sort((a, b) => (b.out ?? -1) - (a.out ?? -1)).map((row, index) => (
             <li key={row.name} className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="font-semibold">{row.name}</span>
+              <span className="font-semibold">{row.name}{index === 0 && row.out != null ? " · best" : ""}</span>
               <span className="font-mono">{row.out == null ? "—" : row.out.toFixed(2)} <span className="text-xs text-muted">{row.ms} ms</span></span>
             </li>
           ))}
-          <li className="text-[11px] text-muted">{new Date(at).toLocaleString()} · ${n} in</li>
+          <li className="text-[11px] text-muted">{new Date(at).toLocaleString()} · ${n} in · the highest figure that came back is marked</li>
         </ul>
       ) : null}
     </section>

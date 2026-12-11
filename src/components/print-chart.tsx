@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { NativeCandlePanel } from "@/components/native-candle-panel";
-import type { ChartHandle } from "@/components/candle-chart";
-import { SendaCanvasChart as CandleChart } from "@/components/senda-canvas-chart";
-import { TradingViewMarket } from "@/components/tradingview-market";
+import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
-import { freshTail, contiguousTail, strictSeries } from "@/lib/ohlcv-integrity.mjs";
 import { MarketMatrix } from "@/components/market-matrix";
+import { PrintShare } from "@/components/print-share";
 import { lineOf, readTape, saveTape } from "@/lib/indicators";
 import { printBook } from "@/lib/print-bars";
 import type { DerivBar } from "@/lib/deriv-book";
@@ -41,6 +38,18 @@ const TF_LABEL: Record<Tf, string> = {
   "240": "4h",
   "480": "8h",
   "720": "12h",
+};
+const TF_SEC: Record<Tf, number> = {
+  "1": 60,
+  "3": 180,
+  "5": 300,
+  "15": 900,
+  "30": 1800,
+  "60": 3600,
+  "120": 7200,
+  "240": 14400,
+  "480": 28800,
+  "720": 43200,
 };
 const CHARTS = "senda.chart.v1";
 const DRAW = "senda.draw.v1";
@@ -150,6 +159,43 @@ function saveBars(mint: string, span: Tf, rows: DerivBar[]) {
   }
 }
 
+const SPAN_TO_JUP: Record<string, string> = {
+  "1": "1_MINUTE",
+  minute: "1_MINUTE",
+  "3": "3_MINUTE",
+  "5": "5_MINUTE",
+  "15": "15_MINUTE",
+  "30": "30_MINUTE",
+  "60": "1_HOUR",
+  hour: "1_HOUR",
+  "120": "2_HOUR",
+  "240": "4_HOUR",
+  "480": "8_HOUR",
+  "720": "12_HOUR",
+  "1D": "1_DAY",
+};
+
+function candlesOf(rows: Array<{ time?: number; open?: number; high?: number; low?: number; close?: number; volume?: number }>): DerivBar[] {
+  const out: DerivBar[] = [];
+  let last = -1;
+  for (const row of rows) {
+    const time = Math.floor(Number(row.time) || 0);
+    const close = Number(row.close) || 0;
+    if (!(time > last) || !(close > 0)) continue;
+    last = time;
+    const volume = Number(row.volume) || 0;
+    out.push({
+      time,
+      open: Number(row.open) || close,
+      high: Number(row.high) || close,
+      low: Number(row.low) || close,
+      close,
+      ...(volume > 0 ? { volume } : {}),
+    });
+  }
+  return out;
+}
+
 function px(n: number): string {
   if (!(n > 0)) return "—";
   if (n >= 1000) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -157,12 +203,17 @@ function px(n: number): string {
   return n.toPrecision(4);
 }
 
-/** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
-export function PrintChart(props: { mint: string; symbol: string; className?: string }) {
-  const [mode,setMode]=useState<"senda"|"native"|"tradingview">("senda");
-  return <div><div className="flex flex-wrap gap-1 border border-white/10 bg-[#080d13] p-2 text-xs">{([["senda","SENDA Charts"],["native","On-chain prints"],["tradingview","TradingView"]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} className={mode===id?"rounded bg-[#c6f56a] px-3 py-2 text-black font-semibold":"rounded px-3 py-2 text-white/60"} onClick={()=>setMode(id)}>{label}</button>)}</div>{mode==="native"?<NativeCandlePanel key={props.mint} {...props}/>:mode==="tradingview"?<TradingViewMarket key={props.mint} symbol={props.symbol}/>:<ReferencePrintChart key={props.mint} {...props}/>}</div>;
+function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] {
+  const t = Math.floor(Date.now() / 1000 / bucket) * bucket;
+  if (!base.length) return [{ time: t, open: price, high: price, low: price, close: price }];
+  const last = base[base.length - 1];
+  if (t > last.time) return [...base.slice(-200), { time: t, open: last.close, high: Math.max(last.close, price), low: Math.min(last.close, price), close: price }];
+  if (t < last.time) return base;
+  return [...base.slice(0, -1), { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) }];
 }
-function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: string; symbol: string; className?: string }) {
+
+/** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
+export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: string; symbol: string; className?: string }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
   const [state, setState] = useState<"ask" | "empty" | "ready">("ask");
   const [levels, setLevels] = useState<number[]>([]);
@@ -197,28 +248,51 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   useEffect(() => {
     if (!mint) return;
     let live = true;
-    setBars([]);
-    setFeed("none");
-    setSaved(false);
-    setFresh(false);
-    setHover(null);
-    setState("ask");
+    const cached = readBars(mint, span);
+    if (cached.length > 1) {
+      setBars(cached);
+      setState("ready");
+      setSaved(true);
+    } else {
+      setBars([]);
+      setState("ask");
+    }
+    const interval = SPAN_TO_JUP[span] || "15_MINUTE";
+    const to = Math.floor(Date.now() / 60_000) * 60_000;
+    void fetch(`https://datapi.jup.ag/v2/charts/${mint}?interval=${interval}&to=${to}&candles=160`, { headers: { accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { candles?: Array<{ time?: number; open?: number; high?: number; low?: number; close?: number; volume?: number }> } | null) => {
+        if (!live || !body?.candles) return;
+        const rows = candlesOf(body.candles);
+        if (rows.length < 2) return;
+        setBars(rows);
+        setFeed("jup-chart");
+        setState("ready");
+        setSaved(false);
+        saveBars(mint, span, rows);
+      })
+      .catch(() => undefined);
     printBook({ data: { mint, span } })
       .then((loaded) => {
         if (!live) return;
-        const rows = loaded.bars;
-        setBars(rows);
-        setFeed(loaded.source);
-        setState(rows.length > 1 ? "ready" : "empty");
+        if (loaded.bars.length < 2) {
+          setState((cur) => (cur === "ready" ? cur : "empty"));
+          return;
+        }
+        if (loaded.source === "gecko-pool") {
+          setBars(loaded.bars);
+          setFeed(loaded.source);
+          saveBars(mint, span, loaded.bars);
+        }
+        setState("ready");
         setSaved(false);
-        if (rows.length > 1) saveBars(mint, span, rows);
       })
       .catch(() => {
         if (!live) return;
-        const cached = strictSeries(readBars(mint, span));
+        const cached = readBars(mint, span);
         if (cached.length > 1) {
           setBars(cached);
-          setFeed("none");
+          setFeed(cached.filter((row) => (row.volume || 0) > 0).length >= 8 ? "jup-chart" : "none");
           setState("ready");
           setSaved(true);
         } else {
@@ -233,22 +307,26 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   useEffect(() => {
     if (!mint) return;
     let on = true;
-    let pending=false;
-    setLivePx(0);
+    const bucket = TF_SEC[span];
     const pull = () => {
-      if(pending)return;
-      pending=true;
-      void fetch(`https://lite-api.jup.ag/price/v3?ids=${mint}`, { headers: { accept: "application/json" }, signal:AbortSignal.timeout(7000) })
-        .then((res) => {if(!res.ok)throw Error("Reference mark unavailable");return res.json();})
+      void fetch(`https://lite-api.jup.ag/price/v3?ids=${mint}`, { headers: { accept: "application/json" } })
+        .then((res) => res.json())
         .then((body: Record<string, { usdPrice?: number }>) => {
           if (!on) return;
           const price = Number(body?.[mint]?.usdPrice) || 0;
-          if (!Number.isFinite(price)||!(price > 0)) {setFresh(false);return;}
+          if (!(price > 0)) return;
           setLivePx((cur) => (Math.abs(cur - price) < price * 0.00005 ? cur : price));
           setFresh(true);
-
+          const t = Math.floor(Date.now() / 1000 / bucket) * bucket;
+          setBars((cur) => {
+            if (cur.length < 2) return cur;
+            const last = cur[cur.length - 1];
+            if (Math.abs(last.close - price) < price * 0.00005 && t <= last.time) return cur;
+            if (t > last.time) return [...cur.slice(-200), { time: t, open: last.close, high: price, low: price, close: price }];
+            return [...cur.slice(0, -1), { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) }];
+          });
         })
-        .catch(() => {if(on)setFresh(false);}).finally(()=>{pending=false;});
+        .catch(() => undefined);
     };
     pull();
     const id = window.setInterval(pull, 8_000);
@@ -261,20 +339,20 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   useEffect(() => {
     if (!mint) return;
     let on = true;
-    let pending=false;
+    const bucket = TF_SEC[span];
     const refresh = () => {
-      if(pending)return;
-      pending=true;
       printBook({ data: { mint, span } })
         .then((loaded) => {
-          if (!on) return;
-          if(loaded.bars.length<2){setSaved(true);setFeed("none");return;}
+          if (!on || loaded.bars.length < 2) return;
           setFeed(loaded.source);
-          setBars(loaded.bars);
+          setBars((cur) => {
+            const price = cur.length ? cur[cur.length - 1].close : 0;
+            return price > 0 ? paintLive(loaded.bars, price, bucket) : loaded.bars;
+          });
           setState("ready");
-          setSaved(false);
+          setFresh(true);
         })
-        .catch(() => {if(on){setSaved(true);setFeed("none");}}).finally(()=>{pending=false;});
+        .catch(() => undefined);
     };
     const id = window.setInterval(refresh, 45_000);
     return () => {
@@ -284,11 +362,10 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
   }, [mint, span]);
 
   const last = bars.length ? bars[bars.length - 1].close : 0;
-  const sourceFresh = freshTail(bars,Number(span)*60) && contiguousTail(bars,Number(span)*60,30) && !saved && (feed==="gecko-pool"||feed==="jup-chart");
-  const tape = sourceFresh ? readTape(bars) : null;
+  const tape = readTape(bars);
   useEffect(() => {
     if (tape) saveTape(symbol, tape);
-  }, [symbol, bars, tape]);
+  }, [symbol, bars]);
   const matrixBars = useMemo(
     () => bars.map((row) => ({ t: row.time, o: row.open, h: row.high, l: row.low, c: row.close, v: row.volume && row.volume > 0 ? row.volume : 0 })),
     [bars],
@@ -498,8 +575,8 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
       ) : null}
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 pb-1 pt-2 text-[12px]">
         <span className="inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight text-[#d1d4dc]"><MarkFace symbol={symbol} mint={mint} size={22} />{symbol}</span>
-        {fresh && livePx > 0 ? <span className="text-[11px] text-[#089981]">Mark received</span> : null}
-        {saved ? <span className="text-[11px] text-[#787b86]">Historical / unverified refresh</span> : null}
+        {fresh && livePx > 0 ? <span className="text-[11px] text-[#089981]">Live</span> : null}
+        {saved ? <span className="text-[11px] text-[#787b86]">Saved chart</span> : null}
         <span className="font-mono text-[18px] tabular-nums text-[#d1d4dc]">{px(livePx || last)}</span>
         {move != null ? (
           <span className={`font-mono tabular-nums ${move < 0 ? "text-[#f23645]" : "text-[#089981]"}`}>
@@ -513,9 +590,9 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
         <span className="text-[#787b86]">V <span className="text-[#d1d4dc]">{shown?.volume && shown.volume > 0 ? shown.volume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"}</span></span>
       </div>
       <p className="px-3 pb-1 text-[11px] text-[#787b86]">
-        {livePx > 0 ? `${symbol} reference mark: ${px(livePx)}. ` : ""}
-        {feed === "gecko-pool" ? "SENDA renderer · GeckoTerminal pool observations. " : feed === "jup-chart" ? "Volume is Jupiter’s chart. " : feed === "venue" ? "The Solana pool did not answer. This print is the CoinGecko mark, not the pool. " : ""}
-        The line is {TF_LABEL[span]} bars. Reference marks do not change the candle OHLC.
+        {livePx > 0 ? `${symbol} is ${px(livePx)} right now. ` : ""}
+        {feed === "gecko-pool" ? "Volume is the Solana pool. " : feed === "jup-chart" ? "Volume is Jupiter’s chart. " : feed === "venue" ? "The Solana pool did not answer. This print is the CoinGecko mark, not the pool. " : ""}
+        The line is {TF_LABEL[span]} bars. The price above them is the live mark.
       </p>
       {zone ? (
         <div className="flex items-center gap-2 px-3 pb-1 font-mono text-[11px] text-[#089981]">
@@ -538,7 +615,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
       {bars.length > 1 ? (
         <div className="relative" ref={skin}>
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[42px] font-semibold tracking-[0.18em] text-white/[0.045]">{symbol}</span>
-          <CandleChart step={Number(span)*60} ref={chartRef} bars={bars} precision={precision} levels={levels} band={zone} overlays={overlays} kind={kind} dayOpen={dayOpen} fitKey={`${mint}:${span}:${kind}`} onFrame={() => { if (plots.length) setFrame((n) => n + 1); }} className={className} onHover={setHover} />
+          <CandleChart ref={chartRef} bars={bars} precision={precision} levels={levels} band={zone} overlays={overlays} kind={kind} dayOpen={dayOpen} fitKey={`${mint}:${span}:${kind}`} onFrame={() => { if (plots.length) setFrame((n) => n + 1); }} className={className} onHover={setHover} />
           <svg className="absolute inset-0 h-full w-full" style={{ pointerEvents: "none" }} data-frame={frame}>
             {plots.map((plot) => {
               const w = skin.current?.clientWidth || 320;
@@ -650,7 +727,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
           {state === "ask" ? "Loading" : "No pool candles yet."}
         </div>
       )}
-      {state === "ready" ? <MarketMatrix bars={matrixBars} pool={sourceFresh} source={sourceFresh && (feed === "gecko-pool" || feed === "jup-chart") ? feed : "price-only"} symbol={symbol} /> : null}
+      {state === "ready" ? <MarketMatrix bars={matrixBars} pool={feed !== "none"} source={feed === "none" ? "price-only" : feed} symbol={symbol} /> : null}
       {screen ? (
         <div className="fixed inset-0 z-[80] flex flex-col bg-black">
           <div className="flex items-center gap-1 overflow-x-auto px-2 pt-[max(0.35rem,env(safe-area-inset-top))]">
@@ -668,14 +745,11 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
               ×
             </button>
           </div>
-          <CandleChart step={Number(span)*60} bars={bars} precision={precision} kind="candles" vivid className="min-h-0 flex-1" />
+          <CandleChart bars={bars} precision={precision} kind="candles" vivid className="min-h-0 flex-1" />
         </div>
       ) : null}
       {shot && shot !== "tv" && shot !== "no-book" ? (
-        <div className="fixed inset-0 z-[90] flex flex-col bg-black/80 px-4 pt-[max(1rem,env(safe-area-inset-top))]" onClick={() => setShot(null)}>
-          <p className="pb-2 text-sm text-white">Long-press the chart to save it.</p>
-          <img src={shot} alt={`${symbol} chart`} className="max-h-[80dvh] w-full object-contain" />
-        </div>
+        <PrintShare shot={shot} symbol={symbol} mint={mint} price={livePx || last} bars={bars} span={TF_LABEL[span]} onClose={() => setShot(null)} />
       ) : null}
       {shot === "no-book" ? (
         <p className="border-b border-[#1a1c24] px-3 py-2 text-[12px] text-[#787b86]">{symbol} has no Binance book here. The desk chart stays the pool.</p>
@@ -686,7 +760,7 @@ function ReferencePrintChart({ mint, symbol, className = "h-[320px]" }: { mint: 
             <p className="text-sm text-[#d1d4dc]">Binance · {symbol}. This is not the pool.</p>
             <button type="button" onClick={() => setShot(null)} className="min-h-10 rounded-full bg-[#d1d4dc] px-4 text-sm font-semibold text-[#131722]">Close</button>
           </div>
-          <iframe title={`${symbol} on Binance`} src={`https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(TV[symbol.toUpperCase()])}&interval=${span}&hidetoptoolbar=0&theme=dark&style=1&locale=en`} className="min-h-0 w-full flex-1 border-0" />
+          <iframe title={`${symbol} on Binance`} sandbox="allow-scripts allow-same-origin" src={`https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(TV[symbol.toUpperCase()])}&interval=${span}&hidetoptoolbar=0&theme=dark&style=1&locale=en`} className="min-h-0 w-full flex-1 border-0" />
         </div>
       ) : null}
     </div>

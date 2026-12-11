@@ -6,6 +6,7 @@
 import { Buffer } from "buffer";
 import { Keypair, PublicKey, Transaction, TransactionInstruction, VersionedTransaction } from "@solana/web3.js";
 import { chainRpc, confirmSig } from "@/lib/phantom";
+import { ultraGasless, ultraLand, ensureFeeSol } from "@/lib/jup-sign";
 
 const QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
 const SWAP = "https://lite-api.jup.ag/swap/v1/swap";
@@ -31,6 +32,15 @@ export async function selfSwap(
   input: { inputMint: string; outputMint: string; amountRaw: number; maxImpact?: number },
 ): Promise<{ signature: string; outAmount: string }> {
   if (!(input.amountRaw > 0)) throw new Error("Nothing to swap.");
+  await ensureFeeSol(kp.publicKey.toBase58(), {
+    needLamports: 8_000_000,
+    reserveRaw: input.inputMint === USDC.toBase58() ? Math.floor(input.amountRaw) : 0,
+    sign: async (raw) => {
+      const tx = VersionedTransaction.deserialize(Buffer.from(raw, "base64"));
+      tx.sign([kp]);
+      return b64(tx.serialize());
+    },
+  });
   const qs = `inputMint=${input.inputMint}&outputMint=${input.outputMint}&amount=${Math.floor(input.amountRaw)}&slippageBps=80&restrictIntermediateTokens=true`;
   const qres = await fetch(`${QUOTE}?${qs}`, { headers: { accept: "application/json" } });
   const quote = (await qres.json()) as { outAmount?: string; priceImpactPct?: string; error?: string };
@@ -38,6 +48,18 @@ export async function selfSwap(
   const impact = Math.abs(Number(quote.priceImpactPct || 0));
   const cap = input.maxImpact ?? 0.5;
   if (impact > cap) throw new Error(`Impact is ${impact.toFixed(2)}%. Not sent.`);
+  const sponsored = await ultraGasless({
+    owner: kp.publicKey.toBase58(),
+    inputMint: input.inputMint,
+    outputMint: input.outputMint,
+    amountRaw: Math.floor(input.amountRaw),
+  });
+  if (sponsored) {
+    const sponsoredTx = VersionedTransaction.deserialize(Buffer.from(sponsored.transaction, "base64"));
+    sponsoredTx.sign([kp]);
+    const landed = await ultraLand(b64(sponsoredTx.serialize()), sponsored.requestId);
+    if (landed) return { signature: landed, outAmount: sponsored.outAmount };
+  }
   const sres = await fetch(SWAP, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },

@@ -1,0 +1,15 @@
+[Unit]
+Description=Senda clock. Samples, candles, proposals. No keys.
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/workspace
+Environment=PYTHONPATH=/workspace/py
+ExecStart=/usr/bin/python3 -m senda_clock
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

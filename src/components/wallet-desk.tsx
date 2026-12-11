@@ -3,14 +3,20 @@ import { TabLead } from "@/components/tab-lead";
 import { toast } from "sonner";
 import { quoteRoute, signRoute, SOL, type RouteQuote } from "@/lib/jup-sign";
 import { USDC } from "@/lib/jup-exec";
-import { connectPhantom, mintDecimals, PRESTOCK_MINTS, readChain, sendVersioned, splHolding, chainRpc, type ChainWallet } from "@/lib/phantom";
-import { pickEngine, type EngineWin } from "@/lib/convert-engine";
+import { connectPhantom, mintDecimals, readChain, sendVersioned, splHolding, chainRpc, liveSolAddress, pickOwner, type ChainWallet } from "@/lib/phantom";
+import { userStopped } from "@/lib/account-book";
+import { MarkFace } from "@/components/holding-cards";
+import { readKit } from "@/lib/profile-kit";
+import { AccountBar } from "@/components/account-bar";
+import { type EngineWin } from "@/lib/convert-engine";
 import { dflowExact } from "@/lib/dflow";
+import { raydiumSwap } from "@/lib/raydium";
 import { bindDflowTx } from "@/lib/dflow-bind";
 import { SWAP_BOOK, SWAP_GROUPS, swapCoin, swapDecimals, type SwapCoin } from "@/lib/swap-book";
 import { getHouse, formatUsd, type HouseListing } from "@/lib/sol-house";
-import { runPrestock, spendable } from "@/lib/prestock";
+import { spendable } from "@/lib/prestock";
 import { payUsdc } from "@/lib/solana-pay";
+import { fileFill } from "@/lib/trade-log";
 import { spendCap } from "@/lib/spend-cap";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
@@ -19,8 +25,7 @@ type Pay = string;
 
 export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: "all" | "swap" | "sell" }) {
   const wallet = useWallet();
-  const link = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana");
-  const owner = link?.address ?? "";
+  const [owner, setOwner] = useState(() => pickOwner(wallet.w.links));
   const [snap, setSnap] = useState<ChainWallet | null>(null);
   const [house, setHouse] = useState<HouseListing[]>([]);
   const [solPx, setSolPx] = useState(0);
@@ -33,18 +38,27 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
   const [quote, setQuote] = useState<RouteQuote | null>(null);
   const [hops, setHops] = useState<RouteQuote[]>([]);
   const [winner, setWinner] = useState<EngineWin>("jupiter");
+  const [backups, setBackups] = useState<Array<"jupiter" | "dflow" | "raydium">>([]);
   const [jupRaw, setJupRaw] = useState("0");
   const [qErr, setQErr] = useState("");
+  const [quoting, setQuoting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [deal, setDeal] = useState<"" | "move" | "done">("");
+  const [flip, setFlip] = useState(0);
   const [sellMint, setSellMint] = useState("");
   const [sellUsd, setSellUsd] = useState(10);
   const [sellBusy, setSellBusy] = useState(false);
   const [sellSig, setSellSig] = useState<string | null>(null);
   const [sellOut, setSellOut] = useState<number | null>(null);
   const [sellErr, setSellErr] = useState("");
+  const [spot, setSpot] = useState<Map<string, number>>(() => new Map());
   const [jupTo, setJupTo] = useState("");
   const [jupUsd, setJupUsd] = useState(10);
   const [jupBusy, setJupBusy] = useState(false);
+
+  useEffect(() => {
+    setOwner((now) => now || pickOwner(wallet.w.links));
+  }, [wallet.w.links]);
 
   useEffect(() => {
     if (!buy) return;
@@ -88,33 +102,56 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
     };
   }, [owner]);
 
+  useEffect(() => {
+    if (!snap) return;
+    const ids = [SOL, ...snap.tokens.map((token) => token.mint)].filter((mint, index, all) => mint !== USDC && all.indexOf(mint) === index).slice(0, 40);
+    if (!ids.length) return;
+    let live = true;
+    fetch(`https://lite-api.jup.ag/price/v3?ids=${ids.join(",")}`, { headers: { accept: "application/json" } })
+      .then((res) => res.json() as Promise<Record<string, { usdPrice?: number }>>)
+      .then((body) => {
+        if (!live) return;
+        const next = new Map<string, number>();
+        for (const id of ids) {
+          const px = Number(body[id]?.usdPrice);
+          if (px > 0) next.set(id, px);
+        }
+        setSpot(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [snap]);
+
   const marks = useMemo(() => {
     const m = new Map<string, number>();
     for (const n of house) if (n.venue === "prestocks" && n.last > 0) m.set(n.mint, n.last);
     return m;
   }, [house]);
 
-  const heldPre = useMemo(() => {
+  const held = useMemo(() => {
     if (!snap) return [];
     const out: Array<{ symbol: string; mint: string; ui: number; decimals: number; price: number }> = [];
-    for (const [symbol, mint] of PRESTOCK_MINTS) {
-      const token = snap.tokens.find((t) => t.mint === mint);
-      if (!token || !(token.ui > 0)) continue;
+    const priceOf = (mint: string) => spot.get(mint) || marks.get(mint) || (mint === SOL ? solPx : 0);
+    if ((snap.sol ?? 0) > 0) out.push({ symbol: "SOL", mint: SOL, ui: snap.sol, decimals: 9, price: priceOf(SOL) });
+    for (const token of snap.tokens) {
+      if (!(token.ui > 0) || token.mint === USDC) continue;
+      const known = swapCoin(token.mint);
       out.push({
-        symbol,
-        mint,
+        symbol: known?.symbol || token.symbol || `${token.mint.slice(0, 4)}…`,
+        mint: token.mint,
         ui: token.ui,
-        decimals: token.decimals,
-        price: marks.get(mint) ?? 0,
+        decimals: token.decimals || known?.decimals || 6,
+        price: priceOf(token.mint),
       });
     }
     return out;
-  }, [snap, marks]);
+  }, [snap, marks, spot, solPx]);
 
   const payMint = pay;
   const recvMint = recv;
   const payCoin = swapCoin(payMint);
-  const recvCoin = swapCoin(recvMint);
   const amount = Number(raw) || 0;
   const payHeld = payMint === SOL ? (snap?.sol ?? 0) : (snap?.tokens.find((t) => t.mint === payMint)?.ui ?? 0);
   const payUsd = payMint === SOL ? amount * solPx : payCoin?.group === "Cash" && payCoin.symbol !== "EURC" ? amount : amount * (marks.get(payMint) ?? 0);
@@ -137,9 +174,12 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
       setQuote(null);
       setHops([]);
       setWinner("jupiter");
+      setBackups([]);
+      setQuoting(false);
       return;
     }
     let live = true;
+    setQuoting(true);
     const t = window.setTimeout(() => {
       void (async () => {
         try {
@@ -147,41 +187,44 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           const dOut = await decimalsOf(recvMint);
           const rawIn = Math.floor(amount * 10 ** dIn);
           const asRaw = (value: string) => (/^\d+$/.test(value) ? BigInt(value) : 0n);
-          const [direct, alt] = await Promise.all([
+          const [direct, alt, ray] = await Promise.all([
             quoteRoute({ inputMint: payMint, outputMint: recvMint, amountRaw: rawIn, outDecimals: dOut }).then(
               (q) => ({ ok: true as const, q, reason: "" }),
               (error: unknown) => ({ ok: false as const, q: null, reason: error instanceof Error ? error.message : "Jupiter did not quote." }),
             ),
             dflowExact({ data: { inputMint: payMint, outputMint: recvMint, amount: rawIn } }).catch(() => ({ ok: false as const, reason: "DFlow did not answer." })),
+            raydiumSwap({ data: { inputMint: payMint, outputMint: recvMint, amount: rawIn } }).catch(() => ({ ok: false as const, reason: "Raydium did not answer." })),
           ]);
           if (!live) return;
-          const dflow = alt.ok ? alt : null;
-          const jup = direct.ok ? direct.q : null;
-          const dflowBetter = Boolean(dflow && asRaw(dflow.outAmount) > 0n && (!jup || asRaw(dflow.outAmount) > asRaw(jup.outAmount)));
-          if (dflow && dflowBetter) {
-            const impact = Math.abs(Number(dflow.priceImpactPct || 0));
-            const outUi = Number(dflow.outAmount) / 10 ** dOut;
-            const minUi = Number(dflow.otherAmountThreshold || dflow.outAmount) / 10 ** dOut;
-            const shown: RouteQuote = {
-              inAmount: dflow.inAmount,
-              outAmount: dflow.outAmount,
-              outUi,
-              minUi,
+          const asQuote = (outAmount: string, minAmount: string, impactPct: string, route: string): RouteQuote => {
+            const impact = Math.abs(Number(impactPct || 0));
+            return {
+              inAmount: String(rawIn),
+              outAmount,
+              outUi: Number(outAmount) / 10 ** dOut,
+              minUi: Number(minAmount || outAmount) / 10 ** dOut,
               impact,
-              route: dflow.venue || "DFlow",
+              route,
             };
-            setQuote(shown);
-            setHops([shown]);
-            setWinner("dflow");
-            setJupRaw(jup?.outAmount || "0");
-            setQErr("");
-            return;
+          };
+          const cands: Array<{ id: "jupiter" | "dflow" | "raydium"; out: bigint; quote: RouteQuote }> = [];
+          if (direct.ok) cands.push({ id: "jupiter", out: asRaw(direct.q.outAmount), quote: direct.q });
+          if (alt.ok) {
+            cands.push({
+              id: "dflow",
+              out: asRaw(alt.outAmount),
+              quote: asQuote(alt.outAmount, alt.otherAmountThreshold, alt.priceImpactPct, alt.venue && alt.venue !== "DFlow" ? `DFlow · ${alt.venue}` : "DFlow"),
+            });
           }
-          if (jup) {
-            setQuote(jup);
-            setHops([jup]);
-            setWinner("jupiter");
-            setJupRaw(jup.outAmount);
+          if (ray.ok) cands.push({ id: "raydium", out: asRaw(ray.outAmount), quote: asQuote(ray.outAmount, ray.otherAmountThreshold, ray.priceImpactPct, ray.venue) });
+          cands.sort((a, b) => (a.out === b.out ? 0 : a.out > b.out ? -1 : 1));
+          const best = cands[0];
+          if (best && best.out > 0n) {
+            setQuote(best.quote);
+            setHops([best.quote]);
+            setWinner(best.id);
+            setBackups(cands.slice(1).map((row) => row.id));
+            setJupRaw(direct.ok ? direct.q.outAmount : "0");
             setQErr("");
             return;
           }
@@ -194,6 +237,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           setQuote(next);
           setHops([mid, next]);
           setWinner("via-usdc");
+          setBackups([]);
           setJupRaw(mid.outAmount);
           setQErr("");
         } catch (e: unknown) {
@@ -201,30 +245,41 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           setQuote(null);
           setHops([]);
           setWinner("jupiter");
+          setBackups([]);
           setQErr(e instanceof Error ? e.message : "No route.");
+        } finally {
+          if (live) setQuoting(false);
         }
       })();
     }, 280);
     return () => {
       live = false;
       window.clearTimeout(t);
+      setQuoting(false);
     };
   }, [amount, payMint, recvMint]);
 
   useEffect(() => {
-    if (heldPre.length === 0) return;
-    if (heldPre.some((h) => h.mint === sellMint)) return;
-    setSellMint(heldPre[0].mint);
-  }, [heldPre, sellMint]);
+    if (held.length === 0) return;
+    if (held.some((h) => h.mint === sellMint)) return;
+    setSellMint(held[0].mint);
+  }, [held, sellMint]);
 
   async function go() {
     if (!quote || !recvMint) return;
     setBusy(true);
+    setDeal("move");
+    let sent = false;
     try {
-      const who = owner || (await connectPhantom());
+      let who = owner || (await connectPhantom());
       if (!owner) {
         const linked = wallet.linkChain(who, "Phantom", "phantom");
-        if (!linked.ok) throw new Error(linked.error || "Could not keep the address.");
+        if (!linked.ok && linked.error !== "Already linked.") throw new Error(linked.error || "Could not keep the address.");
+        setOwner(who);
+      }
+      const showing = liveSolAddress();
+      if (showing && who !== showing) {
+        throw new Error(`This swap is for ${who.slice(0, 4)}…${who.slice(-4)}. The wallet that is open is ${showing.slice(0, 4)}…${showing.slice(-4)}. Pick that account, or switch to it in the wallet. Nothing was sent.`);
       }
       const dIn = await decimalsOf(payMint);
       const dOut = await decimalsOf(recvMint);
@@ -234,7 +289,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
       }
       if (!(usd > 0)) throw new Error("No dollar mark on this size. Nothing was sent.");
       if (usd > spendCap()) throw new Error(`That is about $${usd.toFixed(0)}. Your send cap is $${spendCap()}. Raise it on Your money.`);
-      if (winner === "dflow") {
+      const signDflow = async () => {
         const rawIn = Math.floor(amount * 10 ** dIn);
         const row = await dflowExact({ data: { inputMint: payMint, outputMint: recvMint, amount: rawIn, owner: who } });
         if (!row.ok || !row.transaction) throw new Error(row.ok ? "DFlow did not return a transaction." : row.reason);
@@ -243,42 +298,117 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           chainRpc,
         );
         const sig = await sendVersioned(tx);
-        toast.success(`DFlow signed. ${sig.slice(0, 8)}…`);
-        readChain(who).then((s) => setSnap(s)).catch(() => undefined);
-        return;
-      }
-      const plan = hops.length > 1 ? hops : [quote];
-      let stepIn = Math.floor(amount * 10 ** dIn);
-      for (let i = 0; i < plan.length; i += 1) {
-        const inputMint = i === 0 ? payMint : USDC;
-        const outputMint = i === plan.length - 1 ? recvMint : USDC;
-        const outDecimals = outputMint === USDC ? 6 : dOut;
-        if (i > 0) {
-          const held = await splHolding(who, USDC);
-          stepIn = Math.min(stepIn, Number(held.raw));
-        }
-        if (!(stepIn > 0)) throw new Error("The first leg did not leave USDC to convert.");
-        const done = await signRoute({
+        const outUi = Number(row.outAmount) / 10 ** dOut;
+        fileFill({
           owner: who,
-          inputMint,
-          outputMint,
-          amountRaw: stepIn,
-          outDecimals,
+          symbol: recvLabel,
+          title: `${payLabel} → ${recvLabel}`,
+          side: recvMint === USDC ? "sell" : "buy",
           usd,
+          mint: recvMint,
+          signature: sig,
+          qty: Number.isFinite(outUi) ? outUi : undefined,
+          paidUi: amount,
+          paidAsset: payLabel,
+          receivedAsset: recvLabel,
+          quotedUi: Number.isFinite(outUi) ? outUi : undefined,
+          slippageBps: 100,
+          route: row.venue && row.venue !== "DFlow" ? `DFlow · ${row.venue}` : "DFlow",
         });
-        toast.success(plan.length > 1 ? `Leg ${i + 1} signed. ${done.signature.slice(0, 8)}…` : `Sent ${done.signature.slice(0, 8)}…`);
-        stepIn = Math.floor(done.outUi * 10 ** (outputMint === USDC ? 6 : dOut));
+        toast.success(`Swapped ${payLabel} for ${recvLabel}`);
+      };
+      const signRay = async () => {
+        const rawIn = Math.floor(amount * 10 ** dIn);
+        const row = await raydiumSwap({ data: { inputMint: payMint, outputMint: recvMint, amount: rawIn, owner: who } });
+        if (!row.ok || row.transactions.length === 0) throw new Error(row.ok ? "Raydium did not return a transaction." : row.reason);
+        const { installSendBuffer } = await import("@/lib/buffer-polyfill");
+        installSendBuffer();
+        const { Buffer } = await import("buffer");
+        const { VersionedTransaction } = await import("@solana/web3.js");
+        let sig = "";
+        for (const rawTx of row.transactions) {
+          const tx = VersionedTransaction.deserialize(Uint8Array.from(Buffer.from(rawTx, "base64")));
+          sig = await sendVersioned(tx);
+        }
+        const outUi = Number(row.outAmount) / 10 ** dOut;
+        fileFill({
+          owner: who,
+          symbol: recvLabel,
+          title: `${payLabel} → ${recvLabel}`,
+          side: recvMint === USDC ? "sell" : "buy",
+          usd,
+          mint: recvMint,
+          signature: sig,
+          qty: Number.isFinite(outUi) ? outUi : undefined,
+          paidUi: amount,
+          paidAsset: payLabel,
+          receivedAsset: recvLabel,
+          quotedUi: Number.isFinite(outUi) ? outUi : undefined,
+          slippageBps: 50,
+          route: row.venue,
+        });
+        toast.success(`Swapped ${payLabel} for ${recvLabel}`);
+      };
+      const signJup = async () => {
+        const plan = hops.length > 1 ? hops : [quote];
+        let stepIn = Math.floor(amount * 10 ** dIn);
+        for (let i = 0; i < plan.length; i += 1) {
+          const inputMint = i === 0 ? payMint : USDC;
+          const outputMint = i === plan.length - 1 ? recvMint : USDC;
+          const outDecimals = outputMint === USDC ? 6 : dOut;
+          if (i > 0) {
+            const held = await splHolding(who, USDC);
+            stepIn = Math.min(stepIn, Number(held.raw));
+          }
+          if (!(stepIn > 0)) throw new Error("The first leg did not leave USDC to convert.");
+          const done = await signRoute({
+            owner: who,
+            inputMint,
+            outputMint,
+            amountRaw: stepIn,
+            outDecimals,
+            usd,
+            symbol: i === plan.length - 1 ? recvLabel : "USDC",
+            paidSymbol: i === 0 ? payLabel : "USDC",
+            recvSymbol: i === plan.length - 1 ? recvLabel : "USDC",
+            asSwap: true,
+          });
+          toast.success(plan.length > 1 ? `Leg ${i + 1} of ${plan.length}` : `Swapped ${payLabel} for ${recvLabel}`);
+          stepIn = Math.floor(done.outUi * 10 ** (outputMint === USDC ? 6 : dOut));
+        }
+      };
+      const order = [winner === "via-usdc" ? "jupiter" : winner, ...backups].filter((id, index, all) => id && all.indexOf(id) === index);
+      let missed = "";
+      for (const id of order) {
+        try {
+          if (id === "dflow") await signDflow();
+          else if (id === "raydium") await signRay();
+          else await signJup();
+          readChain(who).then((s) => setSnap(s)).catch(() => undefined);
+          sent = true;
+          return;
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : "The swap did not send.";
+          if (userStopped(msg) || /signature/i.test(msg) || id === order[order.length - 1]) throw error;
+          missed = msg;
+          toast("Trying another route.");
+        }
       }
-      readChain(who).then((s) => setSnap(s)).catch(() => undefined);
+      throw new Error(missed || "The swap did not send.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The swap did not send.");
     } finally {
+      if (sent) {
+        setDeal("done");
+        await new Promise((resolve) => window.setTimeout(resolve, 1100));
+      }
+      setDeal("");
       setBusy(false);
     }
   }
 
   async function sellBack() {
-    const row = heldPre.find((h) => h.mint === sellMint) ?? heldPre[0];
+    const row = held.find((h) => h.mint === sellMint) ?? held[0];
     if (!row) return;
     if (!(row.price > 0)) {
       setSellErr("No live price. Nothing was sent.");
@@ -304,12 +434,20 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
         const linked = wallet.linkChain(who, "Phantom", "phantom");
         if (!linked.ok) throw new Error(linked.error || "Could not keep the address.");
       }
-      const done = await runPrestock({
+      const qty = Math.min(row.ui, slice / row.price);
+      const rawIn = Math.floor(qty * 10 ** row.decimals);
+      if (!(rawIn > 0)) throw new Error("That size is smaller than one unit of the token.");
+      const done = await signRoute({
         owner: who,
-        mint: row.mint,
+        inputMint: row.mint,
+        outputMint: USDC,
+        amountRaw: rawIn,
+        outDecimals: 6,
         usd: slice,
-        side: "sell",
-        price: row.price,
+        symbol: "USDC",
+        paidSymbol: row.symbol,
+        recvSymbol: "USDC",
+        asSwap: true,
       });
       setSellSig(done.signature);
       setSellOut(done.outUi);
@@ -338,10 +476,9 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
     setFind("");
   }
 
-  const engine = pickEngine(payCoin, recvCoin, hops.length, winner);
   const payLabel = labelOf(payMint);
   const recvLabel = labelOf(recvMint);
-  const sellRow = heldPre.find((h) => h.mint === sellMint) ?? heldPre[0] ?? null;
+  const sellRow = held.find((h) => h.mint === sellMint) ?? held[0] ?? null;
   const sellWorth = sellRow && sellRow.price > 0 ? sellRow.ui * sellRow.price : 0;
   const sellSlice = sellWorth > 0 ? Math.min(sellUsd, sellWorth) : 0;
   const chip = (on: boolean) =>
@@ -351,18 +488,44 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
     <div className="space-y-3 px-3 py-3 lg:px-4">
       <TabLead
         kicker="Swap"
-        title="One desk."
-        accent="Swap, send, or cross a chain."
-        line="Both sides are a list. In this wallet comes first. Jupiter and DFlow are raced. A pair neither can route converts through USDC. Phantom signs."
-        live={["Wallet balances", "Jupiter", "DFlow", "Phantom sign"]}
-        coming={["Limit orders"]}
+        title="Swap"
+        accent=""
+        line="You pay one token. You receive the other. The wallet signs."
+        live={["Jupiter", "DFlow"]}
+        coming={["Limits"]}
       />
 
-      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
-        <div className="rounded-2xl border border-white/10 bg-black/40 p-3">
+      <AccountBar links={wallet.w.links} onPick={setOwner} />
+      <section className="relative overflow-hidden rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+        {deal ? (
+          <div className="pointer-events-none absolute inset-0 z-20 bg-black/25">
+            <span className="senda-deal-pay">
+              <span className={deal === "done" ? "senda-deal-hit inline-grid" : "inline-grid"}>
+                <MarkFace symbol={payLabel} mint={payMint} size={64} />
+              </span>
+            </span>
+            <span className="senda-deal-recv">
+              <span className={deal === "done" ? "senda-deal-hit inline-grid" : "inline-grid"}>
+                <MarkFace symbol={recvLabel} mint={recvMint} size={64} />
+              </span>
+            </span>
+            {deal === "done" ? (
+              <div className="senda-deal-title absolute inset-x-0 top-1/2 flex items-center justify-center gap-2">
+                <p className="text-sm font-semibold">{payLabel} → {recvLabel}</p>
+                {readKit().stickers.map((src) => (
+                  <img key={src} src={src} alt="" className="size-8" />
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : quote ? (
+          <span className="senda-flow pointer-events-none absolute top-[46%] left-0 h-[2px] w-24 rounded-full bg-[#d7e36a]/80" />
+        ) : null}
+        <div key={`pay-${payMint}`} className="senda-swap rounded-2xl border border-white/10 bg-black/40 p-3">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] tracking-[0.16em] text-subtle uppercase">You pay</p>
-            <button type="button" onClick={() => { setFind(""); setSheet("pay"); }} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white/10 px-3 text-sm font-semibold">
+            <button type="button" onClick={() => { setFind(""); setSheet("pay"); }} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white/10 py-1 pr-3 pl-1 text-sm font-semibold">
+              <MarkFace symbol={payLabel} mint={payMint} size={28} />
               {payLabel}
               <span className="text-white/50">▾</span>
             </button>
@@ -403,31 +566,39 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           <button
             type="button"
             aria-label="Flip the pair"
-            onClick={() => { setPay(recvMint); setRecv(payMint); }}
-            className="relative z-10 grid h-11 w-11 place-items-center rounded-full bg-[#d7e36a] text-lg font-semibold text-black"
+            onClick={() => { setPay(recvMint); setRecv(payMint); setFlip((n) => n + 1); }}
+            className="relative z-10 grid h-11 w-11 place-items-center rounded-full bg-[#d7e36a] text-lg font-semibold text-black transition-transform duration-500"
+            style={{ transform: `rotate(${flip * 180}deg)` }}
           >
             ↕
           </button>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-black/30 p-3">
+        <div key={`recv-${recvMint}-${quote?.outUi ?? "wait"}`} className="senda-swap rounded-2xl border border-white/10 bg-black/30 p-3">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] tracking-[0.16em] text-subtle uppercase">You receive</p>
-            <button type="button" onClick={() => { setFind(""); setSheet("recv"); }} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white/10 px-3 text-sm font-semibold">
+            <button type="button" onClick={() => { setFind(""); setSheet("recv"); }} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white/10 py-1 pr-3 pl-1 text-sm font-semibold">
+              <MarkFace symbol={recvLabel} mint={recvMint} size={28} />
               {recvLabel}
               <span className="text-white/50">▾</span>
             </button>
           </div>
-          <p className="mt-1 font-mono text-4xl tabular-nums tracking-tight text-[#d7e36a]">
+          <p key={quote?.outAmount || "empty"} className={cn("senda-paint mt-1 font-mono text-4xl tabular-nums tracking-tight text-[#d7e36a]", busy && "senda-land")}>
             {quote ? quote.outUi.toLocaleString("en-US", { maximumFractionDigits: 6 }) : amount > 0 && payMint !== recvMint ? "…" : "—"}
           </p>
-          <p className="mt-1 font-mono text-xs text-muted">
-            {quote ? `${engine.line} ${quote.route} · impact ${quote.impact.toFixed(2)}% · min ${quote.minUi.toLocaleString("en-US", { maximumFractionDigits: 6 })}` : qErr && amount > 0 && payMint !== recvMint ? qErr : "The engines quote as you type. Jupiter and DFlow. USDC in the middle when neither has a route."}
-          </p>
+          {quote ? (
+            <p className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-[11px] text-white/70">
+              <span className={cn("size-1.5 shrink-0 rounded-full bg-[#d7e36a]", quoting && "senda-dot")} />
+              <span className="truncate">{quote.route}</span>
+              <span className="shrink-0 text-white/40">{quote.impact.toFixed(2)}%</span>
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-muted">{quoting ? "Finding the best price" : qErr && amount > 0 && payMint !== recvMint ? qErr : ""}</p>
+          )}
         </div>
 
         {err ? <p className="mt-3 text-sm text-down">{err}</p> : null}
-        {!owner ? <p className="mt-3 text-xs text-muted">Connect Phantom to read what this wallet holds. The list still quotes.</p> : null}
+        {!owner ? <p className="mt-3 text-xs text-muted">Connect a wallet to see what you hold.</p> : null}
 
         <button
           type="button"
@@ -435,7 +606,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           onClick={() => void go()}
           className="mt-4 min-h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black disabled:opacity-50"
         >
-          {busy ? "Waiting for the wallet…" : hops.length > 1 ? "Sign both legs" : winner === "dflow" ? `Sign DFlow · ${payLabel} for ${recvLabel}` : `Swap ${payLabel} for ${recvLabel}`}
+          {busy ? "Confirm in the wallet" : `Swap ${payLabel} for ${recvLabel}`}
         </button>
       </section>
 
@@ -492,12 +663,12 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           <p className="mt-3 text-sm text-muted">Connect Phantom.</p>
         ) : !snap && !err ? (
           <p className="mt-3 text-sm text-muted">Reading the wallet…</p>
-        ) : heldPre.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">This wallet holds no PreStock.</p>
+        ) : held.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Nothing in this wallet to sell.</p>
         ) : sellRow ? (
           <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-end">
             <div className="flex min-w-0 flex-1 flex-wrap gap-2">
-              {heldPre.map((h) => (
+              {held.map((h) => (
                 <button
                   key={h.mint}
                   type="button"
@@ -507,7 +678,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
                     setSellOut(null);
                     setSellErr("");
                   }}
-                  className={cn(chip(sellRow.mint === h.mint), "min-h-11")}
+                  className={cn(chip(sellRow.mint === h.mint), "inline-flex min-h-11 items-center gap-2 whitespace-nowrap")}
                 >
                   {h.symbol}
                   <span className="ml-2 font-mono tabular-nums">{h.ui.toLocaleString("en-US", { maximumFractionDigits: 4 })}</span>
@@ -524,7 +695,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
                   setSellErr("");
                 }}
                 inputMode="decimal"
-                aria-label="Dollars of the PreStock to sell back"
+                aria-label="Dollars to sell for USDC"
                 className="min-h-11 w-28 rounded-2xl border border-white/10 bg-black/30 px-3 font-mono text-lg tabular-nums outline-none"
               />
               {[1, 10, 25, 100].map((n) => (
@@ -708,9 +879,12 @@ function SwapList({
           return (
             <li key={`${title}-${row.mint}`}>
               <button type="button" onClick={() => onPick(row.mint)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-2 text-left hover:bg-white/5">
-                <span>
-                  <span className="block text-sm font-semibold">{row.symbol}</span>
-                  <span className="block text-[11px] text-white/40">{row.name}</span>
+                <span className="flex min-w-0 items-center gap-3">
+                  <MarkFace symbol={row.symbol} mint={row.mint} size={32} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{row.symbol}</span>
+                    <span className="block truncate text-[11px] text-white/40">{row.name}</span>
+                  </span>
                 </span>
                 <span className="font-mono text-xs tabular-nums text-white/70">{held > 0 ? held.toLocaleString("en-US", { maximumFractionDigits: 4 }) : ""}</span>
               </button>

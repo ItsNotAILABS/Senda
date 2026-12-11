@@ -1,16 +1,15 @@
 /**
- * Legacy wallet RECOVERY path only. Do NOT fund new browser-key agents.
- * Never permit this module to create new agent private keys or submit new trades.
- * Existing user funds remain recoverable through an explicit withdrawal path.
+ * One trading agent. The key stays in this browser.
+ * Fund the address with USDC and a little SOL. Arming spends that address, not Phantom.
  */
 
 import { Keypair } from "@solana/web3.js";
 import { USDC } from "@/lib/jup-exec";
 import { splHolding } from "@/lib/phantom";
 import { lamports, sendUsdcFromKey } from "@/lib/self-swap";
+import { refuseVaultAddress } from "@/lib/vault-park";
 
 const KP = "senda.agent.live.kp.v1";
-const PUBLIC = "senda.agent.live.public.v1";
 const POS = "senda.agent.live.pos.v1";
 const LOG = "senda.agent.live.log.v1";
 
@@ -37,12 +36,7 @@ function key(): Keypair {
 export function agentPubkey(): string {
   if (typeof window === "undefined") return "";
   try {
-    const cached = window.localStorage.getItem(PUBLIC);
-    if (cached && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(cached)) return cached;
-    // One-time migration for funded legacy wallets. Never expose secret bytes.
-    const address = key().publicKey.toBase58();
-    window.localStorage.setItem(PUBLIC,address);
-    return address;
+    return key().publicKey.toBase58();
   } catch {
     return "";
   }
@@ -95,9 +89,9 @@ export async function agentPass(): Promise<string> {
 
 export async function agentWithdraw(to: string, usd: number): Promise<string> {
   if (livePosition()) throw new Error("Sell the open token first. A withdraw does not close it.");
-  if(!Number.isFinite(usd)||usd<=0||usd>100000||!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to))
-    throw new Error("Invalid recovery destination or amount.");
-  const sig = await sendUsdcFromKey(key(), to, usd);
+  const kp = key();
+  refuseVaultAddress(kp.publicKey.toBase58());
+  const sig = await sendUsdcFromKey(kp, to, usd);
   note(`Withdrew $${usd.toFixed(2)}. ${sig.slice(0, 8)}`);
   return sig;
 }

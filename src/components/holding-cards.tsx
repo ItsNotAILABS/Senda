@@ -163,7 +163,8 @@ export function HoldingCards({
     <ul className={cn("grid gap-2 sm:grid-cols-2", className)}>
       {rows.map((row) => {
         const move = moves[row.mint];
-        const value = row.value > 0 ? row.value : move?.price ? row.qty * move.price : 0;
+        const px = move?.price || (row.qty > 0 && row.value > 0 ? row.value / row.qty : 0);
+        const value = row.value > 0 ? row.value : px ? row.qty * px : 0;
         const day = move?.day ?? null;
         const mark = marks[row.mint];
         const on = activeMint === row.mint;
@@ -183,7 +184,7 @@ export function HoldingCards({
                 {pct(day)}
               </span>
             </span>
-            <span className="mt-3 block font-mono text-2xl tabular-nums tracking-tight">{move?.price ? usd(move.price) : "—"}</span>
+            <span className="mt-3 block font-mono text-2xl tabular-nums tracking-tight">{px > 0 ? usd(px) : "—"}</span>
             <span className="mt-1 block font-mono text-[11px] text-white/40">
               {qty(row.qty)} · {usd(value)}
               {day != null && value > 0 ? (

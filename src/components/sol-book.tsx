@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { BookLine } from "@/components/book-line";
 import { FillButton } from "@/components/fill-button";
 import { PrintChart } from "@/components/print-chart";
-import { impactPct, outUi, quoteJup, type JupQuote } from "@/lib/jup-exec";
+import { checkBook, type BookVerdict } from "@/lib/book-check";
+import { impactPct, outUi, quoteJup, USDC, type JupQuote } from "@/lib/jup-exec";
+import { readMintFlags, type MintFlags } from "@/lib/mint-flags";
 import { holdTrade, readBook, saveBook } from "@/lib/offline-rail";
 import { spendCap } from "@/lib/spend-cap";
 import { loadSolBook, type BookRow, type Shelf } from "@/lib/sol-book";
@@ -96,7 +99,7 @@ export function SolBook() {
             }}
             className={cn(
               "min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold",
-              shelf === s.id ? "bg-accent text-accent-fg" : "bg-white/[0.06] text-white/70",
+              shelf === s.id ? "bg-accent text-accent-fg" : "glass text-white/70",
             )}
           >
             {s.label}
@@ -126,7 +129,7 @@ export function SolBook() {
                 type="button"
                 aria-expanded={open}
                 onClick={() => setPick(open ? null : row)}
-                className={cn("flex min-h-16 w-full items-center gap-3 px-4 text-left", open ? "bg-white/[0.04]" : "")}
+                className={cn("flex min-h-16 w-full items-center gap-3 px-4 text-left", open ? "glass" : "")}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-semibold">{row.symbol}</span>
@@ -189,6 +192,16 @@ export function SolBook() {
 
 function Ticket({ row, usd, setUsd }: { row: BookRow; usd: number; setUsd: (n: number) => void }) {
   const [quote, setQuote] = useState<JupQuote | { error: string } | null>(null);
+  const [flags, setFlags] = useState<MintFlags | null>(null);
+  useEffect(() => {
+    let live = true;
+    readMintFlags(row.mint)
+      .then((next) => live && setFlags(next))
+      .catch(() => live && setFlags(null));
+    return () => {
+      live = false;
+    };
+  }, [row.mint]);
   useEffect(() => {
     if (row.note || !(usd > 0)) {
       setQuote(null);
@@ -212,6 +225,26 @@ function Ticket({ row, usd, setUsd }: { row: BookRow; usd: number; setUsd: (n: n
   const executed = got > 0 ? usd / got : 0;
   const gap = row.price > 0 && executed > 0 ? ((executed - row.price) / row.price) * 100 : 0;
   const cap = spendCap();
+  const verdict: BookVerdict | null = useMemo(() => {
+    if (!ok) return null;
+    return checkBook({
+      inMint: USDC,
+      outMint: row.mint,
+      inRaw: ok.inAmount,
+      outRaw: ok.outAmount,
+      minRaw: ok.otherAmountThreshold || ok.outAmount,
+      inDecimals: 6,
+      outDecimals: row.decimals,
+      impactPct: impactPct(ok),
+      slippageBps: ok.slippageBps || 100,
+      shownIn: usd,
+      mark: row.price > 0 ? row.price : undefined,
+      symbol: row.symbol,
+      paused: flags?.paused,
+      frozenDefault: flags?.frozenDefault,
+      fees: flags?.fees,
+    });
+  }, [ok, row.mint, row.decimals, row.price, row.symbol, usd, flags]);
 
   return (
     <div className="w-full border-t border-white/10 px-4 py-4">
@@ -243,6 +276,7 @@ function Ticket({ row, usd, setUsd }: { row: BookRow; usd: number; setUsd: (n: n
             USDC pays for the token. SOL pays the network. The first buy of {row.symbol} may also open its token account, about 0.002 SOL, once. The receipt after you sign splits those two. Hold keeps the ticket on this phone if the quote cannot be fetched.
           </p>
           {quote && "error" in quote ? <p className="mt-2 text-sm text-down">{quote.error}</p> : null}
+          {verdict ? <BookLine ok={verdict.ok} line={verdict.line} warn={verdict.warn} /> : quote && "error" in quote ? null : <p className="mt-2 text-xs text-white/45">Checking this size.</p>}
           <button
             type="button"
             onClick={() => {
@@ -263,15 +297,17 @@ function Ticket({ row, usd, setUsd }: { row: BookRow; usd: number; setUsd: (n: n
           >
             Hold this buy
           </button>
-          <FillButton
-            mint={row.mint}
-            usd={usd}
-            side="buy"
-            price={row.price}
-            symbol={row.symbol}
-            label={ok ? `Buy ${got.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${row.symbol}` : `Buy $${usd} ${row.symbol}`}
-            className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40"
-          />
+          {verdict && !verdict.ok ? null : (
+            <FillButton
+              mint={row.mint}
+              usd={usd}
+              side="buy"
+              price={row.price}
+              symbol={row.symbol}
+              label={ok ? `Buy ${got.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${row.symbol}` : `Buy $${usd} ${row.symbol}`}
+              className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40"
+            />
+          )}
         </>
       )}
     </div>

@@ -33,7 +33,7 @@ export function DriveWealthDesk() {
         {DW_MODELS.map((row) => {
           const chosen = row.id === "cashless";
           return (
-            <li key={row.id} className={cn("rounded-2xl border px-3 py-3", chosen ? "border-[#d7e36a]/50 bg-white/[0.04]" : "border-white/10")}>
+            <li key={row.id} className={cn("rounded-2xl border px-3 py-3", chosen ? "border-[#d7e36a]/50 glass" : "border-white/10")}>
               <p className="text-sm font-semibold">
                 {row.name}
                 {chosen ? <span className="ml-2 text-[11px] font-medium tracking-wide text-[#d7e36a] uppercase">This desk</span> : null}

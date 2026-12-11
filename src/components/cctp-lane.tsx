@@ -35,7 +35,7 @@ export function CctpLane() {
         setTx(result.hash);
         toast.success("Burn signed. Circle attests it, then the mint can close.");
       } else {
-        toast.message("Arbitrum payload exported. Phantom is not asked to mint it.");
+        toast.message(destination === "solana" ? "Nothing was sent. The Solana mint is not in this desk." : "Arbitrum payload exported. Phantom is not asked to mint it.");
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The burn did not send.");

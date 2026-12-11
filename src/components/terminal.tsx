@@ -422,7 +422,7 @@ export function Terminal({ lane = "trade", onLane }: { lane?: "trade" | "solana"
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="min-h-10 min-w-0 flex-1 rounded-full border border-white/10 bg-black/40 px-3 text-sm outline-none" />
       </div>
       <div className="flex gap-1 overflow-x-auto px-3 py-2">
-        {(["Movers", "Watch", "Spot", "PreStocks", "xStocks"] as const).map((id) => (
+        {(["Movers", "Watch", "Spot", "PreStocks", "xStocks", "Shares", "World", "Shorts", "All"] as const).map((id) => (
           <button key={id} type="button" onClick={() => { setBook(id); onLane?.("trade"); }} className={cn("shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold", lane === "trade" && book === id ? "bg-white text-black" : "bg-white/10")}>{id}</button>
         ))}
         <button type="button" onClick={() => onLane?.("solana")} className={cn("shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold", lane === "solana" ? "bg-white text-black" : "bg-white/10")}>Solana</button>
@@ -432,7 +432,7 @@ export function Terminal({ lane = "trade", onLane }: { lane?: "trade" | "solana"
         <ul className="order-2 divide-y divide-white/8 lg:order-1">
           {legs.map((row) => (
             <li key={`${row.book}:${row.key}`}>
-              <button type="button" onClick={() => open(row.key)} className={cn("grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-3 text-left sm:grid-cols-[1fr_auto_auto_auto_auto]", leg?.key === row.key && "bg-white/[0.04]")}>
+              <button type="button" onClick={() => open(row.key)} className={cn("grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-3 text-left sm:grid-cols-[1fr_auto_auto_auto_auto]", leg?.key === row.key && "glass-dark")}>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold">{row.symbol}</span>
                   <span className="block truncate text-xs text-subtle">{row.book} · {row.name}</span>
@@ -506,7 +506,7 @@ export function Terminal({ lane = "trade", onLane }: { lane?: "trade" | "solana"
                 ))}
               </div>
               {review ? (
-                <div className="mt-3 rounded-2xl border border-white/10 bg-black/40 p-3">
+                <div className="glass-dark mt-3 rounded-2xl p-3">
                   <p className="text-sm font-semibold">{review === "buy" ? "Buy" : review === "short" ? "Short" : "Sell"} {leg.symbol}</p>
                   <p className="mt-1 font-mono text-2xl tabular-nums">${raw || "0"}</p>
                   <p className="mt-1 font-mono text-sm text-accent">{got || "Waiting for the quote."}</p>
@@ -572,7 +572,7 @@ export function Terminal({ lane = "trade", onLane }: { lane?: "trade" | "solana"
 
 function Analytic({ title, rows, empty, onOpen }: { title: string; rows: Leg[]; empty?: string; onOpen: (key: string) => void }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/20 p-2">
+    <div className="glass-dark rounded-2xl p-2">
       <p className="px-1 text-[10px] tracking-[0.14em] text-white/40 uppercase">{title}</p>
       {rows.length ? (
         <ul className="mt-1">

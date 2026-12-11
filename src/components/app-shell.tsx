@@ -1,22 +1,22 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  IdCard,
   Activity,
-  Aperture,
-  Banknote,
   Boxes,
   ArrowLeftRight,
   BookOpen,
   Bot,
   CreditCard,
-  FileText,
   Gamepad2,
   Hexagon,
   LayoutGrid,
+  KeyRound,
   LineChart,
   ListOrdered,
   Lock,
   Menu,
+  MessageCircle,
   PanelLeft,
   Radar,
   ScrollText,
@@ -31,18 +31,23 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { FillPaint } from "@/components/fill-paint";
+import { WalletMark } from "@/components/wallet-mark";
+import { TransactionRecovery } from "@/components/transaction-recovery";
 import { Onboard } from "@/components/onboard";
 import { startFaces } from "@/components/holding-cards";
 import { CoinTicker } from "@/components/coin-ticker";
-import { SignedIn, SignedOut, UserButton } from "@/lib/auth/gates";
+import { DeskAccounts } from "@/components/desk-accounts";
+import { DockTools } from "@/components/dock-tools";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { readChain, connectPhantom, waitForInjected, pickOwner, liveSolAddress, invalidateChain } from "@/lib/phantom";
-import { humanWalletError, injectedWallet, insideWalletApp, isPhoneBrowser, openInWallet, takeBuyAgain } from "@/lib/mobile-wallet";
-import { connectWallet } from "@/lib/wallets";
+import { SignedIn, UserButton } from "@/lib/auth/gates";
+import { listWorkers } from "@/lib/agent-workspace";
+import { readChain, connectPhantom, phantomProvider, waitForInjected, pickOwner, liveSolAddress, invalidateChain, rememberPhantom, rememberedPhantom } from "@/lib/phantom";
+import { humanWalletError, injectedWallet, insideWalletApp, isPhoneBrowser, phantomBrowseHref, takeBuyAgain } from "@/lib/mobile-wallet";
+import { chosenAccount, connectWallet } from "@/lib/wallets";
 import { loadClearing } from "@/lib/clearing";
 import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
 import { loadPulse } from "@/lib/universe";
-import { onTrades } from "@/lib/trade-log";
+import { listTrades, onTrades, type TradeFill } from "@/lib/trade-log";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -51,47 +56,64 @@ const PRIMARY = [
   { to: "/invest", label: "Trade", icon: Hexagon },
   { to: "/wire", label: "Markets", icon: Radar },
   { to: "/wallet", label: "Swap", icon: ArrowLeftRight },
-  { to: "/social", label: "Predict", icon: Gamepad2 },
+  { to: "/social", label: "Play", icon: Gamepad2 },
   { to: "/cards", label: "Pay", icon: CreditCard },
   { to: "/work", label: "Work", icon: SquarePen },
   { to: "/agents", label: "AI Agent", icon: Bot },
   { to: "/payments", label: "Send", icon: Wallet },
+  { to: "/chat", label: "Chat", icon: MessageCircle },
+  { to: "/wallets", label: "Wallets", icon: Boxes },
   { to: "/vault", label: "Portfolio", icon: Lock },
 ] as const;
 
 const BOOKS = [
-  { to: "/pre", label: "PreStocks" },
-  { to: "/xstocks", label: "xStocks" },
-  { to: "/radar", label: "Spot" },
+  { to: "/invest" as const, label: "Crypto", search: { desk: "spot", market: "Crypto" } },
+  { to: "/invest" as const, label: "Long / short", search: { desk: "hl" } },
+  { to: "/invest" as const, label: "Terminal", search: { desk: "spot" } },
+  { to: "/invest" as const, label: "Stocks", search: { desk: "spot", market: "Listed" } },
+  { to: "/invest" as const, label: "Pre-IPO", search: { desk: "spot", market: "PreStocks" } },
+  { to: "/invest" as const, label: "Predict", search: { desk: "kalshi" } },
+  { to: "/invest" as const, label: "Polymarket", search: { desk: "spot", market: "Predict" } },
+  { to: "/invest" as const, label: "Perps", search: { desk: "perps" } },
+  { to: "/invest" as const, label: "FX & metals", search: { desk: "spot", market: "Metals" } },
+  { to: "/invest" as const, label: "Commodities", search: { desk: "spot", market: "Commodities" } },
+  { to: "/invest" as const, label: "Options", search: { desk: "options" } },
+  { to: "/invest" as const, label: "Private", search: { desk: "private" } },
+  { to: "/invest" as const, label: "Slabs", search: { desk: "slabs" } },
+  { to: "/invest" as const, label: "Baskets", search: { desk: "baskets" } },
+  { to: "/invest" as const, label: "Futures", search: { desk: "futures" } },
+  { to: "/invest" as const, label: "Loans", search: { desk: "loans" } },
+  { to: "/invest" as const, label: "Bridge", search: { desk: "bridge" } },
+  { to: "/invest" as const, label: "PreStocks", search: { desk: "spot", market: "PreStocks" } },
+  { to: "/invest" as const, label: "xStocks", search: { desk: "spot", market: "Listed" } },
+  { to: "/invest" as const, label: "Spot", search: { desk: "spot", market: "Spot" } },
 ] as const;
 
 const MORE = [
+  { to: "/private", label: "SENDAPrivate", icon: KeyRound },
   { to: "/cover", label: "Cover", icon: Shield },
   { to: "/orders", label: "Orders", icon: ListOrdered },
   { to: "/launch", label: "Launch", icon: Zap },
   { to: "/contracts", label: "Contracts", icon: ScrollText },
   { to: "/market", label: "Crypto TV", icon: Tv },
   { to: "/books", label: "Books", icon: BookOpen },
-  { to: "/docs", label: "Docs", icon: FileText },
-  { to: "/more", label: "Account", icon: UserRound },
+  { to: "/passport", label: "Passport", icon: IdCard },
+  { to: "/more", label: "Settings", icon: UserRound },
 ] as const;
 
-const ACCOUNTS = [
-  { to: "/revolut", label: "Revolut", icon: Banknote },
-  { to: "/phantom", label: "Phantom", icon: Aperture },
-  { to: "/metamask", label: "MetaMask", icon: Boxes },
-  { to: "/backpack", label: "Backpack", icon: Wallet },
-] as const;
-
-const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/payments" | "/pre" | "/vault" | "/social" | "/agents" | "/work" | "/cards" | "/global"; search?: Record<string, string | number> }[] = [
-  { label: "Screener", where: "Trade", keys: "screener smart route cheaper", to: "/invest", search: { desk: "smart" } },
+const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/social" | "/work" | "/cards" | "/global" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas"; search?: Record<string, string | number> }[] = [
+  { label: "Radar", where: "Trade", keys: "radar screener analytics gainers losers wallet charts", to: "/invest", search: { desk: "wrap" } },
   { label: "Shares", where: "Trade", keys: "backpack securities aapl nvda", to: "/invest", search: { desk: "term" } },
   { label: "Quotes", where: "Trade", keys: "spot quotes", to: "/invest", search: { desk: "spot" } },
   { label: "Global", where: "Account", keys: "global bank pix spei esim wise", to: "/global" },
   { label: "FX and metals", where: "Trade", keys: "fx forex gold silver metals", to: "/invest", search: { desk: "world" } },
   { label: "Commodities", where: "Trade", keys: "oil commodities energy", to: "/invest", search: { desk: "comms" } },
   { label: "Options", where: "Trade", keys: "calls puts options", to: "/invest", search: { desk: "options" } },
-  { label: "Perps", where: "Trade", keys: "perpetual perps", to: "/invest", search: { desk: "perps" } },
+  { label: "Stack", where: "Trade", keys: "stack covered call kamino jupiter option premium", to: "/invest", search: { desk: "stack" } },
+  { label: "Ideas", where: "Desk", keys: "idea thesis mark conviction post vow research", to: "/ideas" },
+  { label: "Perps", where: "Trade", keys: "perpetual perps jupiter sol eth btc", to: "/invest", search: { desk: "perps" } },
+  { label: "Long / short", where: "Trade", keys: "long short hyperliquid perps gold fx stocks 24/7 bitso", to: "/invest", search: { desk: "hl" } },
+  { label: "Private perps", where: "Trade", keys: "anthropic ant anth openai spacex shein unitree private pre-ipo valuation liquid", to: "/invest", search: { desk: "hl", book: "private" } },
   { label: "PreStocks", where: "Trade", keys: "pre ipo prestocks", to: "/invest", search: { desk: "pre" } },
   { label: "xStocks", where: "Trade", keys: "stocks etf spy", to: "/invest", search: { desk: "xstock" } },
   { label: "Futures", where: "Trade", keys: "futures fdv", to: "/invest", search: { desk: "futures" } },
@@ -99,11 +121,25 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "Bridge", where: "Trade", keys: "bridge swap chains monad optimism avalanche bnb", to: "/invest", search: { desk: "bridge" } },
   { label: "Hedge", where: "Trade", keys: "hedge short", to: "/invest", search: { desk: "hedge" } },
   { label: "Cover", where: "Trade", keys: "cover insure", to: "/invest", search: { desk: "cover" } },
-  { label: "Coins", where: "Trade", keys: "coins jupiter", to: "/invest", search: { desk: "tape" } },
+  { label: "Crypto", where: "Trade", keys: "crypto coins bitcoin sol eth jupiter", to: "/invest", search: { desk: "tape" } },
   { label: "Markets", where: "Markets", keys: "markets wire news", to: "/wire" },
   { label: "Swap", where: "Wallet", keys: "swap convert usdc", to: "/wallet" },
   { label: "Send", where: "Pay", keys: "send pay link instant qr ramp lifi convert usdc balance", to: "/payments" },
+  { label: "SENDAPrivate", where: "Pay", keys: "private bearer sendaprivate qr off chain alpha", to: "/private" },
+  { label: "Shop", where: "Pay", keys: "shop merchant bill qr tip counter usdc", to: "/payments/shop" },
+  { label: "House rails", where: "Pay", keys: "spei mexico guatemala el salvador ach pix house rails rosis sendapay", to: "/payments/house" },
+  { label: "Solana edges", where: "Solana", keys: "solana edges clock nonce memo token-2022 transfer hook durable fee market ed25519 notary pyusd", to: "/solana/edges" },
+  { label: "Things", where: "Solana", keys: "things seal lineage pass handoff tokenization proof custody memory lab crew device memo not a trade", to: "/solana/things" },
+  { label: "Launch", where: "Solana", keys: "launch product software edition seat entitlement split usdc tokenize catalog", to: "/solana/launch" },
+  { label: "Meter", where: "Agents", keys: "x402 exact meter license liquidity parallax devnet event book agent pay", to: "/agents/meter" },
+  { label: "Grants", where: "Agents", keys: "grant permission scope cap phantom memo agent send trade", to: "/agents/grants" },
+  { label: "Activity", where: "Wallet", keys: "activity receipts pending sends recipients recovery balances", to: "/wallets/activity" },
+  { label: "Cash rails", where: "Pay", keys: "western union usdpt moneygram cash rails breakpoint zelle solana", to: "/payments/rails" },
   { label: "Predict", where: "Trade", keys: "kalshi predict", to: "/invest", search: { desk: "kalshi" } },
+  { label: "Polymarket", where: "Trade", keys: "polymarket predict poly", to: "/invest", search: { desk: "poly" } },
+  { label: "Passport", where: "Account", keys: "passport identity global jupiter", to: "/passport" },
+  { label: "Liquidity", where: "Trade", keys: "liquidity issuer jupiter ultra", to: "/equities/liquidity" },
+  { label: "Bullish", where: "Trade", keys: "bullish blsh lend issuer", to: "/equities/bullish" },
   { label: "Slabs", where: "Trade", keys: "cards slabs packs collector crypt pokemon psa", to: "/invest", search: { desk: "slabs" } },
   { label: "Baskets", where: "Trade", keys: "basket baskets recipe stake yield universes", to: "/invest", search: { desk: "baskets" } },
   { label: "Portfolio", where: "Portfolio", keys: "portfolio vault balances", to: "/vault" },
@@ -118,6 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [booksOpen, setBooksOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const here = useRouterState({ select: (s) => s.location.search as { desk?: string; market?: string } });
   useEffect(() => {
     setMoreOpen(false);
   }, [pathname]);
@@ -126,69 +163,74 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (onBook) setBooksOpen(true);
   }, [onBook]);
   const navigate = useNavigate();
-  const { user, isPending } = useCurrentUserState();
+  const { user } = useCurrentUserState();
   const { w, linkChain } = useWallet();
-  const [liveOwner, setLiveOwner] = useState("");
+  const [liveOwner, setLiveOwner] = useState(() => (typeof window === "undefined" ? "" : liveSolAddress() || rememberedPhantom()));
+  const [view, setView] = useState(() => (typeof sessionStorage === "undefined" ? "" : chosenAccount()));
+  const linked = useRef("");
   useEffect(() => {
-    const pull = () => setLiveOwner(liveSolAddress());
+    const pull = () => {
+      const next = liveSolAddress();
+      if (next) setLiveOwner(next);
+    };
     pull();
     const id = window.setInterval(pull, 2000);
     return () => window.clearInterval(id);
   }, []);
-  const owner = liveOwner || pickOwner(w.links);
+  const owner = pickOwner(w.links);
+  const seat = owner || liveOwner || rememberedPhantom();
+  const shownAccount = view || seat;
   const [q, setQ] = useState("");
+  const [notices, setNotices] = useState(false);
+  const [fills, setFills] = useState<TradeFill[]>([]);
   const [rail, setRail] = useState(true);
-  const [phone, setPhone] = useState(false);
-  const [signer, setSigner] = useState(false);
   const phantomLink = w.links.find((l) => l.kind === "phantom");
+  const shownPhantom = phantomLink?.address || liveOwner || rememberedPhantom();
   const maskLink = w.links.find((l) => l.kind === "evm");
   const home = pathname === "/";
 
   useEffect(() => {
     startFaces();
   }, []);
+  useEffect(() => {
+    const pull = () => setFills(listTrades());
+    pull();
+    return onTrades(pull);
+  }, []);
 
   useEffect(() => {
-    setPhone(isPhoneBrowser());
-    let live = true;
-    const look = () => {
-      if (!live) return;
-      const inside = insideWalletApp();
-      setSigner(inside || injectedWallet());
-    };
-    look();
     const hint = insideWalletApp() ? takeBuyAgain() : null;
     if (hint) toast(hint);
-    const id = window.setInterval(look, 400);
-    const stop = window.setTimeout(() => window.clearInterval(id), 12000);
-    return () => {
-      live = false;
-      window.clearInterval(id);
-      window.clearTimeout(stop);
-    };
   }, []);
 
   useEffect(() => {
     let live = true;
     void (async () => {
-      const injected = await waitForInjected(isPhoneBrowser() ? 8000 : 1500);
+      const injected = phantomProvider() ?? (await waitForInjected(insideWalletApp() ? 4000 : 800));
       if (!live || !injected?.connect) return;
-      setSigner(true);
+      const already = injected.publicKey?.toString();
+      if (already) {
+        rememberPhantom(already);
+        const linkedNow = linkChain(already, "Phantom", "phantom");
+        if (!linkedNow.ok && linkedNow.error !== "Already linked.") return;
+        invalidateChain(already);
+        return;
+      }
       try {
-        const res = await injected.connect({ onlyIfTrusted: true });
-        const addr = res?.publicKey?.toString() || injected.publicKey?.toString();
+        const addr = await connectPhantom({ onlyIfTrusted: true });
         if (!addr || !live) return;
-        const linked = linkChain(addr, "Phantom", "phantom");
-        if (!linked.ok && linked.error !== "Already linked.") return;
+        rememberPhantom(addr);
+        const linkedNow = linkChain(addr, "Phantom", "phantom");
+        if (!linkedNow.ok && linkedNow.error !== "Already linked.") return;
         invalidateChain(addr);
       } catch {
-        /* A trusted wallet reconnects quietly. A first connect still needs a tap. No signature here. */
+        // Not already approved. The button at the bottom connects. Asking again reloads the wallet browser.
       }
     })();
     return () => {
       live = false;
     };
-    // Once per open. linkChain changes identity every render, and a signature must not follow it.
+    // Once. A timer that calls connect() reloads Phantom's own browser.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -248,11 +290,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
               {t.to === "/invest" && booksOpen && rail ? (
                 <div className="ml-4 border-l border-white/10 pl-2">
-                  {BOOKS.map((b) => (
-                    <Link key={b.to} to={b.to} className={cn("block rounded-lg px-2 py-1.5 text-sm", tabOn(pathname, b.to) ? "font-medium text-fg" : "text-subtle hover:text-fg")}>
-                      {b.label}
-                    </Link>
-                  ))}
+                  {BOOKS.map((b) => {
+                    const on = b.search.market ? here.market === b.search.market : here.desk === b.search.desk && !here.market;
+                    return (
+                      <Link key={b.label} to={b.to} search={b.search} className={cn("block rounded-lg px-2 py-1.5 text-sm", on ? "font-medium text-fg" : "text-subtle hover:text-fg")}>
+                        {b.label}
+                      </Link>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>
@@ -262,35 +307,88 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} quiet compact={!rail} />
             ))}
           </div>
-          <div className="mt-3 border-t border-white/8 pt-2">
-            {ACCOUNTS.map((t) => (
-              <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} quiet compact={!rail} />
-            ))}
-          </div>
         </nav>
         <div className={cn("border-t border-border py-3", rail ? "px-2" : "px-2")}>
           <Link
-            to="/vault/sleeve"
+            to="/safe"
             title="Vault"
             className={cn("mb-2 min-h-9 rounded-full bg-accent font-semibold text-accent-fg", rail ? "flex w-full items-center justify-center px-3 text-[12px]" : "mx-auto grid size-9 place-items-center")}
           >
             {rail ? "Vault" : <Lock className="size-3.5" />}
           </Link>
-          {rail ? <RailMoney owner={owner} cash={w.balances.USD || 0} /> : null}
+          <div className={cn("mb-2 flex items-stretch gap-1.5", rail ? "" : "flex-col items-center")}>
+            <a
+              href={phantomBrowseHref(pathname)}
+              title={shownPhantom ? `Phantom ${shownPhantom.slice(0, 4)}…` : "Connect Phantom"}
+              onClick={(e) => {
+                if (injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
+                  e.preventDefault();
+                  void connectPhantom()
+                    .then((addr) => {
+                      rememberPhantom(addr);
+                      invalidateChain(addr);
+                      const linkedNow = linkChain(addr, "Phantom", "phantom");
+                      if (!linkedNow.ok && linkedNow.error !== "Already linked.") toast.error(linkedNow.error || "Phantom did not stay.");
+                    })
+                    .catch((err) => toast.error(humanWalletError(err instanceof Error ? err.message : "Phantom did not connect.")));
+                }
+              }}
+              className={cn(
+                "gloss-yellow flex flex-col justify-between rounded-2xl font-semibold",
+                rail ? "min-h-[76px] min-w-0 flex-1 px-3 py-2" : "size-11 items-center justify-center text-[11px]",
+              )}
+            >
+              {rail ? (
+                <>
+                  <span className="flex items-center gap-1.5 text-[10px] tracking-[0.14em] uppercase">
+                    <WalletMark id="phantom" size={16} />
+                    Phantom
+                  </span>
+                  <span className="truncate text-sm">{shownPhantom ? `${shownPhantom.slice(0, 4)}…${shownPhantom.slice(-4)}` : "Connect"}</span>
+                </>
+              ) : (
+                <WalletMark id="phantom" size={22} />
+              )}
+            </a>
+            <button
+              type="button"
+              title={maskLink ? `MetaMask ${maskLink.address.slice(0, 6)}…` : "Connect MetaMask"}
+              onClick={() => {
+                void connectWallet("metamask")
+                  .then((got) => {
+                    const linkedNow = linkChain(got.address, "MetaMask", "evm");
+                    if (!linkedNow.ok && linkedNow.error !== "Already linked.") toast.error(linkedNow.error || "MetaMask did not stay.");
+                  })
+                  .catch((e) => toast.error(e instanceof Error ? e.message : "MetaMask did not connect."));
+              }}
+              className={cn(
+                "glass flex flex-col items-center justify-center gap-0.5 rounded-2xl font-semibold",
+                rail ? "w-14 shrink-0 text-[10px]" : "size-8 text-[10px]",
+              )}
+            >
+              <WalletMark id="metamask" size={rail ? 22 : 16} />
+              {rail ? (maskLink ? maskLink.address.slice(0, 4) : "Mask") : null}
+            </button>
+          </div>
+          {rail ? <RailMoney owner={shownAccount} cash={w.balances.USD || 0} /> : null}
           <div className={cn("mt-2", rail ? "px-1" : "flex justify-center")}>
-            {isPending ? (
-              <div className="size-6 animate-pulse rounded-full bg-elevated" />
-            ) : user ? (
+            <DeskAccounts
+              links={w.links}
+              view={shownAccount}
+              compact={!rail}
+              onView={setView}
+              onLive={(addr) => {
+                setLiveOwner(addr);
+                if (linked.current === addr) return;
+                linked.current = addr;
+                linkChain(addr, "Phantom", "phantom");
+              }}
+            />
+            {user && !user.isDevFallback ? (
               <SignedIn>
                 <UserButton />
               </SignedIn>
-            ) : (
-              <SignedOut>
-                <Link to="/login" className="text-[12px] text-muted hover:text-fg">
-                  {rail ? "Sign in" : ""}
-                </Link>
-              </SignedOut>
-            )}
+            ) : null}
             {rail ? (
               <Link to="/legal" className="mt-2 block px-1 text-[11px] text-subtle hover:text-fg">
                 Privacy
@@ -302,7 +400,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="senda-stage min-w-0 flex-1 pb-24 lg:pb-0">
         <div className="sticky top-0 z-30">
         <CoinTicker />
-        <ChainChip owner={owner} cash={w.balances.USD || 0} />
+        <ChainChip owner={shownAccount} cash={w.balances.USD || 0} />
         <header className={cn("bg-[#050508]/90 px-4 py-3 backdrop-blur", home && "pointer-events-none")}>
           <div className="flex items-center gap-3">
             <form
@@ -315,15 +413,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 if (key === "send") void navigate({ to: "/payments" });
                 else if (key === "add") void navigate({ to: "/payments", search: { act: "add" } });
                 else if (key === "card" || key === "cards" || key === "shop") void navigate({ to: "/cards", search: { spend: 0 } });
-                else if (key === "wallets") void navigate({ to: "/wallets" });
-                else if (key === "stake") void navigate({ to: "/wallet" });
+                else if (key === "wallets") void navigate({ to: "/wallet", search: { lane: "wallets" } });
+                else if (key === "stake") void navigate({ to: "/wallet", search: { lane: "stake" } });
                 else if (key === "exchange" || key === "convert" || key === "wallet" || key === "swap") void navigate({ to: "/wallet" });
-                else if (key === "vault") void navigate({ to: "/vault/sleeve" });
+                else if (key === "vault") void navigate({ to: "/safe" });
                 else if (key === "portfolio") void navigate({ to: "/vault" });
                 else if (key === "revolut") void navigate({ to: "/revolut" });
                 else if (key === "phantom") void navigate({ to: "/phantom" });
                 else if (key === "metamask" || key === "mask") void navigate({ to: "/metamask" });
                 else if (key === "contracts" || key === "contract") void navigate({ to: "/contracts" });
+                else if (key === "idea" || key === "ideas" || key === "conviction") void navigate({ to: "/ideas" });
                 else if (key === "play") void navigate({ to: "/social" });
                 else if (key === "agent" || key === "agents") void navigate({ to: "/agents" });
                 else if (key === "work" || key === "make") void navigate({ to: "/work" });
@@ -371,83 +470,89 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </ul>
               ) : null}
             </form>
-            {home ? null : (
-            <span className="grid size-10 place-items-center rounded-full border border-white/10 text-muted">
+            <button
+              type="button"
+              aria-label="Signed trades"
+              onClick={() => setNotices(true)}
+              className={cn("pointer-events-auto relative grid size-10 place-items-center rounded-full border border-white/10 text-muted", home && "bg-[#050508]")}
+            >
               <Bell className="size-4" />
-            </span>
-            )}
-            <div className={cn("relative flex items-center gap-2", home && "pointer-events-auto")}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (phone && !signer) {
-                    openInWallet("phantom");
-                    return;
-                  }
-                  void connectPhantom()
-                    .then((addr) => {
-                      invalidateChain(addr);
-                      const linked = linkChain(addr, "Phantom", "phantom");
-                      if (!linked.ok && linked.error !== "Already linked.") toast.error(linked.error || "Phantom did not stay.");
-                    })
-                    .catch((e) => toast.error(humanWalletError(e instanceof Error ? e.message : "Phantom did not connect.")));
-                }}
-                className="inline-flex min-h-10 items-center rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg"
-              >
-                {phantomLink ? `Phantom ${phantomLink.address.slice(0, 4)}…` : phone && !signer ? "Open Phantom" : "Connect Phantom"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void connectWallet("metamask")
-                    .then((got) => {
-                      const linked = linkChain(got.address, "MetaMask", "evm");
-                      if (!linked.ok && linked.error !== "Already linked.") toast.error(linked.error || "MetaMask did not stay.");
-                    })
-                    .catch((e) => toast.error(e instanceof Error ? e.message : "MetaMask did not connect."));
-                }}
-                className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm font-semibold"
-              >
-                {maskLink ? `MetaMask ${maskLink.address.slice(0, 6)}…` : "Connect MetaMask"}
-              </button>
-            </div>
+              {fills.length ? <span className="absolute top-2 right-2 size-1.5 rounded-full bg-[#d7e36a]" /> : null}
+            </button>
           </div>
         </header>
         </div>
-        <div key={pathname} className="senda-rise pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-          {onBook ? <BookStrip pathname={pathname} /> : null}
+        <div key={pathname} className="senda-rise pb-[calc(11rem+env(safe-area-inset-bottom))] lg:pb-0">
           {children}
         </div>
         <Onboard />
       </div>
       {moreOpen ? (
         <>
-          <button type="button" aria-label="Close" className="fixed inset-x-0 top-0 z-40 bg-black/50 lg:hidden bottom-[calc(5.5rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
-          <div className="fixed inset-x-3 z-50 max-h-[70vh] overflow-y-auto rounded-[28px] bg-[#1c1c1e] p-2 lg:hidden bottom-[calc(5.5rem+env(safe-area-inset-bottom))]">
+          <button type="button" aria-label="Close" className="fixed inset-x-0 top-0 z-40 bg-black/50 lg:hidden bottom-[calc(11rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
+          <div className="fixed inset-x-3 z-50 max-h-[70vh] overflow-y-auto rounded-[28px] bg-[#1c1c1e] p-2 lg:hidden bottom-[calc(11.2rem+env(safe-area-inset-bottom))]">
             <p className="px-3 pt-2 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Move</p>
-            {PRIMARY.filter((t) => !["/", "/invest", "/wire", "/vault"].includes(t.to)).map((t) => (
+            {PRIMARY.filter((t) => !["/", "/invest", "/wire", "/agents"].includes(t.to)).map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
             ))}
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Markets</p>
             {BOOKS.map((t) => (
-              <NavLink key={t.to} to={t.to} label={t.label} icon={LineChart} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
+              <NavLink key={t.label} to={t.to} search={"search" in t ? t.search : undefined} label={t.label} icon={LineChart} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
             ))}
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">More</p>
             {MORE.map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
             ))}
-            <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Wallets</p>
-            {ACCOUNTS.map((t) => (
-              <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
-            ))}
           </div>
         </>
       ) : null}
-      <nav className="fixed inset-x-4 z-40 grid grid-cols-5 rounded-[32px] bg-[#2c2c2e]/95 px-1 py-1 shadow-[0_10px_40px_rgba(0,0,0,0.55)] backdrop-blur lg:hidden bottom-[max(0.55rem,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#07080c] pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <div className="flex items-stretch gap-2 px-3 pt-2">
+        <a
+          href={phantomBrowseHref(pathname)}
+          onClick={(e) => {
+            if (injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
+              e.preventDefault();
+              void connectPhantom()
+                .then((addr) => {
+                  rememberPhantom(addr);
+                  invalidateChain(addr);
+                  const linkedNow = linkChain(addr, "Phantom", "phantom");
+                  if (!linkedNow.ok && linkedNow.error !== "Already linked.") toast.error(linkedNow.error || "Phantom did not stay.");
+                })
+                .catch((err) => toast.error(humanWalletError(err instanceof Error ? err.message : "Phantom did not connect.")));
+            }
+          }}
+          className="gloss-yellow flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-full px-3 py-2"
+        >
+          <WalletMark id="phantom" size={28} />
+          <span className="min-w-0">
+            <span className="block text-[10px] tracking-[0.14em] uppercase">Phantom</span>
+            <span className="block truncate text-sm font-semibold">{shownPhantom ? `${shownPhantom.slice(0, 4)}…${shownPhantom.slice(-4)}` : "Connect"}</span>
+          </span>
+        </a>
+        <button
+          type="button"
+          onClick={() => {
+            void connectWallet("metamask")
+              .then((got) => {
+                const linkedNow = linkChain(got.address, "MetaMask", "evm");
+                if (!linkedNow.ok && linkedNow.error !== "Already linked.") toast.error(linkedNow.error || "MetaMask did not stay.");
+              })
+              .catch((e) => toast.error(e instanceof Error ? e.message : "MetaMask did not connect."));
+          }}
+          className="glass flex w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold"
+        >
+          <WalletMark id="metamask" size={22} />
+          {maskLink ? maskLink.address.slice(0, 4) : "Mask"}
+        </button>
+        <DockTools />
+      </div>
+      <nav className="grid grid-cols-5 px-2 py-1">
         <NavLink to="/" label="Home" icon={LayoutGrid} on={tabOn(pathname, "/")} dock />
         <NavLink to="/invest" label="Trade" icon={LineChart} on={tabOn(pathname, "/invest")} dock />
-        <NavLink to="/wire" label="Markets" icon={Radar} on={tabOn(pathname, "/wire")} dock />
-        <NavLink to="/vault" label="Portfolio" icon={Wallet} on={tabOn(pathname, "/vault")} dock />
+        <NavLink to="/chat" label="Chat" icon={MessageCircle} on={tabOn(pathname, "/chat")} dock />
+        <NavLink to="/agents" label="Agents" icon={Bot} on={tabOn(pathname, "/agents")} dock />
         <button
           type="button"
           onClick={() => setMoreOpen((v) => !v)}
@@ -457,29 +562,37 @@ export function AppShell({ children }: { children: ReactNode }) {
           More
         </button>
       </nav>
+      </div>
       <FillPaint />
+      {notices ? <TradeNotices owner={owner} fills={fills} onClose={() => setNotices(false)} /> : null}
     </div>
   );
 }
 
 function BookStrip({ pathname }: { pathname: string }) {
-  const tabs = [{ to: "/invest" as const, label: "Trade" }, ...BOOKS];
+  const here = useRouterState({ select: (s) => s.location.search as { desk?: string; market?: string } });
+  const tabs = [{ to: "/invest" as const, label: "All", search: undefined as { desk: string; market?: string } | undefined }, ...BOOKS];
   return (
     <div className="flex gap-1 overflow-x-auto px-3 pt-3 lg:px-4">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.to}
-          to={tab.to}
-          className={cn(
-            "shrink-0 rounded-full px-3 py-2 text-xs font-semibold",
-            tabOn(pathname, tab.to) && tab.to !== "/invest" || (tab.to === "/invest" && pathname === "/invest")
-              ? "bg-white text-black"
-              : "bg-white/10 text-white/70",
-          )}
-        >
-          {tab.label}
-        </Link>
-      ))}
+      {tabs.map((tab) => {
+        const on = tab.search?.market
+          ? pathname.startsWith("/invest") && here.market === tab.search.market
+          : tab.search?.desk
+            ? pathname.startsWith("/invest") && here.desk === tab.search.desk && !here.market
+            : tab.to === "/invest"
+              ? pathname === "/invest" && !here.desk
+              : tabOn(pathname, tab.to);
+        return (
+          <Link
+            key={tab.label}
+            to={tab.to}
+            search={tab.search}
+            className={cn("shrink-0 rounded-full px-3 py-2 text-xs font-semibold", on ? "bg-white text-black" : "bg-white/10 text-white/70")}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
     </div>
   );
 }
@@ -493,8 +606,9 @@ function NavLink({
   compact,
   dock,
   close,
+  search,
 }: {
-  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/market" | "/radar" | "/wire" | "/books" | "/docs" | "/more" | "/revolut" | "/phantom" | "/metamask" | "/backpack";
+  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat";
   label: string;
   icon: typeof LayoutGrid;
   on: boolean;
@@ -502,11 +616,12 @@ function NavLink({
   compact?: boolean;
   dock?: boolean;
   close?: () => void;
+  search?: { desk: string };
 }) {
   return (
     <Link
       to={to}
-      search={to === "/cards" ? { spend: 0 } : undefined}
+      search={search ?? (to === "/cards" ? { spend: 0 } : undefined)}
       title={label}
       onClick={close}
       className={cn(
@@ -560,10 +675,11 @@ function RailMoney({ owner, cash }: { owner: string; cash: number }) {
       stop();
     };
   }, [owner, cash]);
+  const agent = listWorkers().find((row) => row.coffer?.address === owner);
   const row = pic || { total: 0, sol: 0, usdc: 0, phantomCash: 0, solUsd: 0, cash: 0, companies: 0, crypto: 0, listed: 0, posted: 0, lines: [] as Picture["lines"], open: [] as Array<{ id: string; label: string; usd: number }> };
   return (
     <div className="mb-2 rounded-lg bg-bg px-2.5 py-2">
-      <p className="text-[10px] text-subtle">Your money</p>
+      <p className="text-[10px] text-subtle">{agent ? agent.name : "Your money"}</p>
       <p className="font-mono text-lg tabular-nums tracking-tight">{pic ? `$${row.total.toFixed(2)}` : owner ? "…" : "$0.00"}</p>
       <ul className="mt-1 space-y-0.5 font-mono text-[10px] text-subtle">
         <li className="flex justify-between gap-2"><span>USDC</span><span>${row.usdc.toFixed(2)}</span></li>
@@ -628,5 +744,35 @@ function ChainChip({ owner, cash }: { owner: string; cash: number }) {
           : "Not connected"}
       </p>
     </Link>
+  );
+}
+
+function TradeNotices({ owner, fills, onClose }: { owner: string; fills: TradeFill[]; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 sm:items-start sm:pt-16">
+      <button type="button" className="absolute inset-0" aria-label="Close notices" onClick={onClose} />
+      <section className="relative m-3 w-full max-w-md rounded-[28px] bg-[#10131c] p-4 shadow-2xl">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Signed here</h2>
+          <button type="button" onClick={onClose} className="min-h-9 rounded-full px-3 text-sm text-white/60">Close</button>
+        </div>
+        <p className="mt-1 text-sm text-white/50">A trade you sign opens the confirmation, then stays in this list on this browser.</p>
+        <ul className="mt-3 max-h-64 divide-y divide-white/10 overflow-y-auto">
+          {fills.slice(0, 8).map((row) => (
+            <li key={row.signature} className="flex items-baseline justify-between gap-3 py-2">
+              <span>
+                <span className="block text-sm font-semibold">{row.title || `${row.side === "sell" ? "Sold" : row.side === "send" ? "Sent" : "Bought"} ${row.symbol}`}</span>
+                <a className="block truncate font-mono text-[11px] text-[#c6f56a]" href={`https://solscan.io/tx/${row.signature}`} target="_blank" rel="noreferrer">{row.signature.slice(0, 12)}…</a>
+              </span>
+              <span className="font-mono text-sm">${row.usd.toFixed(2)}</span>
+            </li>
+          ))}
+          {fills.length === 0 ? <li className="py-4 text-sm text-white/45">Nothing signed in this browser yet.</li> : null}
+        </ul>
+        <div className="mt-3">
+          <TransactionRecovery owner={owner} />
+        </div>
+      </section>
+    </div>
   );
 }

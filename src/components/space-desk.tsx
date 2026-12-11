@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { payUsdc } from "@/lib/solana-pay";
 import {
   attachReceipt,
+  bothLattice,
   connectMine,
   membersOf,
   newNonce,
@@ -167,7 +168,7 @@ export function SpaceDesk() {
 
       {ready ? (
         <div className="mt-5 border-t border-white/10 pt-4">
-          <p className="font-mono text-[11px] text-subtle">{otherIn ? "Both keys are in." : "Waiting for their key. A note cannot be sealed yet."}</p>
+          <p className="font-mono text-[11px] text-subtle">{otherIn ? (space && bothLattice(space) ? "Both lattice keys are in. A note is sealed to their ML-KEM-1024 key. The card has no secret." : "Both curve keys are in. Open the room again on both wallets to add ML-KEM-1024.") : "Waiting for their key. A note cannot be sealed yet."}</p>
           <p className="mt-1 break-all font-mono text-[11px] text-muted">{id}</p>
           <textarea
             className={`${field} mt-3 min-h-20 py-3`}

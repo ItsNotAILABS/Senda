@@ -8,6 +8,8 @@ import { MCC } from "@/lib/card-issuing";
 import { AccountDetails } from "@/components/account-details";
 import { MoneyBar } from "@/components/money-bar";
 import { paySol, payToken, payUsdc } from "@/lib/solana-pay";
+import { BroughtDesk } from "@/components/brought-desk";
+import { CardFieldSheet } from "@/components/card-field-sheet";
 import { bindCardSend, CARD_BOOK } from "@/lib/card-rails";
 import { CardTerms } from "@/components/card-terms";
 import { USDC } from "@/lib/jup-exec";
@@ -15,6 +17,7 @@ import { signRoute } from "@/lib/jup-sign";
 import { connectPhantom } from "@/lib/phantom";
 import { EarnDesk } from "@/components/earn-desk";
 import { McPayout } from "@/components/mc-payout";
+import { SendapayOut } from "@/components/sendapay-out";
 import { CheckoutForm } from "@/components/checkout-form";
 import { TabLead } from "@/components/tab-lead";
 import { formatMoney, type Card, type CardAuth, type CardKind } from "@/lib/wallet";
@@ -29,7 +32,7 @@ const PAY_WITH = [
 ] as const;
 
 function CardConnect({ owner }: { owner: string }) {
-  const [where, setWhere] = useState<"jupiter" | "avici" | "kast" | "xplace" | "phantom" | "fuse">("jupiter");
+  const [where, setWhere] = useState<"jupiter" | "avici" | "kast" | "xplace" | "phantom" | "fuse" | "mpay" | "solcard">("jupiter");
   const [asset, setAsset] = useState("USDC");
   const [to, setTo] = useState("");
   const [usd, setUsd] = useState("10");
@@ -42,6 +45,8 @@ function CardConnect({ owner }: { owner: string }) {
     xplace: "USDT, SOL, wETH, cbBTC, or jitoSOL. USDC is refused. A new address stops at the first-send cap.",
     phantom: "Phantom’s Visa is theirs. This swaps USDC for their CASH token and leaves it in the wallet that signs.",
     fuse: "Fuse’s Visa is theirs. Paste the card address they show. United States, except New York and Alaska.",
+    mpay: "MPay’s Visa is theirs. This box sends SOL. USDC on Ethereum, Base, and BNB is on the fund desk, not Solana USDC.",
+    solcard: "SolCard’s Visa is theirs. Solana USDC or SOL. They may keep 5% plus $10. This desk cannot pull it back.",
   };
 
   async function send() {
@@ -111,6 +116,8 @@ function CardConnect({ owner }: { owner: string }) {
           <option value="xplace">XPlace</option>
           <option value="phantom">Phantom</option>
           <option value="fuse">Fuse</option>
+          <option value="mpay">MPay</option>
+          <option value="solcard">SolCard</option>
         </select>
       </label>
       {where === "phantom" ? null : (
@@ -227,20 +234,18 @@ export function CardsDesk({
 
   return (
     <main className="senda-rise space-y-3 px-3 py-3 lg:px-4">
-      <div className="rounded-xl border border-amber-300/25 bg-amber-300/[.06] px-4 py-3 text-xs leading-relaxed text-amber-100">
-        <strong>Public money safety:</strong> Senda's locally generated card numbers and card authorization examples are not issuer-backed debit cards and cannot clear a merchant charge. Card issuance and bank settlement stay disabled until verified issuer and processing integrations are in place. Wallet-to-wallet USDC remains a separate, signed on-chain payment.
-      </div>
       {view === "all" ? (
       <>
       <TabLead
         kicker="Shop"
         title="A number for the store"
         accent="not the token."
-        line="Real spending uses your wallet's USDC. Bank account funding and card-network issuing require approved partners."
-        live={["Wallet-owned USDC transfers"]}
-        coming={["Verified bank-account settlement", "Authorized issuer-backed debit card"]}
+        line="The dollar number is a Lead Bank account. Deposits become USDC in the wallet. The Visa is Rain’s, not a number made here."
+        live={["Account details", "USDC address", "One charge"]}
+        coming={["Lead number, once the Bridge key is on", "A Rain Visa"]}
       />
       <MoneyJumps here="/cards" />
+      <SendapayOut />
       <Link to="/cards/rails" className="flex items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-[#10131c] px-4 py-4">
         <span>
           <span className="block text-sm font-semibold">Real cards</span>
@@ -278,7 +283,6 @@ export function CardsDesk({
         </ul>
       </section>
       <McPayout />
-      <CheckoutForm />
       <EarnDesk />
       {cardOpen ? (
         <div className="fixed inset-0 z-50 flex items-end bg-black/70 p-3 sm:items-center sm:justify-center">
@@ -306,6 +310,7 @@ export function CardsDesk({
       ) : null}
 
       {view === "all" || view === "account" ? <CorridorCard /> : null}
+      {view === "all" || view === "account" ? <CheckoutForm /> : null}
 
       {view === "all" || view === "account" ? (
       <AccountDetails owner={w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
@@ -329,8 +334,10 @@ export function CardsDesk({
       ) : null}
 
       {view === "rails" ? <CardFund owner={w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} /> : null}
+      {view === "rails" ? <BroughtDesk /> : null}
 
       {view === "all" || view === "rails" ? <CardRails /> : null}
+      {view === "rails" ? <CardFieldSheet onPick={(id) => window.dispatchEvent(new CustomEvent("senda-card", { detail: id }))} /> : null}
 
       {view === "all" || view === "expenses" ? (
       <section className={cn(PANEL, "p-4")}>

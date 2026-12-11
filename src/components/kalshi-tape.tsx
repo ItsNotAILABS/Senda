@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { BookEcho } from "@/components/book-echo";
+import { DepthSlot } from "@/components/depth-ladder";
 import { kalshiPage, type KalshiRow } from "@/lib/kalshi-book";
 import { outcomeForTicker, predictPage, signPrediction } from "@/lib/cash-predict";
 import { CASH, signRoute } from "@/lib/jup-sign";
 import { USDC } from "@/lib/jup-exec";
 import { connectPhantom, liveSolAddress, splHolding } from "@/lib/phantom";
+import { ensurePasskey } from "@/lib/passkey";
+import { takePredictQuery } from "@/lib/predict-query";
 import { cn } from "@/lib/utils";
 
 type Card = {
@@ -13,6 +17,7 @@ type Card = {
   category: string;
   close: string;
   vol: number;
+  liq: number;
   legs: KalshiRow[];
 };
 
@@ -99,21 +104,32 @@ function group(rows: KalshiRow[]): Card[] {
         category: ranked[0].category || "Markets",
         close: ranked.map((leg) => leg.close).filter(Boolean).sort()[0] || "",
         vol: Math.max(...ranked.map((leg) => leg.vol)),
+        liq: Math.max(...ranked.map((leg) => leg.liq)),
         legs: ranked,
       };
     })
     .sort((a, b) => b.vol - a.vol);
 }
 
+function bookMeta(card: Card): string {
+  const leg = card.legs.length === 1 ? card.legs[0] : null;
+  const spread = leg && leg.bid != null && leg.ask != null && leg.ask >= leg.bid ? Math.round((leg.ask - leg.bid) * 100) : 0;
+  return [when(card.close), vol(card.vol), card.liq > 0 ? `pool ${vol(card.liq)}` : "", spread > 0 ? `${spread}¢ spread` : ""].filter(Boolean).join(" · ");
+}
+
 export function KalshiTape() {
   const [q, setQ] = useState("");
+  const [booted, setBooted] = useState(false);
   const [cat, setCat] = useState("");
   const [rows, setRows] = useState<KalshiRow[]>([]);
   const [total, setTotal] = useState(0);
   const [done, setDone] = useState(false);
   const [cats, setCats] = useState<{ id: string; n: number }[]>([]);
+  const [places, setPlaces] = useState<{ id: string; n: number }[]>([]);
+  const [country, setCountry] = useState("");
   const [note, setNote] = useState("");
   const [eventId, setEventId] = useState<string | null>(null);
+  const [legKey, setLegKey] = useState<string | null>(null);
   const [pick, setPick] = useState<{ row: KalshiRow; side: "yes" | "no" } | null>(null);
   const [usd, setUsd] = useState(10);
   const [busy, setBusy] = useState(false);
@@ -129,6 +145,12 @@ export function KalshiTape() {
   const [give, setGive] = useState(100);
   const [promo, setPromo] = useState("");
   const [hedgeFor, setHedgeFor] = useState<{ give: number; promo: string } | null>(null);
+
+  useEffect(() => {
+    const saved = takePredictQuery();
+    if (saved) setQ(saved);
+    setBooted(true);
+  }, []);
 
   useEffect(() => {
     if (!pick) return;
@@ -152,9 +174,10 @@ export function KalshiTape() {
   }, [done, book]);
 
   useEffect(() => {
+    if (!booted) return;
     let live = true;
     const handle = window.setTimeout(() => {
-      const data = { q, category: cat, offset: 0, limit: pageSize };
+      const data = book === "cash" ? { q, category: cat, country, offset: 0, limit: pageSize } : { q, category: cat, offset: 0, limit: pageSize };
       const pull = book === "cash" ? predictPage({ data }) : kalshiPage({ data });
       pull
         .then((page) => {
@@ -163,6 +186,7 @@ export function KalshiTape() {
           setTotal(page.total);
           setDone(page.done);
           setCats(page.categories);
+          setPlaces("countries" in page && Array.isArray(page.countries) ? page.countries : []);
           setNote(page.rows.length ? "" : page.done ? "Nothing matched." : "");
         })
         .catch(() => live && setNote(book === "cash" ? "The book did not answer." : "Kalshi did not answer."));
@@ -171,7 +195,7 @@ export function KalshiTape() {
       live = false;
       window.clearTimeout(handle);
     };
-  }, [q, cat, book, pageSize, tick]);
+  }, [q, cat, country, book, pageSize, tick, booted]);
 
   const cards = useMemo(() => group(rows), [rows]);
   const ordered = useMemo(() => {
@@ -181,7 +205,7 @@ export function KalshiTape() {
     return list;
   }, [cards, sort]);
   const open = ordered.find((card) => card.id === eventId) ?? cards.find((card) => card.id === eventId) ?? null;
-  const featured = !q && !cat && sort === "hot" ? ordered.filter((card) => card.legs.length === 1).slice(0, 6) : [];
+  const featured = !q && !cat && !country && sort === "hot" ? ordered.filter((card) => card.legs.length === 1).slice(0, 6) : [];
   const featuredIds = new Set(featured.map((card) => card.id));
   const rest = featured.length ? ordered.filter((card) => !featuredIds.has(card.id)) : ordered;
   const price = pick ? (pick.side === "yes" ? yesPx(pick.row) : noPx(pick.row)) : null;
@@ -204,6 +228,7 @@ export function KalshiTape() {
     if (!pick || !price || !(usd > 0)) return;
     setBusy(true);
     try {
+      await ensurePasskey(usd);
       const owner = await connectPhantom();
       const payMint = PAYS.find((row) => row.id === pay)?.mint ?? CASH;
       if (book === "cash") {
@@ -397,13 +422,13 @@ export function KalshiTape() {
             Cover
           </button>
         </div>
-        <p className="mt-1 text-sm text-muted">Live prices. Phantom signs every buy.</p>
+        <p className="mt-1 text-sm text-muted">Solana signs in Phantom. Kalshi shows their public ladder. A match under the search stays on Polymarket, on this desk.</p>
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-surface p-1">
           {(["cash", "kalshi"] as const).map((id) => (
             <button
               key={id}
               type="button"
-              onClick={() => { setBook(id); setEventId(null); setPick(null); setPageSize(60); setDone(false); setCat(""); }}
+              onClick={() => { setBook(id); setEventId(null); setPick(null); setPageSize(60); setDone(false); setCat(""); setCountry(""); }}
               className={cn("min-h-9 rounded-full text-sm font-semibold", book === id ? "bg-fg text-bg" : "text-muted")}
             >
               {id === "cash" ? "Solana" : "Kalshi"}
@@ -417,6 +442,7 @@ export function KalshiTape() {
           aria-label="Search markets"
           className="mt-3 min-h-11 w-full rounded-full bg-surface px-4 text-sm outline-none"
         />
+        <BookEcho q={q} from="kalshi" />
         <div className="mt-3 grid grid-cols-3 gap-1 rounded-full bg-surface p-1">
           {(["hot", "soon", "chance"] as const).map((id) => (
             <button key={id} type="button" onClick={() => setSort(id)} className={cn("min-h-9 rounded-full text-sm font-semibold", sort === id ? "bg-fg text-bg" : "text-muted")}>
@@ -434,14 +460,45 @@ export function KalshiTape() {
             </button>
           ))}
         </div>
+        {book === "cash" && places.length > 0 ? (
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            <button type="button" onClick={() => { setCountry(""); setEventId(null); }} className={cn("min-h-9 shrink-0 rounded-full px-3 text-sm font-semibold", country === "" ? "bg-[#d6ff4a] text-[#10140a]" : "bg-surface text-muted")}>
+              Every country
+            </button>
+            {places.slice(0, 24).map((place) => (
+              <button key={place.id} type="button" onClick={() => { setCountry(place.id); setEventId(null); }} className={cn("min-h-9 shrink-0 rounded-full px-3 text-sm font-semibold", country === place.id ? "bg-[#d6ff4a] text-[#10140a]" : "bg-surface text-muted")}>
+                {place.id} {vol(place.n)}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {note || !done ? <p className="mt-2 text-xs text-subtle">{note || "Loading more markets"}</p> : null}
       </div>
 
       {open ? (
         <div className="px-4 pt-2 pb-8">
           <button type="button" onClick={() => setEventId(null)} className="min-h-11 text-sm text-muted">Back</button>
-          <p className="mt-2 text-xs text-subtle">{catLabel(open.category)} · {when(open.close) || "Open"} · {vol(open.vol)}</p>
+          <p className="mt-2 text-xs text-subtle">{catLabel(open.category)} · {bookMeta(open)}</p>
           <h2 className="mt-1 text-2xl leading-tight">{open.title}</h2>
+          {book === "kalshi" ? (
+            <>
+              {open.legs.length > 1 ? (
+                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                  {open.legs.map((leg) => {
+                    const on = (legKey ?? open.legs[0]?.ticker) === leg.ticker;
+                    return (
+                      <button key={leg.ticker} type="button" onClick={() => setLegKey(leg.ticker)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-sm font-semibold", on ? "bg-fg text-bg" : "bg-surface text-muted")}>
+                        {(leg.yes || "Yes").slice(0, 32)}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <DepthSlot venue="kalshi" id={(open.legs.find((leg) => leg.ticker === legKey) ?? open.legs[0])?.ticker ?? ""} label={(open.legs.find((leg) => leg.ticker === legKey) ?? open.legs[0])?.yes || open.title} />
+            </>
+          ) : (
+            <p className="mt-3 text-xs text-subtle">These prices can sign in Phantom. The public Kalshi ladder is on the Kalshi book.</p>
+          )}
           <ul className="mt-4 space-y-3">
             {open.legs.map((leg) => {
               const yes = pct(yesPx(leg));
@@ -491,9 +548,9 @@ export function KalshiTape() {
               return (
                 <li key={card.id} className="rounded-3xl bg-surface p-4">
                   <button type="button" onClick={() => setEventId(card.id)} className="w-full text-left">
-                    <span className="flex items-center justify-between text-xs text-subtle">
-                      <span>{catLabel(card.category)}</span>
-                      <span>{[when(card.close), vol(card.vol)].filter(Boolean).join(" · ")}</span>
+                    <span className="flex items-center justify-between gap-3 text-xs text-subtle">
+                      <span className="shrink-0">{catLabel(card.category)}</span>
+                      <span className="truncate">{bookMeta(card)}</span>
                     </span>
                     <span className="mt-2 block text-base font-semibold leading-snug">{card.title}</span>
                     {binary ? <Bar n={yes} /> : null}

@@ -10,6 +10,8 @@ import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx } from "@/lib/wallet-context";
 import { cancelJob, fundJob, listJobs, releaseJob, workUsdc, type WorkJob } from "@/lib/work-escrow";
 import { MakeDesk } from "@/components/make-desk";
+import { PrivateRail } from "@/components/private-rail";
+import { StoreStand } from "@/components/store-stand";
 
 const BOOK = "senda.paybook.v1";
 const SHEET = "senda.sheet.v1";
@@ -380,6 +382,8 @@ export function WorkDesk({ names }: { names: HouseListing[] }) {
   return (
     <div className="space-y-3 px-3 py-3">
       <JumpStrip />
+      <PrivateRail rail="Work" />
+      <StoreStand />
       <DeskAudit live="A listing and a job both pay USDC when Phantom signs." hold="The notes under the market stay in this browser." />
       <MakeDesk embedded />
       <JobBoard />

@@ -63,7 +63,7 @@ export const CandleChart = forwardRef<ChartHandle, {
   const holdRange = useRef<{ from: number; to: number } | null>(null);
   const painting = useRef(false);
   const hover = useRef(onHover);
-
+  const seen = useRef("");
   const linesKey = useRef("");
   const barsRef = useRef(bars);
   const frame = useRef(onFrame);
@@ -148,11 +148,10 @@ export const CandleChart = forwardRef<ChartHandle, {
     volume.current = hist;
     fitted.current = "";
     holdRange.current = null;
-    studies.current.clear();
+    seen.current = "";
     linesKey.current = "";
     return () => {
       lines.current = [];
-      studies.current.clear();
       next.remove();
       chart.current = null;
       series.current = null;
@@ -180,31 +179,37 @@ export const CandleChart = forwardRef<ChartHandle, {
         vols.push({ time, value: bar.volume, color: bar.close >= bar.open ? (vivid ? "rgba(198,245,106,0.72)" : "rgba(8,153,129,0.55)") : (vivid ? "rgba(255,93,115,0.72)" : "rgba(242,54,69,0.55)") });
       }
     }
+    const times = data.map((row) => String(row.time));
+    const prev = seen.current ? seen.current.split(",") : [];
+    const grown = prev.length > 0 && times.length >= prev.length && prev.every((t, i) => times[i] === t);
     const tip = data[data.length - 1];
     const ts = chart.current?.timeScale();
-    const firstLook = Boolean(fitKey) && fitted.current !== fitKey && data.length > 0;
-    // Preserve the visible time window across prepended history and historical corrections.
-    const visible = ts?.getVisibleRange();
-    painting.current = true;
-    try {
-      if (kind === "line") {
-        (s as ISeriesApi<"Line">).setData(closes);
-        volume.current?.setData(vols);
-      } else if (kind === "volume") {
-        (s as ISeriesApi<"Histogram">).setData(vols);
-      } else {
-        (s as ISeriesApi<"Candlestick">).setData(data);
-        volume.current?.setData(vols);
-      }
-    } finally { painting.current = false; }
+    const firstLook = Boolean(fitKey) && fitted.current !== fitKey && data.length > 1;
+    if (grown && kind === "candles" && tip && !firstLook) {
+      (s as ISeriesApi<"Candlestick">).update(tip);
+      const vol = vols[vols.length - 1];
+      if (vol && vol.time === tip.time) volume.current?.update(vol);
+      seen.current = times.join(",");
+    } else if (kind === "line") {
+      (s as ISeriesApi<"Line">).setData(closes);
+      volume.current?.setData(vols);
+      seen.current = times.join(",");
+    } else if (kind === "volume") {
+      (s as ISeriesApi<"Histogram">).setData(vols);
+      seen.current = times.join(",");
+    } else {
+      (s as ISeriesApi<"Candlestick">).setData(data);
+      volume.current?.setData(vols);
+      seen.current = times.join(",");
+    }
     const close = tip;
     if (close && kind === "candles") {
       const rising = close.close >= close.open;
       (s as ISeriesApi<"Candlestick">).applyOptions({ priceLineColor: rising ? (vivid ? "#c6f56a" : UP) : (vivid ? "#ff5d73" : DOWN) });
     }
-    if (kind !== "volume") {
+    if (!(grown && !firstLook) && kind !== "volume") {
       const price = s as ISeriesApi<"Candlestick">;
-      const minMove = 10 ** -precision;
+      const minMove = precision >= 5 ? 0.00001 : precision >= 3 ? 0.001 : 0.01;
       price.applyOptions({ priceFormat: { type: "price", precision, minMove } });
       const nextKey = `${precision}|${levels.join(",")}|${band?.low ?? ""}|${band?.high ?? ""}|${dayOpen}`;
       if (nextKey !== linesKey.current) {
@@ -225,7 +230,7 @@ export const CandleChart = forwardRef<ChartHandle, {
       }
     }
     const chartApi = chart.current;
-    if (chartApi) {
+    if (chartApi && !grown) {
       const keep = new Set(overlays.map((row) => row.id));
       for (const [id, study] of studies.current) {
         if (!keep.has(id)) {
@@ -242,15 +247,15 @@ export const CandleChart = forwardRef<ChartHandle, {
         study.setData(row.points.filter((p) => p.value > 0 && p.time > 1e8).map((p) => ({ time: (p.time > 1e12 ? Math.floor(p.time / 1000) : p.time) as UTCTimestamp, value: p.value })));
       }
     }
-    if (!ts) return;
+    if (!ts || (grown && !firstLook)) return;
     painting.current = true;
     if (firstLook) {
       fitted.current = fitKey;
       ts.setVisibleLogicalRange({ from: Math.max(0, data.length - 90), to: data.length + 6 });
       const now = ts.getVisibleLogicalRange();
       if (now) holdRange.current = { from: now.from, to: now.to };
-    } else if (visible) {
-      ts.setVisibleRange(visible);
+    } else if (holdRange.current) {
+      ts.setVisibleLogicalRange(holdRange.current);
     }
     painting.current = false;
   }, [bars, levels, band, overlays, kind, dayOpen, vivid, precision, fitKey]);

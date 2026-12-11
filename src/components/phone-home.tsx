@@ -1,15 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Plus, Send, TrendingUp } from "lucide-react";
 import { MarkFace } from "@/components/holding-cards";
-import { toast } from "sonner";
+import { HoldingSheet } from "@/components/holding-sheet";
+import { MarketMap } from "@/components/market-map";
+import { WalletMark } from "@/components/wallet-mark";
+import { WalletPicker } from "@/components/wallet-picker";
 import { openDeposit } from "@/components/fund-sheet";
+import { PrivateCover, useCover } from "@/components/private-cover";
 import { listFills } from "@/lib/account-book";
 import { loadHoldTape, type HoldMove } from "@/lib/hold-tape";
-import { buildPicture, type Picture } from "@/lib/money-picture";
-import { connectPhantom, readChain, pickOwner } from "@/lib/phantom";
+import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
+import { readChain, pickOwner } from "@/lib/phantom";
+import { keepPrivateHolds } from "@/lib/privacy";
 import { loadMarks, type TokenMark } from "@/lib/token-mark";
-import { loadPulse, type TapeRow } from "@/lib/universe";
+import { loadPulse, UNIVERSE, type TapeRow } from "@/lib/universe";
 import { loadHeadlines, type Headline } from "@/lib/wire";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
@@ -34,31 +40,59 @@ export function PhoneHome() {
   const [marks, setMarks] = useState<Record<string, TokenMark>>({});
   const [moves, setMoves] = useState<Record<string, HoldMove>>({});
   const [book, setBook] = useState<Book>("watch");
-  const [busy, setBusy] = useState(false);
+  const [holdNote, setHoldNote] = useState("");
+  const [openHold, setOpenHold] = useState<Held | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
     const pull = () => {
       Promise.all([
         loadPulse().catch(() => null),
-        owner ? readChain(owner).catch(() => null) : Promise.resolve(null),
-      ]).then(([pulse, chain]) => {
+        owner
+          ? readChain(owner).catch((err) => {
+              if (live) setHoldNote(err instanceof Error ? err.message : "The wallet did not answer.");
+              return null;
+            })
+          : Promise.resolve(null),
+      ]).then(async ([pulse, chain]) => {
         if (!live) return;
-        const rows = pulse?.rows || [];
+        const pulseRows = pulse?.rows || [];
+        const rows = pulseRows.length ? pulseRows : await tapeFromPhone().catch(() => [] as TapeRow[]);
+        if (!rows.length) return;
         setTape(rows);
-        if (!owner || !chain) {
+        if (!owner) {
+          setPic(null);
+          setHoldNote("");
+          return;
+        }
+        if (!chain) {
           setPic(null);
           return;
         }
-        setPic(
+        setHoldNote("");
+        const paint = (tapeNow: TapeRow[]) =>
           buildPicture({
             owner,
             sol: chain.sol || 0,
             tokens: chain.tokens || [],
-            tape: rows,
+            tape: tapeNow,
             cash: 0,
             house: null,
-          }),
+          });
+        const first = paint(rows);
+        setPic(first);
+        const priced = await quoteHeld((chain.tokens || []).map((token) => token.mint), rows).catch(() => rows);
+        if (!live) return;
+        const next = paint(priced);
+        setPic(next);
+        keepPrivateHolds(
+          [
+            { symbol: "USDC", usd: next.usdc },
+            { symbol: "Cash", usd: next.phantomCash },
+            { symbol: "SOL", usd: next.solUsd },
+            ...next.lines.map((line) => ({ symbol: line.symbol, usd: line.usd })),
+          ].filter((row) => row.usd > 0),
         );
       });
     };
@@ -107,22 +141,10 @@ export function PhoneHome() {
     };
   }, [focusKey]);
 
-  async function connect() {
-    setBusy(true);
-    try {
-      const addr = await connectPhantom();
-      const linked = wallet.linkChain(addr, "Phantom", "phantom");
-      if (!linked.ok && linked.error !== "Already linked.") toast.error(linked.error || "Phantom did not stay.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Phantom did not open.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const power = (pic?.usdc || 0) + (pic?.phantomCash || 0);
   const day = dayMove(pic, tape);
   const rows = shown(book, tape, pic);
+  const cover = useCover();
 
   return (
     <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4">
@@ -133,18 +155,32 @@ export function PhoneHome() {
             {owner.slice(0, 4)}…{owner.slice(-4)}
           </Link>
         ) : (
-          <button type="button" disabled={busy} onClick={() => void connect()} className="min-h-10 rounded-full bg-[#d7e36a] px-4 text-sm font-semibold text-black disabled:opacity-60">
-            {busy ? "Opening…" : "Connect"}
+          <button type="button" onClick={() => setConnectOpen(true)} className="gloss-yellow flex min-h-10 items-center gap-1 rounded-full px-2 pr-3 text-sm font-semibold">
+            <WalletMark id="phantom" size={22} />
+            <WalletMark id="solflare" size={22} />
+            Connect
           </button>
         )}
       </div>
 
       <p className="mt-2 font-mono text-[40px] leading-none tracking-tight tabular-nums">
-        {money(pic ? pic.total : 0)}
+        {cover ? "Hidden" : money(pic ? pic.total : 0)}
       </p>
-      <p className={cn("mt-2 text-[15px] font-medium tabular-nums", day == null ? "text-white/40" : day < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
-        {day == null ? (owner ? "Today’s change comes in with the prices" : "Connect to see this wallet") : `${day >= 0 ? "+" : "−"}${money(Math.abs(day))} today`}
+      <p className={cn("mt-2 text-[15px] font-medium tabular-nums", !cover && day != null && day < 0 ? "text-[#ff5d73]" : !cover && day != null ? "text-[#c6f56a]" : "text-white/40")}>
+        {cover ? "Hidden until this phone opens" : day == null ? (owner ? (holdNote || "Today’s change comes in with the prices") : "Connect to see this wallet") : `${day >= 0 ? "+" : "−"}${money(Math.abs(day))} today`}
       </p>
+      <PrivateCover askKey />
+      {connectOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div className="fixed inset-0 z-[80] flex items-end bg-black/55 backdrop-blur-sm" role="dialog" onClick={() => setConnectOpen(false)}>
+              <div className="max-h-[82vh] w-full overflow-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/30" />
+                <WalletPicker onPicked={() => setConnectOpen(false)} />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       <div className="mt-5 grid grid-cols-4 gap-2">
         <Action icon={Plus} label="Deposit" onClick={openDeposit} />
@@ -153,39 +189,57 @@ export function PhoneHome() {
         <ActionLink icon={ArrowUpRight} label="Predict" to="/invest" search={{ desk: "kalshi" }} />
       </div>
 
-      <Link to="/invest" search={{ desk: "slabs" }} className="mt-3 flex min-h-14 items-center justify-between rounded-2xl bg-white/[0.06] px-4">
+      <div className="mt-5">
+        <MarketMap />
+      </div>
+
+      <div className="glass mt-4 rounded-2xl px-4 py-3">
+        <Link to="/wallet" className="flex items-center justify-between">
+          <span className="text-sm text-white/70">Buying power</span>
+          <span className="font-mono text-sm tabular-nums">{cover ? "Hidden" : owner ? money(power) : "—"}</span>
+        </Link>
+        {cover ? (
+          <p className="mt-2 text-xs text-white/45">Tokens and amounts stay off this screen until the phone key is open.</p>
+        ) : (
+          <>
+            <Mix usdc={pic?.usdc || 0} cash={pic?.phantomCash || 0} sol={pic?.solUsd || 0} />
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <Cash k="USDC" v={owner && pic ? money(pic.usdc) : "—"} line="Spendable" />
+              <Cash k="Cash" v={owner && pic ? money(pic.phantomCash) : "—"} line="Phantom Cash" />
+              <Cash k="SOL" v={owner && pic ? `${pic.sol.toFixed(3)}` : "—"} line={pic && pic.solUsd > 0 ? money(pic.solUsd) : "Network"} />
+            </div>
+          </>
+        )}
+      </div>
+
+      <Markets tape={tape} marks={marks} moves={moves} />
+      <Positions pic={pic} tape={tape} owner={owner} marks={marks} moves={moves} cover={cover} holdNote={holdNote} onOpen={setOpenHold} />
+      <Movers tape={tape} marks={marks} />
+      <Activity txs={wallet.w.txs} cover={cover} />
+      <News rows={news} tape={tape} />
+      {openHold ? (
+        <HoldingSheet
+          row={{ mint: openHold.mint, symbol: openHold.symbol, qty: openHold.ui, value: openHold.usd, price: openHold.price }}
+          move={moves[openHold.mint]}
+          mark={marks[openHold.mint]}
+          onClose={() => setOpenHold(null)}
+        />
+      ) : null}
+
+      <Link to="/invest" search={{ desk: "slabs" }} className="glass mt-6 flex min-h-14 items-center justify-between rounded-2xl px-4">
         <span>
           <span className="block text-sm font-semibold">Graded cards</span>
           <span className="block text-xs text-white/45">Collector Crypt slabs and packs · USDC</span>
         </span>
         <span className="text-sm font-semibold text-[#d6ff4a]">Open</span>
       </Link>
-      <Link to="/invest" search={{ desk: "private" }} className="mt-2 flex min-h-14 items-center justify-between rounded-2xl bg-white/[0.06] px-4">
+      <Link to="/invest" search={{ desk: "private" }} className="glass mt-2 flex min-h-14 items-center justify-between rounded-2xl px-4">
         <span>
           <span className="block text-sm font-semibold">Private AI</span>
           <span className="block text-xs text-white/45">Senda signs the answer. You verify it.</span>
         </span>
         <span className="text-sm font-semibold text-[#d6ff4a]">Open</span>
       </Link>
-
-      <div className="mt-4 rounded-2xl bg-white/[0.06] px-4 py-3">
-        <Link to="/wallet" className="flex items-center justify-between">
-          <span className="text-sm text-white/70">Buying power</span>
-          <span className="font-mono text-sm tabular-nums">{owner ? money(power) : "—"}</span>
-        </Link>
-        <Mix usdc={pic?.usdc || 0} cash={pic?.phantomCash || 0} sol={pic?.solUsd || 0} />
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <Cash k="USDC" v={owner && pic ? money(pic.usdc) : "—"} line="Spendable" />
-          <Cash k="Cash" v={owner && pic ? money(pic.phantomCash) : "—"} line="Phantom Cash" />
-          <Cash k="SOL" v={owner && pic ? `${pic.sol.toFixed(3)}` : "—"} line={pic && pic.solUsd > 0 ? money(pic.solUsd) : "Network"} />
-        </div>
-      </div>
-
-      <Markets tape={tape} marks={marks} moves={moves} />
-      <Positions pic={pic} tape={tape} owner={owner} marks={marks} moves={moves} />
-      <Movers tape={tape} marks={marks} />
-      <Activity txs={wallet.w.txs} />
-      <News rows={news} tape={tape} />
 
       <div className="mt-6 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {BOOKS.map((item) => (
@@ -213,7 +267,7 @@ export function PhoneHome() {
 
 function Action({ icon: Icon, label, onClick }: { icon: typeof Plus; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl bg-white/[0.06] text-[12px] font-medium active:bg-white/15">
+    <button type="button" onClick={onClick} className="glass flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-medium active:bg-white/20">
       <Icon className="size-5" />
       {label}
     </button>
@@ -232,7 +286,7 @@ function ActionLink({
   search?: { desk: "kalshi" };
 }) {
   return (
-    <Link to={to} search={search} className="flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl bg-white/[0.06] text-[12px] font-medium active:bg-white/15">
+    <Link to={to} search={search} className="glass flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-medium active:bg-white/20">
       <Icon className="size-5" />
       {label}
     </Link>
@@ -265,7 +319,7 @@ function NameRow({ row }: { row: TapeRow }) {
       </li>
     );
   }
-  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : ({ desk: "spot" } as const);
+  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : row.group === "crypto" ? ({ desk: "tape" } as const) : ({ desk: "spot" } as const);
   return (
     <li>
       <Link to="/invest" search={search} className={cls}>{body}</Link>
@@ -318,7 +372,7 @@ function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string
   const head = INDEXES.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
   return (
     <section>
-      <Head title="Markets" to="/wire" />
+      <Head title="Now" to="/wire" />
       {head.length === 0 ? (
         <p className="mt-2 text-sm text-white/45">Index prices have not come back yet.</p>
       ) : (
@@ -328,7 +382,7 @@ function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string
             const change = moves[row.mint]?.day ?? row.change;
             const down = change < 0;
             return (
-              <Open key={row.mint} row={row} className="flex w-[148px] shrink-0 flex-col rounded-2xl bg-white/[0.05] p-3">
+              <Open key={row.mint} row={row} className="glass flex w-[148px] shrink-0 flex-col rounded-2xl p-3">
                 <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
                 <span className="mt-3 truncate text-[13px] font-semibold">{row.symbol}</span>
                 <span className="mt-0.5 font-mono text-[16px] tabular-nums">{px(row.price)}</span>
@@ -344,14 +398,16 @@ function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string
   );
 }
 
-function Positions({ pic, tape, owner, marks, moves }: { pic: Picture | null; tape: TapeRow[]; owner: string; marks: Record<string, TokenMark>; moves: Record<string, HoldMove> }) {
+function Positions({ pic, tape, owner, marks, moves, cover, holdNote, onOpen }: { pic: Picture | null; tape: TapeRow[]; owner: string; marks: Record<string, TokenMark>; moves: Record<string, HoldMove>; cover: boolean; holdNote: string; onOpen: (row: Held) => void }) {
   const rows = heldRows(pic, tape);
   const total = pic?.total || 0;
   return (
     <section>
       <Head title="Positions" to="/vault" label="Portfolio" />
-      {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">{owner ? "Nothing priced on this address yet." : "Connect Phantom to see positions."}</p>
+      {cover ? (
+        <p className="mt-2 text-sm text-white/45">Which tokens you hold is hidden on this phone.</p>
+      ) : rows.length === 0 ? (
+        <p className="mt-2 text-sm text-white/45">{owner ? holdNote || "This address came back with no tokens. If Phantom shows a balance, it is a different account than the one connected here." : "Connect Phantom to see positions."}</p>
       ) : (
         <ul className="mt-1">
           {rows.map((row) => {
@@ -362,7 +418,7 @@ function Positions({ pic, tape, owner, marks, moves }: { pic: Picture | null; ta
             const mark = marks[row.mint];
             return (
               <li key={row.mint} className="border-b border-white/10">
-                <Open row={row} className="flex items-center gap-3 py-3">
+                <button type="button" onClick={() => onOpen(row)} className="flex w-full items-center gap-3 py-3 text-left">
                   <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
@@ -387,7 +443,7 @@ function Positions({ pic, tape, owner, marks, moves }: { pic: Picture | null; ta
                     </span>
                   </span>
                   <Spark line={mark?.line || []} down={day < 0} />
-                </Open>
+                </button>
               </li>
             );
           })}
@@ -418,7 +474,7 @@ function Movers({ tape, marks }: { tape: TapeRow[]; marks: Record<string, TokenM
 
 function MoverCol({ title, rows, marks }: { title: string; rows: TapeRow[]; marks: Record<string, TokenMark> }) {
   return (
-    <div className="rounded-2xl bg-white/[0.04] px-3 py-2">
+    <div className="rounded-2xl glass px-3 py-2">
       <p className="text-[12px] text-white/40">{title}</p>
       <ul>
         {rows.map((row) => {
@@ -450,14 +506,14 @@ function MoverCol({ title, rows, marks }: { title: string; rows: TapeRow[]; mark
   );
 }
 
-function Activity({ txs }: { txs: { id: string; kind: string; amount: number; ccy: string; note: string; status: string; createdAt: string }[] }) {
+function Activity({ txs, cover }: { txs: { id: string; kind: string; amount: number; ccy: string; note: string; status: string; createdAt: string }[]; cover: boolean }) {
   const fills = listFills().slice(0, 6).map((row) => ({
     id: row.id,
     at: row.at,
     side: row.side,
     title: row.symbol,
     desk: row.desk,
-    detail: money(row.usd),
+    detail: cover ? "Hidden" : money(row.usd),
     status: row.sig ? "signed" : "noted",
     mark: true,
   }));
@@ -465,9 +521,9 @@ function Activity({ txs }: { txs: { id: string; kind: string; amount: number; cc
     id: row.id,
     at: Date.parse(row.createdAt) || 0,
     side: row.kind,
-    title: row.note || row.kind,
-    desk: row.ccy,
-    detail: `${row.amount} ${row.ccy}`,
+    title: cover ? row.kind : row.note || row.kind,
+    desk: cover ? "Hidden" : row.ccy,
+    detail: cover ? "Hidden" : `${row.amount} ${row.ccy}`,
     status: row.status,
     mark: false,
   }));
@@ -483,7 +539,7 @@ function Activity({ txs }: { txs: { id: string; kind: string; amount: number; cc
             <li key={row.id} className="flex items-center gap-3 py-2.5">
               {row.mark ? <MarkFace symbol={row.title} size={36} /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#1c1c1e] text-[11px] font-semibold uppercase ring-1 ring-inset ring-white/15">{row.side.slice(0, 1)}</span>}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{row.title}</span>
+                <span className="block truncate text-sm font-medium">{cover && row.mark ? "Hidden" : row.title}</span>
                 <span className="block text-[11px] text-white/35">{row.side} · {row.desk} · {ago(row.at)}</span>
               </span>
               <span className="shrink-0 text-right">
@@ -538,7 +594,7 @@ function Open({ row, className, children }: { row: TapeRow; className: string; c
       <Link to="/invest/name/$symbol" params={{ symbol: row.symbol }} className={className}>{children}</Link>
     );
   }
-  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : ({ desk: "spot" } as const);
+  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : row.group === "crypto" ? ({ desk: "tape" } as const) : ({ desk: "spot" } as const);
   return (
     <Link to="/invest" search={search} className={className}>{children}</Link>
   );
@@ -550,9 +606,24 @@ function heldRows(pic: Picture | null, tape: TapeRow[]): Held[] {
   if (!pic) return [];
   const byMint = new Map(tape.map((row) => [row.mint, row]));
   const out: Held[] = [];
+  const solMint = "So11111111111111111111111111111111111111112";
   if (pic.sol > 0) {
-    const sol = tape.find((row) => row.symbol === "SOL");
-    if (sol) out.push({ ...sol, ui: pic.sol, usd: pic.solUsd });
+    const sol = tape.find((row) => row.symbol === "SOL") ?? byMint.get(solMint);
+    out.push({
+      symbol: "SOL",
+      mint: sol?.mint || solMint,
+      group: "crypto",
+      price: sol?.price || (pic.sol > 0 ? pic.solUsd / pic.sol : 0),
+      change: sol?.change || 0,
+      ui: pic.sol,
+      usd: pic.solUsd,
+    });
+  }
+  if (pic.usdc > 0) {
+    out.push({ symbol: "USDC", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", group: "crypto", price: 1, change: 0, ui: pic.usdc, usd: pic.usdc });
+  }
+  if (pic.phantomCash > 0) {
+    out.push({ symbol: "CASH", mint: "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH", group: "crypto", price: 1, change: 0, ui: pic.phantomCash, usd: pic.phantomCash });
   }
   for (const line of pic.lines) {
     if (!(line.ui > 0)) continue;
@@ -662,6 +733,26 @@ function dayMove(pic: Picture | null, tape: TapeRow[]): number | null {
     any = true;
   }
   return any ? Math.round(sum * 100) / 100 : null;
+}
+
+async function tapeFromPhone(): Promise<TapeRow[]> {
+  const chunks: Array<typeof UNIVERSE> = [];
+  for (let i = 0; i < UNIVERSE.length; i += 20) chunks.push(UNIVERSE.slice(i, i + 20));
+  const rows: TapeRow[] = [];
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const response = await fetch(`https://lite-api.jup.ag/price/v3?ids=${chunk.map((name) => name.mint).join(",")}`, {
+        headers: { accept: "application/json" },
+      });
+      if (!response.ok) return;
+      const body = (await response.json()) as Record<string, { usdPrice?: number; priceChange24h?: number }>;
+      for (const name of chunk) {
+        const price = Number(body[name.mint]?.usdPrice) || 0;
+        if (price > 0) rows.push({ ...name, price, change: Number(body[name.mint]?.priceChange24h) || 0 });
+      }
+    }),
+  );
+  return rows;
 }
 
 function money(n: number) {

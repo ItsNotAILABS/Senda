@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MarkFace } from "@/components/holding-cards";
+import { NameTicket } from "@/components/name-ticket";
 import { CommodityBook } from "@/components/commodity-book";
 import { HlTicket } from "@/components/hl-ticket";
 import { KalshiTape } from "@/components/kalshi-tape";
-import { MarketBrief } from "@/components/market-brief";
 import { NativeBoard } from "@/components/native-board";
 import { OfferingBook } from "@/components/offering-book";
 import { OstiumBook } from "@/components/ostium-book";
@@ -16,10 +16,13 @@ import { RayBoard } from "@/components/ray-board";
 import { EquityMount, PreMount } from "@/components/trade-mounts";
 import { UsBoard } from "@/components/us-board";
 import { WorldDesk } from "@/components/world-desk";
+import { useCoins } from "@/components/coin-ticker";
 import type { LiveCoin } from "@/lib/coin-tape";
 import type { HouseListing } from "@/lib/sol-house";
 import type { Headline } from "@/lib/wire";
 import { loadPulse, type TapeRow } from "@/lib/universe";
+import { type TapeRow as JupRow } from "@/lib/world-book";
+import { tapeNow, watchTape } from "@/lib/live-tape";
 import { cn } from "@/lib/utils";
 
 type Lens = "trending" | "up" | "down" | "stocks" | "names" | "news";
@@ -44,8 +47,12 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
   const [pick, setPick] = useState("");
   const [q, setQ] = useState("");
   const [source, setSource] = useState("All");
-  const [cap, setCap] = useState(24);
+  const [cap, setCap] = useState(48);
   const [tape, setTape] = useState<TapeRow[]>([]);
+  const [wide, setWide] = useState<JupRow[]>(() => tapeNow());
+  const liveCoins = useCoins();
+  const [waited, setWaited] = useState(false);
+  const focusRef = useRef<HTMLDivElement>(null);
   const query = q.trim().toLowerCase();
   const names = house.filter((row) => row.last > 0 && row.venue === "prestocks");
   const stocks = tape.filter((row) => row.group === "listed" && row.price > 0);
@@ -55,19 +62,39 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
     loadPulse()
       .then((pulse) => live && setTape(pulse.rows))
       .catch(() => live && setTape([]));
+    const stop = watchTape((rows) => {
+      if (live) setWide(rows);
+    });
     return () => {
       live = false;
+      stop();
     };
   }, []);
-  const coinRows = useMemo(
-    () =>
-      coins
-        .filter((row) => row.price > 0)
-        .filter((row) => !query || `${row.symbol} ${row.name}`.toLowerCase().includes(query))
-        .filter((row) => (lens === "up" ? row.change > 0 : lens !== "down" || row.change < 0))
-        .sort((a, b) => (lens === "trending" || lens === "stocks" || lens === "names" ? Math.abs(b.change) - Math.abs(a.change) : b.change - a.change)),
-    [coins, query, lens],
-  );
+  useEffect(() => {
+    if (coins.length || liveCoins.length) return;
+    const id = window.setTimeout(() => setWaited(true), 6000);
+    return () => window.clearTimeout(id);
+  }, [coins.length, liveCoins.length]);
+  useEffect(() => {
+    if (!pick || lens === "news") return;
+    focusRef.current?.scrollIntoView({ block: "start" });
+  }, [pick, lens]);
+  const coinBook = liveCoins.length ? liveCoins : coins;
+  const cryptoRows = useMemo(() => {
+    const base: JupRow[] = wide.length
+      ? wide
+      : coinBook
+          .filter((row) => row.price > 0)
+          .map((row) => ({ id: row.id, symbol: row.symbol, name: row.name, price: row.price, change: row.change, icon: row.icon, volume: undefined }));
+    return base
+      .filter((row) => !query || `${row.symbol} ${row.name}`.toLowerCase().includes(query))
+      .filter((row) => (lens === "up" ? (row.change ?? 0) > 0 : lens === "down" ? (row.change ?? 0) < 0 : true))
+      .sort((a, b) => {
+        if (lens === "up") return (b.change ?? 0) - (a.change ?? 0);
+        if (lens === "down") return (a.change ?? 0) - (b.change ?? 0);
+        return (b.volume ?? 0) - (a.volume ?? 0);
+      });
+  }, [wide, coinBook, query, lens]);
   const stockRows = useMemo(
     () =>
       stocks
@@ -85,7 +112,6 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
     [names, query, lens],
   );
   const headlines = news.filter((row) => (source === "All" || row.source === source) && (!query || row.title.toLowerCase().includes(query)));
-  const shownCoins = coinRows.slice(0, cap);
   const shownStocks = stockRows.slice(0, cap);
   const shownNames = nameRows.slice(0, cap);
 
@@ -93,11 +119,14 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
     <div className="px-4 pt-3 pb-8">
       <header>
         <h1 className="text-[32px] font-semibold tracking-tight">Markets</h1>
+        <p className="mt-1 max-w-md text-sm leading-snug text-white/50">
+          {(wide.length || coinBook.length).toLocaleString("en-US")} names on this load. Coins, stocks, pre-IPO, perps, FX, predictions. Open a name for the chart, the volume, and the ticket.
+        </p>
       </header>
       <div className="mt-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(
           [
-            ["trending", "Global"],
+            ["trending", "Crypto"],
             ["stocks", "Stocks"],
             ["up", "Gainers"],
             ["down", "Losers"],
@@ -140,7 +169,14 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
       {book === "desk" ? (
         <>
           <input value={q} onChange={(e) => { setQ(e.target.value); setCap(24); }} placeholder="Search a name" className="mt-3 min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none" />
-          {lens === "news" ? (
+          {pick && lens !== "news" ? (
+            <div ref={focusRef} className="mt-3 scroll-mt-3">
+              <button type="button" onClick={() => setPick("")} className="min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">
+                Back to markets
+              </button>
+              <Focus lens={lens === "stocks" ? "names" : lens} pick={pick} onClose={() => setPick("")} coins={cryptoRows.map((row) => ({ id: row.id, symbol: row.symbol, name: row.name, price: row.price || 0, change: row.change || 0, icon: row.icon || "", decimals: 0, liq: row.liquidity, volume: row.volume }))} names={lens === "stocks" ? stocksAsHouse(stockRows) : nameRows} />
+            </div>
+          ) : lens === "news" ? (
             <section className="mt-3">
               <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
                 {sources.map((id) => (
@@ -190,29 +226,25 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
             />
           ) : (
             <QuoteList
-              rows={shownCoins.map((row) => ({
+              rows={cryptoRows.slice(0, cap).map((row) => ({
                 key: row.id,
                 symbol: row.symbol,
                 name: row.name,
                 mint: row.id,
                 icon: row.icon,
-                price: px(row.price),
+                price: px(row.price || 0),
                 change: row.change,
+                volume: row.volume,
               }))}
-              empty="Jupiter has not returned this tape."
+              empty={wide.length || coinBook.length || !waited ? "Pulling the tape." : "Jupiter has not returned this tape."}
               onOpen={setPick}
               active={pick}
             />
           )}
-          {lens !== "news" && ((lens === "stocks" ? stockRows.length : lens === "names" ? nameRows.length : coinRows.length) > cap) ? (
+          {!pick && lens !== "news" && ((lens === "stocks" ? stockRows.length : lens === "names" ? nameRows.length : cryptoRows.length) > cap) ? (
             <button type="button" onClick={() => setCap((n) => n + 24)} className="mt-3 min-h-11 w-full rounded-full bg-white/10 text-sm font-semibold">
               Show more
             </button>
-          ) : null}
-          {pick && lens !== "news" ? (
-            <div className="mt-4">
-              <Focus lens={lens === "stocks" ? "names" : lens} pick={pick} coins={coinRows} names={lens === "stocks" ? stocksAsHouse(stockRows) : nameRows} news={news} />
-            </div>
           ) : null}
         </>
       ) : null}
@@ -235,6 +267,13 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
       {book === "poly" ? <PolyTape /> : null}
     </div>
   );
+}
+
+function compactVol(n: number) {
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B vol`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M vol`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(0)}K vol`;
+  return `$${Math.round(n)} vol`;
 }
 
 function stocksAsHouse(rows: TapeRow[]): HouseListing[] {
@@ -266,22 +305,22 @@ function QuoteList({
   onOpen,
   active,
 }: {
-  rows: { key: string; symbol: string; name: string; mint: string; icon?: string; price: string; change: number | null }[];
+  rows: { key: string; symbol: string; name: string; mint: string; icon?: string; price: string; change: number | null; volume?: number }[];
   empty: string;
   onOpen: (key: string) => void;
   active: string;
 }) {
   return (
-    <ul className="mt-3 overflow-hidden rounded-2xl bg-white/[0.04]">
+    <ul className="mt-3 overflow-hidden rounded-2xl glass">
       {rows.map((row) => {
         const down = (row.change ?? 0) < 0;
         return (
           <li key={row.key} className="border-b border-white/10 last:border-0">
-            <button type="button" onClick={() => onOpen(row.key)} className={cn("flex w-full items-center gap-3 px-3 py-3 text-left", active === row.key && "bg-white/[0.05]")}>
+            <button type="button" onClick={() => onOpen(row.key)} className={cn("flex w-full items-center gap-3 px-3 py-3 text-left", active === row.key && "glass")}>
               <MarkFace icon={row.icon} symbol={row.symbol} mint={row.mint} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[16px] font-semibold">{row.symbol}</span>
-                <span className="block truncate text-[12px] text-white/45">{row.name}</span>
+                <span className="block truncate text-[12px] text-white/45">{row.name}{row.volume ? ` · ${compactVol(row.volume)}` : ""}</span>
               </span>
               <span className="text-right">
                 <span className="block font-mono text-[16px] tabular-nums">{row.price}</span>
@@ -298,32 +337,16 @@ function QuoteList({
   );
 }
 
-function Focus({ lens, pick, coins, names, news }: { lens: Lens; pick: string; coins: LiveCoin[]; names: HouseListing[]; news: Headline[] }) {
+function Focus({ lens, pick, coins, names, onClose }: { lens: Lens; pick: string; coins: (LiveCoin & { volume?: number })[]; names: HouseListing[]; onClose: () => void }) {
   if (lens === "names") {
-    const row = names.find((item) => item.mint === pick) ?? names[0];
-    if (!row) return null;
-    return (
-      <MarketBrief
-        symbol={row.symbol}
-        name={row.name}
-        mint={row.mint}
-        price={row.last}
-        change={row.change24h == null ? null : row.change24h * 100}
-        note={row.sector || "PreStock"}
-        image={row.image}
-        news={news}
-        stats={[
-          row.mark > 0 ? { label: "Mark", value: `$${row.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}` } : null,
-          row.liquidity > 0 ? { label: "Liquidity", value: `$${row.liquidity.toLocaleString("en-US", { maximumFractionDigits: 0 })}` } : null,
-          row.holders > 0 ? { label: "Holders", value: row.holders.toLocaleString("en-US") } : null,
-          row.valuation > 0 ? { label: "Valuation", value: `$${row.valuation.toLocaleString("en-US", { maximumFractionDigits: 0 })}` } : null,
-        ].filter((item): item is { label: string; value: string } => Boolean(item))}
-      />
-    );
+    const row = names.find((item) => item.mint === pick);
+    if (!row) return <p className="mt-3 text-sm text-white/50">That name is not on this list.</p>;
+    const ch = row.change24h == null ? null : Math.abs(row.change24h) <= 2 ? row.change24h * 100 : row.change24h;
+    return <NameTicket mint={row.mint} symbol={row.symbol} title={row.name} price={row.last} change={ch} icon={row.image || undefined} onClose={onClose} />;
   }
-  const row = coins.find((item) => item.id === pick) ?? coins[0];
-  if (!row) return null;
-  return <MarketBrief symbol={row.symbol} name={row.name} mint={row.id} price={row.price} change={row.change} note="Jupiter" image={row.icon} news={news} />;
+  const row = coins.find((item) => item.id === pick);
+  if (!row) return <p className="mt-3 text-sm text-white/50">That name is not on this list.</p>;
+  return <NameTicket mint={row.id} volume={row.volume} symbol={row.symbol} title={row.name} price={row.price} change={row.change} icon={row.icon} onClose={onClose} />;
 }
 
 function NameList({ rows, onOpen }: { rows: HouseListing[]; onOpen: (mint: string) => void }) {

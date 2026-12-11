@@ -1,3 +1,4 @@
+import { Buffer } from "buffer";
 import { useEffect, useMemo, useState } from "react";
 import { PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { toast } from "sonner";

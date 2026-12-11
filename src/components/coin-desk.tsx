@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BookLine } from "@/components/book-line";
 import { coinPx, useCoins } from "@/components/coin-ticker";
 import { PrintChart } from "@/components/print-chart";
 import { SolBook } from "@/components/sol-book";
+import { checkBook, type BookVerdict } from "@/lib/book-check";
 import { USDC } from "@/lib/jup-exec";
-import { signRoute } from "@/lib/jup-sign";
+import { quoteRoute, signRoute } from "@/lib/jup-sign";
+import { readMintFlags } from "@/lib/mint-flags";
 import type { LiveCoin } from "@/lib/coin-tape";
 import { connectPhantom, phantomProvider } from "@/lib/phantom";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -19,8 +22,82 @@ export function CoinDesk() {
   const [pick, setPick] = useState("");
   const [usd, setUsd] = useState<(typeof SIZES)[number]>(5);
   const [busy, setBusy] = useState("");
+  const [verdict, setVerdict] = useState<BookVerdict | null>(null);
+  const [quoteWait, setQuoteWait] = useState(false);
   const sol = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
   const coin = rows.find((row) => row.id === pick) ?? rows[0] ?? null;
+
+  const quoteKey = useRef("");
+
+  useEffect(() => {
+    if (!coin || !(usd > 0)) {
+      setVerdict(null);
+      return;
+    }
+    const key = `${coin.id}:${usd}`;
+    if (quoteKey.current !== key) {
+      quoteKey.current = key;
+      setVerdict(null);
+      setQuoteWait(true);
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void Promise.all([
+        quoteRoute({
+          inputMint: USDC,
+          outputMint: coin.id,
+          amountRaw: Math.round(usd * 1_000_000),
+          outDecimals: coin.decimals,
+        }),
+        readMintFlags(coin.id),
+      ])
+        .then(([q, flags]) => {
+          if (!live) return;
+          setVerdict(
+            checkBook({
+              inMint: USDC,
+              outMint: coin.id,
+              inRaw: q.inAmount,
+              outRaw: q.outAmount,
+              minRaw: q.otherAmountThreshold || q.outAmount,
+              inDecimals: 6,
+              outDecimals: coin.decimals,
+              impactPct: q.impact,
+              slippageBps: 100,
+              shownIn: usd,
+              mark: coin.price > 0 ? coin.price : undefined,
+              symbol: coin.symbol,
+              paused: flags.paused,
+              frozenDefault: flags.frozenDefault,
+              fees: flags.fees,
+            }),
+          );
+        })
+        .catch((error: unknown) => {
+          if (!live) return;
+          const line = error instanceof Error ? error.message : "No quote.";
+          setVerdict({
+            ok: false,
+            code: "EMPTY_OUT",
+            line,
+            warn: "",
+            checks: 1,
+            inRaw: "0",
+            outRaw: "0",
+            minRaw: "0",
+            netRaw: "0",
+            feeRaw: "0",
+            impactPct: 0,
+            slippageBps: 100,
+          });
+        })
+        .finally(() => live && setQuoteWait(false));
+    }, 280);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [coin, usd]);
 
   async function owner() {
     const live = phantomProvider()?.publicKey?.toString();
@@ -81,7 +158,7 @@ export function CoinDesk() {
                 ${n}
               </button>
             ))}
-            <button type="button" disabled={busy !== ""} onClick={() => void trade(coin, "buy")} className="min-h-10 rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-40">
+            <button type="button" disabled={busy !== "" || verdict?.ok === false} onClick={() => void trade(coin, "buy")} className="min-h-10 rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-40">
               {busy === "buy" ? "…" : `Buy $${usd}`}
             </button>
             <button type="button" disabled={busy !== ""} onClick={() => void trade(coin, "sell")} className="min-h-10 rounded-full border border-white/15 px-4 text-sm font-semibold disabled:opacity-40">
@@ -90,6 +167,8 @@ export function CoinDesk() {
           </div>
         </div>
       ) : null}
+      {coin && verdict ? <BookLine ok={verdict.ok} line={verdict.line} warn={verdict.warn} /> : null}
+      {coin && quoteWait && !verdict ? <p className="text-xs text-white/45">Checking this size.</p> : null}
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {rows.map((row) => (
           <li key={row.id}>

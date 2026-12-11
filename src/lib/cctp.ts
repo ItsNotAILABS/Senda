@@ -1,4 +1,4 @@
-/** Circle CCTP v2. Phantom's Ethereum provider mints on Ethereum and Base. Arbitrum is an export. */
+import { PublicKey } from "@solana/web3.js";
 
 export const MESSENGER = "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d";
 export const TRANSMITTER = "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64";
@@ -116,6 +116,20 @@ export function encodeReceive(message: string, attestation: string): string {
   return `${RECEIVE}${word(msgOff)}${word(attOff)}${word(BigInt(msg.length))}${bytesHex(msg)}${msgPad}${word(BigInt(att.length))}${bytesHex(att)}${attPad}`;
 }
 
+export function solanaMintRecipient(address: string): string {
+  try {
+    const bytes = new PublicKey(address.trim()).toBytes();
+    return Buffer.from(bytes).toString("hex");
+  } catch {
+    throw new Error("Paste the Solana address that should receive the USDC. Nothing was burned.");
+  }
+}
+
+export function encodeBurnSolana(amount: bigint, mintRecipient: string, burnToken: string): string {
+  if (!/^[0-9a-f]{64}$/.test(mintRecipient)) throw new Error("The Solana recipient has to be 32 bytes.");
+  return `${BURN}${word(amount)}${word(5n)}${mintRecipient}${addrWord(burnToken)}${word(0n)}${word(0n)}${word(2000n)}`;
+}
+
 export function encodeBurn(amount: bigint, destinationDomain: number, mintRecipient: string, burnToken: string): string {
   return `${BURN}${word(amount)}${word(BigInt(destinationDomain))}${addrWord(mintRecipient)}${addrWord(burnToken)}${word(0n)}${word(0n)}${word(2000n)}`;
 }
@@ -186,9 +200,21 @@ export async function burnUsdc(input: {
 }): Promise<CctpResult> {
   const source = cctpDomain(input.source);
   const dest = cctpDomain(input.destination);
-  if (dest.id === "solana") throw new Error("A Solana recipient is not this 0x field. Burn on Solana from Send, then mint onto Ethereum or Base here.");
   if (dest.domain === source.domain) throw new Error("Pick a different destination.");
   const amount = units(input.usd);
+  if (dest.id === "solana") {
+    const mintRecipient = solanaMintRecipient(input.recipient);
+    const data = encodeBurnSolana(amount, mintRecipient, source.usdc);
+    return {
+      kind: "export",
+      why: "The Solana mint is not submitted from this desk. Sending this burn would leave the USDC until that mint lands, so nothing was sent.",
+      chainId: source.chainId,
+      calls: [
+        { to: source.usdc, data: encodeApprove(MESSENGER, amount), note: "approve TokenMessengerV2" },
+        { to: MESSENGER, data, note: "depositForBurn toward Solana domain 5" },
+      ],
+    };
+  }
   const data = encodeBurn(amount, dest.domain, input.recipient, source.usdc);
   const approve = encodeApprove(MESSENGER, amount);
   if (!source.mintInApp) {

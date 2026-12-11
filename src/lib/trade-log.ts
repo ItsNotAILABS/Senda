@@ -23,6 +23,8 @@ export type TradeFill = {
   paidAsset?: string;
   /** What the output side was denominated in. USDC on a sell, the token on a buy. */
   receivedAsset?: string;
+  /** Swap desk title, for example SOL → USDC. A buy or a sell leaves this empty. */
+  title?: string;
   /** Fill price in dollars per token received. */
   executed?: number;
   /** Screen price the ticket showed before the route. */
@@ -51,7 +53,13 @@ export function listTrades(): TradeFill[] {
 }
 
 export function rememberTrade(row: Omit<TradeFill, "at">) {
-  const next: TradeFill = { ...row, at: Date.now() };
+  const prior = listTrades().find((r) => r.signature === row.signature);
+  const next: TradeFill = { ...(prior ?? { at: 0, symbol: "", side: "buy", usd: 0, mint: "", signature: row.signature }), at: prior?.at || Date.now() };
+  for (const [key, value] of Object.entries(row)) {
+    if (value === undefined || value === "") continue;
+    (next as unknown as Record<string, unknown>)[key] = value;
+  }
+  if (prior?.symbol && prior.symbol !== "Token" && row.mint && row.symbol === row.mint.slice(0, 4)) next.symbol = prior.symbol;
   const rows = [next, ...listTrades().filter((r) => r.signature !== row.signature)].slice(0, 80);
   try {
     localStorage.setItem(KEY, JSON.stringify(rows));
@@ -66,6 +74,27 @@ export function fileFill(row: Omit<TradeFill, "at"> & { owner?: string }) {
   rememberTrade(row);
   if (row.owner) invalidateChain(row.owner);
   if (row.side === "buy" && row.mint && !SKIP_WATCH.has(row.mint)) void showInPhantom(row.mint);
+  if (row.owner) watchSpend(row.signature, row.owner, row);
+}
+
+function watchSpend(signature: string, owner: string, row: Omit<TradeFill, "at">) {
+  void (async () => {
+    const { readSolSpend } = await import("@/lib/fill-cost");
+    for (let i = 0; i < 8; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, i === 0 ? 900 : 1600));
+      const spend = await readSolSpend(signature, owner).catch(() => null);
+      if (!spend) continue;
+      rememberTrade({
+        ...row,
+        signature,
+        solFee: spend.fee,
+        solRent: spend.rent,
+        solTotal: spend.total,
+        ataNew: spend.ataNew,
+      });
+      return;
+    }
+  })();
 }
 
 /** Dollars this browser has signed. Another device, and another person, are not in this number. */

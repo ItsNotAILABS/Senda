@@ -1,17 +1,25 @@
 import { useMemo, useState } from "react";
 import { addressRisk } from "@/lib/address-risk";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowDownLeft, ArrowUpRight, Bluetooth, Link2, Plus, RefreshCw } from "lucide-react";
 import { AddMoneyScreen } from "@/components/add-money";
 import { FundRails } from "@/components/fund-rails";
+import { SendaWallet } from "@/components/senda-wallet";
 import { OutRails } from "@/components/out-rails";
 import { MoneyJumps } from "@/components/money-jumps";
 import { BitsoDesk } from "@/components/bitso-desk";
+import { LatamNote } from "@/components/latam-note";
 import { MexicoSend } from "@/components/mexico-send";
+import { MxnbCard } from "@/components/mxnb-card";
 import { MoveWidget } from "@/components/move-widget";
 import { ClearStrip } from "@/components/clear-strip";
 import { MoneyBar } from "@/components/money-bar";
 import { MoneyLife } from "@/components/money-life";
+import { TransferAgent } from "@/components/transfer-agent";
+import { PayServices } from "@/components/pay-services";
+import { PersonSend } from "@/components/person-send";
+import { PrivateRail } from "@/components/private-rail";
 import { SpaceDesk } from "@/components/space-desk";
 import { NearbyDesk } from "@/components/nearby-desk";
 import { TabLead } from "@/components/tab-lead";
@@ -68,7 +76,7 @@ function payAgainRows(txs: Tx[], contacts: Contact[]) {
   return rows;
 }
 
-export type SendPage = PayAct | "activity" | "pockets" | "space" | "mexico";
+export type SendPage = PayAct | "activity" | "pockets" | "space" | "mexico" | "shop";
 
 export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: string; initialFrom?: string; page?: SendPage }) {
   const lone = Boolean(page);
@@ -79,6 +87,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
         ? (initialAct as PayAct)
         : "send";
   const [act, setAct] = useState<PayAct>(start);
+  const [lane, setLane] = useState<"person" | "fund" | "move">("person");
   const [pocket, setPocket] = useState<Ccy | null>(null);
   const w = useWallet();
   const fromInit = CCYS.includes(initialFrom as Ccy) ? (initialFrom as Ccy) : "USD";
@@ -110,29 +119,33 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
         <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Mexico</p>
           <h2 className="mt-1 text-xl font-semibold">USDC, quoted in pesos.</h2>
-          <p className="mt-1 text-sm text-muted">You sign a Solana send. It is not a CLABE, a SPEI, or cash at a store.</p>
-          <div className="mt-4">
+          <p className="mt-1 text-sm text-muted">You sign a Solana send. It is not a CLABE, a SPEI, or cash at a store. MXNB is a different mint, and it is empty.</p>
+          <div className="mt-4 space-y-4">
             <MexicoSend owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
+            <LatamNote />
+            <PrivateRail rail="Mexico" />
+            <MxnbCard />
           </div>
         </section>
       ) : null}
 
-      {page !== "mexico" && (!lone || (page !== "space" && page !== "pockets" && page !== "activity")) ? (
-      <section className={cn("rounded-[22px] border border-white/10 bg-[#10131c]", act === "nearby" ? "py-4" : "p-5")}>
-        {act === "send" ? (
-          <div className="space-y-6">
-            <MoneyLife />
-            <MoveWidget owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
-            <BitsoDesk owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
-            <SendForm w={w} />
+      {page === "shop" ? (
+        <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
+          <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Shop</p>
+          <h2 className="mt-1 text-xl font-semibold">USDC at the counter.</h2>
+          <p className="mt-1 text-sm text-muted">Make a bill, or pay one. A clock can kill the bill. A tip rides in the same signature. It is not a card, and it is not a second balance.</p>
+          <div className="mt-4">
+            <MoneyLife start="qr" only />
           </div>
-        ) : null}
-        {act === "chain" ? <ChainPay w={w} /> : null}
-        {act === "nearby" ? <NearbyDesk /> : null}
-        {act === "request" ? <RequestForm w={w} /> : null}
-        {act === "exchange" ? <ExchangeForm key={pocket ?? fromInit} w={w} fromInit={pocket ?? fromInit} /> : null}
-        {act === "add" ? <AddForm w={w} /> : null}
-        <div className={cn("flex flex-wrap gap-2", act === "nearby" ? "px-4 pt-2" : "mt-4 border-t border-white/10 pt-3", lone && "hidden")}>
+          <div className="mt-4">
+            <PrivateRail rail="Shop" />
+          </div>
+        </section>
+      ) : null}
+
+      {page !== "mexico" && page !== "shop" && (!lone || (page !== "space" && page !== "pockets" && page !== "activity")) ? (
+      <section className={cn("rounded-[22px] border border-white/10 bg-[#10131c]", act === "nearby" ? "py-4" : "p-5")}>
+        <div className={cn("flex flex-wrap gap-2", act === "nearby" ? "px-4" : "", lone && "hidden")}>
           {ACTS.map((a) => {
             const Icon = a.icon;
             const on = act === a.id;
@@ -152,6 +165,73 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
             );
           })}
         </div>
+        {act === "send" ? (
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {([
+                ["person", "Person"],
+                ["fund", "Fund a wallet"],
+                ["move", "Rails"],
+              ] as const).map(([id, label]) => (
+                <button key={id} type="button" onClick={() => setLane(id)} className={cn("min-h-10 rounded-full px-4 text-sm font-semibold", lane === id ? "bg-white text-black" : "border border-white/15")}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {lane === "person" ? (
+              <>
+                <PersonSend />
+                <PayServices rail="Send" />
+                <TransferAgent
+                  surface="send"
+                  owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""}
+                  pocket={w.w.balances.USDC || 0}
+                />
+                <SendForm w={w} />
+              </>
+            ) : null}
+            {lane === "fund" ? (
+              <>
+                <FundRails />
+                <SendaWallet />
+              </>
+            ) : null}
+            {lane === "move" ? (
+              <>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Link to="/wallet" className="rounded-2xl border border-white/10 px-4 py-3">
+                    <p className="text-[11px] uppercase tracking-[0.14em] text-[#d7e36a]">Swap</p>
+                    <p className="mt-1 text-sm font-semibold">Trade a token</p>
+                  </Link>
+                  <Link to="/payments/network" className="rounded-2xl border border-white/10 px-4 py-3">
+                    <p className="text-[11px] uppercase tracking-[0.14em] text-[#d7e36a]">Move</p>
+                    <p className="mt-1 text-sm font-semibold">Pick the rail</p>
+                  </Link>
+                  <Link to="/private" className="rounded-2xl border border-white/10 px-4 py-3">
+                    <p className="text-[11px] uppercase tracking-[0.14em] text-[#d7e36a]">Private</p>
+                    <p className="mt-1 text-sm font-semibold">Bearer or a note</p>
+                  </Link>
+                </div>
+                <Link to="/payments/house" className="block rounded-[22px] border border-white/10 bg-black/20 px-4 py-3">
+                  <p className="text-[11px] tracking-[0.16em] text-accent uppercase">House rails</p>
+                  <p className="mt-1 text-sm font-semibold">Mexico, Guatemala, El Salvador, and the US</p>
+                </Link>
+                <Link to="/payments/rails" className="block rounded-[22px] border border-white/10 bg-black/20 px-4 py-3">
+                  <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Cash rails</p>
+                  <p className="mt-1 text-sm font-semibold">Western Union and MoneyGram</p>
+                </Link>
+                <MoneyLife />
+                <MoveWidget owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
+                <BitsoDesk owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        {act === "chain" ? <ChainPay w={w} /> : null}
+        {act === "nearby" ? <div className="space-y-4"><NearbyDesk /><div className="px-4"><PrivateRail rail="Nearby" /></div></div> : null}
+        {act === "request" ? <div className="space-y-4"><RequestForm w={w} /><PrivateRail rail="Request" /></div> : null}
+        {act === "exchange" ? <ExchangeForm key={pocket ?? fromInit} w={w} fromInit={pocket ?? fromInit} /> : null}
+        {act === "add" ? <AddForm w={w} /> : null}
       </section>
       ) : null}
 
@@ -178,7 +258,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
                     }}
                     className="flex w-full items-center gap-3 px-4 py-3 text-left"
                   >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/[0.06] font-mono text-[11px]">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full glass font-mono text-[11px]">
                       {meta.flag}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -290,7 +370,7 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
 
   return (
     <div>
-      <p className="text-sm text-muted">USDC leaves the wallet you connect and lands in theirs. You sign. Senda does not hold it.</p>
+      <p className="text-sm text-muted">USDC leaves the wallet you connect. You sign that. If the wallet is short the network fee, a little spare USDC is converted to SOL first.</p>
       <label className="mt-4 block">
         <span className="text-[11px] tracking-[0.14em] text-subtle uppercase">Amount</span>
         <div className="mt-1 flex items-baseline gap-1">
@@ -301,7 +381,7 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
             onChange={(e) => onAmount(e.target.value)}
             aria-label="Amount"
             placeholder="0"
-            className="min-h-14 w-full bg-transparent font-mono text-5xl tabular-nums tracking-tight outline-none placeholder:text-white/20"
+            className="senda-amount min-h-14 w-full bg-transparent font-mono text-5xl tabular-nums tracking-tight outline-none placeholder:text-white/20"
           />
         </div>
         <p className="font-mono text-xs text-subtle">USDC</p>
@@ -446,14 +526,14 @@ function SendForm({ w }: { w: ReturnType<typeof useWallet> }) {
       <label className="block">
         <span className="text-[11px] tracking-[0.14em] text-subtle uppercase">Amount</span>
         <div className="mt-1 flex items-end gap-3">
-          {ccy === "USD" ? <span className="mb-1 font-mono text-5xl tabular-nums tracking-tight">$</span> : null}
+          {ccy === "USD" ? <span key={raw} className="senda-amount mb-1 font-mono text-5xl tabular-nums tracking-tight">$</span> : null}
           <input
             inputMode="decimal"
             value={raw}
             onChange={(e) => setRaw(e.target.value.replace(/[^0-9.]/g, ""))}
             placeholder="0"
             aria-label="Amount"
-            className="min-h-14 w-full bg-transparent font-mono text-5xl tabular-nums tracking-tight outline-none placeholder:text-white/20"
+            className="senda-amount min-h-14 w-full bg-transparent font-mono text-5xl tabular-nums tracking-tight outline-none placeholder:text-white/20"
           />
           <select
             value={ccy}
@@ -675,6 +755,7 @@ function AddForm({ w }: { w: ReturnType<typeof useWallet> }) {
     <div className="flex flex-col gap-4">
       <MoneyJumps here="/payments/add" />
       <FundRails />
+      <SendaWallet />
       <div className="rounded-2xl border border-white/10 p-4">
         <p className="text-sm font-semibold">Browser pocket</p>
         <p className="mt-1 text-xs text-muted">This number stays in this browser. It is not a bank deposit and it does not buy USDC. The pocket holds {formatMoney(w.w.balances.USD || 0)}. MoonPay, above, is the cash that lands on the wallet.</p>

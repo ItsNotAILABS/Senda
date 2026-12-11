@@ -3,19 +3,13 @@
 import bs58 from "bs58";
 import nacl from "tweetnacl";
 
-export type MobileWallet = "phantom" | "solflare";
+export type MobileWallet = "phantom" | "solflare" | "backpack" | "okx" | "trust" | "coinbase-sol";
 
 const SECRET = "senda.mobile.dapp.v1";
 const SESSION = "senda.mobile.session.v1";
 const PENDING = "senda.mobile.pending.v1";
 const BACK = "senda.mobile.back.v1";
 const HINT = "senda.mobile.hint.v1";
-
-const HOST: Record<MobileWallet, string> = {
-  // phantom.app is the app link. phantom.com/ul/v1/connect is a KMS login and returns an OIDC error.
-  phantom: "https://phantom.app/ul/browse",
-  solflare: "https://solflare.com/ul/v1/browse",
-};
 
 export type SignJob =
   | { kind: "broadcast"; note: string }
@@ -36,13 +30,27 @@ type Pending = {
 
 export function isPhoneBrowser(): boolean {
   if (typeof navigator === "undefined") return false;
-  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) return true;
+  if (navigator.maxTouchPoints > 1) return true;
+  if (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) return true;
+  return false;
 }
 
 /** True when this page is already the wallet's in-app browser. Do not open another link from here. */
 export function insideWalletApp(): boolean {
+  if (typeof window !== "undefined") {
+    const w = window as unknown as {
+      phantom?: { solana?: unknown };
+      solana?: { isPhantom?: boolean };
+      backpack?: unknown;
+      okxwallet?: { solana?: unknown };
+      trustwallet?: { solana?: unknown };
+      coinbaseSolana?: unknown;
+    };
+    if (w.phantom?.solana || w.solana?.isPhantom || w.solflare || w.backpack || w.okxwallet?.solana || w.trustwallet?.solana || w.coinbaseSolana) return true;
+  }
   if (typeof navigator === "undefined") return false;
-  return /Phantom|Solflare|Backpack/i.test(navigator.userAgent);
+  return /Phantom|Solflare|Backpack|OKX|Trust/i.test(navigator.userAgent);
 }
 
 /** True when a Solana wallet has injected a signer into this page. */
@@ -53,8 +61,19 @@ export function injectedWallet(): boolean {
     solana?: { connect?: unknown };
     solflare?: { connect?: unknown };
     backpack?: { connect?: unknown };
+    okxwallet?: { solana?: { connect?: unknown } };
+    trustwallet?: { solana?: { connect?: unknown } };
+    coinbaseSolana?: { connect?: unknown };
   };
-  return Boolean(w.phantom?.solana?.connect || w.solflare?.connect || w.backpack?.connect || w.solana?.connect);
+  return Boolean(
+    w.phantom?.solana?.connect ||
+      w.solflare?.connect ||
+      w.backpack?.connect ||
+      w.okxwallet?.solana?.connect ||
+      w.trustwallet?.solana?.connect ||
+      w.coinbaseSolana?.connect ||
+      w.solana?.connect,
+  );
 }
 
 /** Opens this page inside the wallet app. Returns false when a signer is already here. */
@@ -100,6 +119,37 @@ function dappSecret(): Uint8Array {
   return pair.secretKey;
 }
 
+function dappPublic(): string {
+  return bs58.encode(nacl.box.keyPair.fromSecretKey(dappSecret()).publicKey);
+}
+
+const PUBLIC_ORIGIN = "https://senda.pocketnova.app";
+
+/** Same job as Phantom's browse link. phantom.app opens the app. phantom.com/ul/v1/connect is a login page, not this. */
+export function browseHref(wallet: MobileWallet, target = pageToOpen()): string {
+  const url = encodeURIComponent(target);
+  const ref = encodeURIComponent(PUBLIC_ORIGIN);
+  if (wallet === "phantom") return `https://phantom.app/ul/browse/${url}?ref=${ref}`;
+  if (wallet === "solflare") return `https://solflare.com/ul/v1/browse/${url}?ref=${ref}`;
+  if (wallet === "backpack") return `https://backpack.app/ul/v1/browse/${url}?ref=${ref}`;
+  if (wallet === "trust") return `https://link.trustwallet.com/open_url?coin_id=501&url=${url}`;
+  if (wallet === "coinbase-sol") return `https://go.cb-w.com/dapp?cb_url=${url}`;
+  return `okx://wallet/dapp/url?dappUrl=${url}`;
+}
+
+/** Phantom approves this app and sends the address back. That address is the account. */
+export function phantomConnectUrl(): string {
+  if (typeof localStorage === "undefined") return "https://phantom.app/ul/v1/connect";
+  const back = `${PUBLIC_ORIGIN}/wallets/app`;
+  const params = new URLSearchParams({
+    app_url: PUBLIC_ORIGIN,
+    redirect_link: back,
+    dapp_encryption_public_key: dappPublic(),
+    cluster: "mainnet-beta",
+  });
+  return `https://phantom.app/ul/v1/connect?${params.toString()}`;
+}
+
 export function mobileSession(): Session | null {
   if (typeof localStorage === "undefined") return null;
   try {
@@ -133,6 +183,11 @@ function rememberBack() {
   if (!location.pathname.startsWith("/wallets/app")) localStorage.setItem(BACK, here());
 }
 
+export function noteWalletReturn() {
+  if (typeof localStorage === "undefined") return;
+  rememberBack();
+}
+
 export function returnPath(): string {
   return localStorage.getItem(BACK) || "/wallets";
 }
@@ -150,22 +205,22 @@ function leave(url: string) {
 
 function pageToOpen(): string {
   const path = location.pathname.startsWith("/wallets/app") ? "/wallets" : `${location.pathname}${location.search}`;
-  return `${location.origin}${path}`;
+  return `https://senda.pocketnova.app${path}`;
+}
+
+export function phantomBrowseHref(path?: string): string {
+  const here = path ?? (typeof location === "undefined" ? "/" : `${location.pathname}${location.search}`);
+  const target = `https://senda.pocketnova.app${here.startsWith("/wallets/app") ? "/wallets" : here}`;
+  return browseHref("phantom", target);
 }
 
 /** Opens the wallet's own browser on this page. The buy signs there. No KMS connect link. */
 export function openWalletBrowser(wallet: MobileWallet) {
   if (insideWalletApp() || location.pathname.startsWith("/wallets/app")) return;
-  const host = location.hostname;
-  if (/grok|sandbox|preview/i.test(host)) {
-    throw new Error("This preview opens an X login inside Phantom. Connect on senda.pocketnova.app, or use the Phantom extension.");
-  }
-  const target = pageToOpen();
-  const ref = encodeURIComponent(location.origin);
-  leave(`${HOST[wallet]}/${encodeURIComponent(target)}?ref=${ref}`);
+  leave(browseHref(wallet));
 }
 
-/** Opens the wallet app on this page. The encrypted connect link is not used. */
+/** Opens the wallet app on this page. Signing happens on the injected provider, the same sheet as a normal confirm. */
 export function startMobileConnect(wallet: MobileWallet, _keepTx = false) {
   localStorage.removeItem(PENDING);
   openWalletBrowser(wallet);
@@ -182,9 +237,7 @@ export function startMobileSign(_bytes: Uint8Array, _job: SignJob) {
 
 /** Backpack has no Phantom-style sign link. The page opens inside the app, where the buy button can see the wallet. */
 export function openInsideBackpack() {
-  if (insideWalletApp()) return;
-  const url = pageToOpen();
-  leave(`https://backpack.app/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(location.origin)}`);
+  openWalletBrowser("backpack");
 }
 
 function readPending(): Pending | null {

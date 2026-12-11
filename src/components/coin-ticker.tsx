@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { loadCoins, type LiveCoin } from "@/lib/coin-tape";
+import { tapeNow, watchTape } from "@/lib/live-tape";
+import type { TapeRow } from "@/lib/world-book";
 import { cn } from "@/lib/utils";
 
 const URL = "https://lite-api.jup.ag/tokens/v2/toptraded/24h?limit=100";
@@ -9,6 +11,20 @@ const listeners = new Set<(rows: LiveCoin[]) => void>();
 let timer = 0;
 
 async function pullCoins() {
+  const fromBook = tapeNow().filter((row) => (row.price ?? 0) > 0).slice(0, 40);
+  if (fromBook.length) {
+    cache = fromBook.map((row) => ({
+      id: row.id,
+      symbol: row.symbol,
+      name: row.name,
+      price: row.price || 0,
+      change: row.change || 0,
+      icon: row.icon || "",
+      decimals: 6,
+    }));
+    listeners.forEach((fn) => fn(cache));
+    return;
+  }
   try {
     const res = await fetch(URL, { headers: { accept: "application/json" } });
     if (!res.ok) throw new Error("The coin tape did not come back.");
@@ -19,6 +35,7 @@ async function pullCoins() {
       icon?: string;
       usdPrice?: number;
       decimals?: number;
+      liquidity?: number;
       stats24h?: { priceChange?: number };
     }>;
     const rows: LiveCoin[] = [];
@@ -33,6 +50,7 @@ async function pullCoins() {
         change: Number(row.stats24h?.priceChange) || 0,
         icon: row.icon || "",
         decimals: Number.isFinite(Number(row.decimals)) ? Number(row.decimals) : 6,
+        liq: Number(row.liquidity) || 0,
       });
     }
     if (!rows.length) throw new Error("Empty tape.");
@@ -71,7 +89,24 @@ export function useCoins(): LiveCoin[] {
 }
 
 export function CoinTicker() {
-  const rows = useCoins();
+  const coins = useCoins();
+  const [tape, setTape] = useState<TapeRow[]>(() => tapeNow());
+  useEffect(() => watchTape(setTape), []);
+  const fromTape: LiveCoin[] = coins.length
+    ? []
+    : tape
+        .filter((row) => (row.price ?? 0) > 0)
+        .slice(0, 40)
+        .map((row) => ({
+          id: row.id,
+          symbol: row.symbol,
+          name: row.name,
+          price: row.price || 0,
+          change: row.change || 0,
+          icon: row.icon || "",
+          decimals: 6,
+        }));
+  const rows = coins.length ? coins : fromTape;
   const loop = rows.length ? [...rows, ...rows] : [];
   return (
     <div className="flex h-10 items-center gap-3 overflow-hidden border-y border-white/10 bg-black px-3">

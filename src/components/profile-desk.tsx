@@ -1,7 +1,10 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { BadgeBoard } from "@/components/badge-board";
 import { EsimDesk } from "@/components/esim-desk";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { pickOwner } from "@/lib/phantom";
+import { readKit } from "@/lib/profile-kit";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 function short(s: string): string {
@@ -16,10 +19,19 @@ export function ProfileDesk() {
   const fallback = user?.isDevFallback === true;
   const name = fallback ? "No account" : user?.displayName || "Signed out";
   const mail = fallback ? "" : user?.primaryEmail || "";
+  const [badge, setBadge] = useState("");
+  useEffect(() => {
+    const pull = () => setBadge(readKit().badge);
+    pull();
+    window.addEventListener("senda-kit", pull);
+    return () => window.removeEventListener("senda-kit", pull);
+  }, []);
   return (
     <main className="space-y-3 px-3 py-3 lg:px-4">
       <header className="flex items-start gap-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white text-sm font-semibold text-black">{fallback ? "—" : name.charAt(0).toUpperCase()}</span>
+        <span className="size-12 shrink-0 overflow-hidden rounded-2xl bg-white">
+          <img src={badge || "/markets/long.jpg"} alt="" className="size-full object-cover" />
+        </span>
         <div>
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</p>
           <h1 className="text-3xl tracking-tight">{name}</h1>
@@ -43,6 +55,7 @@ export function ProfileDesk() {
           Position is the wallet, not this chip
         </Link>
       </section>
+      <BadgeBoard />
       <EsimDesk />
     </main>
   );

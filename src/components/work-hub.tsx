@@ -5,6 +5,7 @@ import { connectPhantom } from "@/lib/phantom";
 import { payUsdc } from "@/lib/solana-pay";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { claimWork, listWork, markPaid, postWork, type Gig } from "@/lib/work-hub";
+import { SettledRead } from "@/components/settled-read";
 import { cn } from "@/lib/utils";
 
 const KINDS = [
@@ -90,7 +91,7 @@ export function WorkHub() {
     try {
       const who = await walletOf();
       const paid = await payUsdc({ owner: who, to, usd: gig.usd, memo: gig.title });
-      await markPaid({ data: { id: gig.id, signature: paid.signature } });
+      await markPaid({ data: { id: gig.id, signature: paid.signature, payer: who } });
       await reload();
       toast.success(`Paid. ${paid.signature.slice(0, 8)}…`);
     } catch (e) {
@@ -165,6 +166,8 @@ export function WorkHub() {
           </ul>
         </div>
       </div>
+
+      <SettledRead rows={gigs} />
 
       {paid.length > 0 ? (
         <div className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">

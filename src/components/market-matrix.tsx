@@ -4,7 +4,7 @@ import { evaluateMatrix, normalizeBars, type MatrixBar } from "@/lib/matrix-engi
 const color: Record<string, string> = {
   bull: "text-[#b6f36a] bg-[#b6f36a]/10 border-[#b6f36a]/20",
   bear: "text-[#ff7585] bg-[#ff7585]/10 border-[#ff7585]/20",
-  neutral: "text-white/65 bg-white/[0.04] border-white/10",
+  neutral: "text-white/65 glass border-white/10",
   caution: "text-amber-300 bg-amber-300/10 border-amber-300/20",
   blocked: "text-white/35 bg-white/[0.025] border-white/5",
 };

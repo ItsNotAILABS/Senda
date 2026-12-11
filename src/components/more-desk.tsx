@@ -12,8 +12,23 @@ import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 const CASH: { to: string; label: string; hint: string }[] = [
   { to: "/payments/add", label: "Add money", hint: "Card, bank, Apple Pay, USDC, SOL" },
   { to: "/payments", label: "Send", hint: "@tag, same cash" },
+  { to: "/chat", label: "Chat", hint: "A signed message to another Solana address" },
   { to: "/payments/nearby", label: "Nearby", hint: "Bluetooth, NFC, or a note" },
   { to: "/payments/exchange", label: "Exchange", hint: "Hold EUR, MXN, USDC, SOL" },
+  { to: "/global", label: "International", hint: "Mexico, Brazil, Nigeria, and the rails that are actually on" },
+];
+
+const SETTINGS: { to: string; label: string; hint: string }[] = [
+  { to: "/profile", label: "Profile", hint: "Name, badge, and the travel eSIM" },
+  { to: "/wallets", label: "Wallets", hint: "Phantom, Coffer, and the addresses that hold money" },
+  { to: "/legal", label: "Privacy", hint: "What stays on this device, and what a signature puts on Solana" },
+  { to: "/docs", label: "Docs", hint: "How the desk, the wallets, and the caps work" },
+  { to: "/passport", label: "Passport", hint: "The identity on a product" },
+  { to: "/login", label: "Sign in", hint: "Keep this wallet on the next visit" },
+  { to: "/revolut", label: "Revolut", hint: "Fund a wallet and withdraw SOL" },
+  { to: "/phantom", label: "Phantom", hint: "The Solana wallet that signs" },
+  { to: "/metamask", label: "MetaMask", hint: "An Ethereum wallet" },
+  { to: "/backpack", label: "Backpack", hint: "Another Solana wallet" },
 ];
 
 const ALSO: { to: string; label: string; hint: string }[] = [
@@ -31,22 +46,50 @@ export function MoreDesk() {
   return (
     <div className="space-y-3 px-3 py-3 lg:px-4">
       <TabLead
-        kicker="Account"
-        title="The account"
-        accent="on this browser."
-        line="Wallets you linked. The privacy note. Cash that stays on this browser."
-        live={["Wallets you linked.", "The privacy note.", "Cash on this browser."]}
+        kicker="Settings"
+        title="Settings"
+        accent="and the profile."
+        line="One place. Profile, wallets, privacy, and docs. The column keeps Wallets, not a tab for every wallet."
+        live={["Profile.", "Wallets.", "Privacy.", "Docs."]}
         coming={["A login that follows you to another computer."]}
       />
       <MoneyBar />
       <Link to="/profile" className="flex items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-[#10131c] px-5 py-4">
         <span>
           <span className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</span>
-          <span className="mt-1 block text-xl font-semibold">Travel eSIM</span>
-          <span className="mt-1 block text-sm text-muted">Live plans for where you land. The QR stays on this profile.</span>
+          <span className="mt-1 block text-xl font-semibold">{w.tag}</span>
+          <span className="mt-1 block text-sm text-muted">This is the profile inside settings. Badges and the travel eSIM are on the next page.</span>
         </span>
         <span className="text-accent">→</span>
       </Link>
+      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+        <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Settings</p>
+        <h2 className="mt-1 text-lg font-semibold">Profile, wallets, privacy, docs.</h2>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          {SETTINGS.map((row) => (
+            <li key={row.to}>
+              <Link to={row.to} className="flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-white/10 px-4 py-3">
+                <span>
+                  <span className="block text-sm font-semibold">{row.label}</span>
+                  <span className="block text-xs text-white/45">{row.hint}</span>
+                </span>
+                <span className="text-accent">→</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+        <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Hosting</p>
+        <h2 className="mt-1 text-lg font-semibold">This site stays Senda.</h2>
+        <p className="mt-2 text-sm text-white/60">The live address is senda.pocketnova.app. The host adds a remix pill after the page loads. Senda takes that pill off. Publishing again is what ships that.</p>
+        <p className="mt-2 text-sm text-white/60">Phantom is the lead. Opening the page does not connect every wallet. A tap opens the one you chose. Asking on a loop is what reloaded the page inside the wallet.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link to="/wallets" className="inline-flex min-h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-black">Wallets</Link>
+          <Link to="/legal" className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm font-semibold">Privacy</Link>
+          <Link to="/docs" className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm font-semibold">Docs</Link>
+        </div>
+      </section>
       <OfferingBook />
       <section className="grid gap-3 lg:grid-cols-3">
         <article className="rounded-[22px] border border-white/10 bg-[#10131c] p-5 sm:p-8">
@@ -98,8 +141,8 @@ export function MoreDesk() {
 
         <article className="rounded-[22px] border border-white/10 bg-[#10131c] p-5 sm:p-8">
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Privacy</p>
-          <h2 className="mt-2 text-3xl tracking-tight">What this account keeps</h2>
-          <p className="mt-2 text-sm text-muted">The key stays in the wallet. Cash, the wrap, and notes stay in this browser.</p>
+          <h2 className="mt-2 text-3xl tracking-tight">Privacy</h2>
+          <p className="mt-2 text-sm text-muted">The key stays in the wallet. The ledger on this device stays on this device. A signed transfer stays on Solana.</p>
           <div className="mt-5 flex flex-col gap-2">
             <Link to="/legal" className="inline-flex min-h-14 items-center justify-center rounded-full bg-accent px-6 text-base font-semibold text-accent-fg">
               Privacy

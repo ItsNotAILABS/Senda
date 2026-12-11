@@ -6,6 +6,7 @@ import { CurveDesk } from "@/components/curve-desk";
 import { EcosystemDesk } from "@/components/ecosystem-desk";
 import { FillButton } from "@/components/fill-button";
 import { JupBoard } from "@/components/jup-ticket";
+import { OwnBookCard } from "@/components/own-book-card";
 import { LaunchDesk } from "@/components/launch-desk";
 import { LendDesk } from "@/components/lend-desk";
 import { MarketStream } from "@/components/market-stream";
@@ -419,6 +420,7 @@ export function RoutesPage() {
     <Page>
       <h1 className="mb-3 text-2xl tracking-tight">Routes</h1>
       <p className="mb-3 max-w-xl text-sm text-muted">Jupiter quotes the mint. You sign. This page is only the route.</p>
+      <OwnBookCard />
       <JupBoard names={names} />
     </Page>
   );

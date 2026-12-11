@@ -73,8 +73,8 @@ export function PassportBar() {
       </div>
       <p className="mt-2 text-xs text-subtle">The signature opens this browser’s vault. It does not move tokens. The cap is the most one trade may send.</p>
       {open ? null : (
-        <Link to="/invest" search={{ desk: "private" }} className="mt-2 inline-flex min-h-10 items-center text-xs font-semibold text-accent">
-          Or create a phone passport. That key stays here. Phantom still signs money.
+        <Link to="/passport" className="mt-2 inline-flex min-h-10 items-center text-xs font-semibold text-accent">
+          Open the global passport. The phone key stays here. Phantom still signs money.
         </Link>
       )}
     </section>

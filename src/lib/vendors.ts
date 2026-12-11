@@ -4,7 +4,7 @@ export const VENDORS: { name: string; kind: string; does: string }[] = [
   { name: "Jupiter", kind: "Router", does: "Quotes and swaps. The wallet signs the transaction." },
   { name: "Kamino", kind: "Loans", does: "Supply and borrow on the main market and the xStocks market. A swap does not enter a reserve." },
   { name: "Marginfi", kind: "Loans", does: "Second Solana borrow book. A rate appears only when the banks answer. No deposit is signed without a transaction." },
-  { name: "DFlow", kind: "Router", does: "Second Solana quote. Signed only when it pays more than Jupiter." },
+  { name: "DFlow", kind: "Router", does: "Quoted next to Jupiter. Signed when it pays more, or when Jupiter's transaction cannot be signed." },
   { name: "Jupiter Limit", kind: "Order", does: "A resting Jupiter Trigger order. At least $5. Not the market buy." },
   { name: "Pyth", kind: "Price", does: "Mark for SOL, BTC, and ETH. The pool candle stays the chart." },
   { name: "Backpack Securities", kind: "Shares", does: "The stock mints Jupiter names as Backpack Securities, including the Sunrise listings." },

@@ -38,9 +38,13 @@ const SOL_MINT = "So11111111111111111111111111111111111111112";
 /** Tape plus a Jupiter price for SOL and for anything this address holds that the ladder skipped. */
 export async function quoteHeld(mints: string[], tape: TapeRow[]): Promise<TapeRow[]> {
   const have = new Set(tape.map((row) => row.mint));
-  const need = [...new Set([SOL_MINT, ...mints])].filter((mint) => mint && !have.has(mint)).slice(0, 40);
+  const need = [...new Set([SOL_MINT, ...mints])].filter((mint) => mint && !have.has(mint)).slice(0, 120);
   if (!need.length) return tape;
-  const priced = await priceMints({ data: { ids: need } }).catch(() => [] as Array<{ mint: string; price: number }>);
+  const priced: Array<{ mint: string; price: number }> = [];
+  for (let i = 0; i < need.length; i += 40) {
+    const batch = await priceMints({ data: { ids: need.slice(i, i + 40) } }).catch(() => [] as Array<{ mint: string; price: number }>);
+    priced.push(...batch);
+  }
   const extra: TapeRow[] = priced
     .filter((row) => row.price > 0)
     .map((row) => {

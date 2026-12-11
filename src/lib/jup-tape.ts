@@ -74,6 +74,54 @@ function rowsOf(body: unknown): RawToken[] {
   return [];
 }
 
+/** Priced names beyond the tagged lists. Written by the Jupiter key pass. */
+async function fillTen(seen: Set<string>, rows: TapeCoin[]) {
+  try {
+    const { readFileSync } = await import("node:fs");
+    const raw = JSON.parse(readFileSync(new URL("./book-10k.json", import.meta.url), "utf8")) as { rows?: unknown[] };
+    for (const item of raw.rows || []) {
+      if (rows.length >= 15000 || !Array.isArray(item)) break;
+      const id = String(item[0] || "");
+      const price = Number(item[3]) || 0;
+      if (!id || seen.has(id) || !(price > 0)) continue;
+      seen.add(id);
+      rows.push({
+        id,
+        symbol: String(item[1] || "").slice(0, 16),
+        name: String(item[2] || item[1] || ""),
+        price,
+        change: 0,
+        icon: "",
+      });
+    }
+  } catch {
+    /* the file is written as the pass runs */
+  }
+}
+
+async function fillSearch(q: string, seen: Set<string>, rows: TapeCoin[]) {
+  const needle = q.trim().toLowerCase();
+  if (needle.length < 2) return;
+  try {
+    const { readFileSync } = await import("node:fs");
+    const raw = JSON.parse(readFileSync(new URL("./book-10k.json", import.meta.url), "utf8")) as { rows?: unknown[] };
+    for (const item of raw.rows || []) {
+      if (rows.length >= 40 || !Array.isArray(item)) break;
+      const id = String(item[0] || "");
+      const symbol = String(item[1] || "");
+      const name = String(item[2] || item[1] || "");
+      const price = Number(item[3]) || 0;
+      if (!id || seen.has(id) || !(price > 0)) continue;
+      const hit = symbol.toLowerCase().includes(needle) || name.toLowerCase().includes(needle) || id.toLowerCase() === needle;
+      if (!hit) continue;
+      seen.add(id);
+      rows.push({ id, symbol: symbol.slice(0, 16), name, price, change: 0, icon: "" });
+    }
+  } catch {
+    /* the book is optional */
+  }
+}
+
 export const loadTape = createServerFn({ method: "GET" }).handler(async (): Promise<TapeCoin[]> => {
   const seen = new Set<string>();
   const rows: TapeCoin[] = [];
@@ -94,6 +142,7 @@ export const loadTape = createServerFn({ method: "GET" }).handler(async (): Prom
       if (coin) rows.push(coin);
     }
   }
+  await fillTen(seen, rows);
   return rows;
 });
 
@@ -123,14 +172,16 @@ export const searchTape = createServerFn({ method: "GET" })
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(8000),
     });
-    if (!r.ok) return [];
-    const body = rowsOf(await r.json());
     const seen = new Set<string>();
     const rows: TapeCoin[] = [];
-    for (const row of body) {
-      const coin = asCoin(row, seen);
-      if (coin) rows.push(coin);
-      if (rows.length >= 40) break;
+    if (r.ok) {
+      const body = rowsOf(await r.json());
+      for (const row of body) {
+        const coin = asCoin(row, seen);
+        if (coin) rows.push(coin);
+        if (rows.length >= 40) break;
+      }
     }
-    return rows;
+    if (rows.length < 40) await fillSearch(data.q, seen, rows);
+    return rows.slice(0, 40);
   });

@@ -9,6 +9,8 @@ import { readBook } from "@/lib/tx-tape";
 import { feeOn, launchScore, refuseLaunch, type Launch } from "@/lib/launch-gate";
 import { poolMatrixBars } from "@/lib/print-bars";
 import { receipt, scorePaths } from "@/lib/matdaemon";
+import { checkBook, evalQuote, pickRoute } from "@/lib/book-check";
+import { readMintFlags } from "@/lib/mint-flags";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
@@ -86,6 +88,8 @@ async function quotePair(mint: string, usd: number, decimals: number, side: "buy
   let amount = Math.round(usd * 1_000_000);
   let input = USDC;
   let output = mint;
+  let inDecimals = 6;
+  let outDecimals = decimals;
   if (side === "sell") {
     const priced = await fetch(`https://lite-api.jup.ag/price/v3?ids=${mint}`, { headers: { accept: "application/json" } });
     const book = (await priced.json()) as Record<string, { usdPrice?: number }>;
@@ -94,42 +98,97 @@ async function quotePair(mint: string, usd: number, decimals: number, side: "buy
     amount = Math.max(1, Math.round((usd / px) * 10 ** decimals));
     input = mint;
     output = USDC;
+    inDecimals = decimals;
+    outDecimals = 6;
   }
   const lanes = [true, false];
-  const settled = await Promise.all(
-    lanes.map(async (direct) => {
-      const started = Date.now();
-      const lane = direct ? "&onlyDirectRoutes=true" : "&restrictIntermediateTokens=true";
-      const url = `https://lite-api.jup.ag/swap/v1/quote?inputMint=${input}&outputMint=${output}&amount=${amount}&slippageBps=50${lane}`;
-      try {
-        const res = await fetch(url, { headers: { accept: "application/json" } });
-        const body = (await res.json()) as { outAmount?: string; priceImpactPct?: string; routePlan?: { swapInfo?: { label?: string } }[] };
-        if (!res.ok || !body.outAmount) return null;
-        const rawImpact = Math.abs(Number(body.priceImpactPct ?? 0));
-        const impact = rawImpact > 1 ? rawImpact / 100 : rawImpact;
-        const outDecimals = side === "sell" ? 6 : decimals;
-        return {
-          out: Number(body.outAmount),
-          impact,
-          ms: Date.now() - started,
-          outUi: Number(body.outAmount) / 10 ** outDecimals,
-          route: (body.routePlan ?? []).map((p) => p.swapInfo?.label).filter(Boolean).join(" → ") || (direct ? "direct" : "Jupiter"),
-          direct,
-        };
-      } catch {
-        return null;
-      }
-    }),
-  );
-  const ok = settled.filter((row): row is NonNullable<typeof row> => !!row && row.impact <= 0.05);
-  if (!ok.length) throw new HarnessError(502, "Jupiter did not quote that name inside a 5% impact cap.");
-  const read = readRoutes(ok.map((row) => ({ out: row.out, impact: row.impact, ms: row.ms })));
-  const alive = ok.filter((_, i) => read.keep[i]);
+  const [settled, flags] = await Promise.all([
+    Promise.all(
+      lanes.map(async (direct) => {
+        const started = Date.now();
+        const lane = direct ? "&onlyDirectRoutes=true" : "&restrictIntermediateTokens=true";
+        const url = `https://lite-api.jup.ag/swap/v1/quote?inputMint=${input}&outputMint=${output}&amount=${amount}&slippageBps=50${lane}`;
+        try {
+          const res = await fetch(url, { headers: { accept: "application/json" } });
+          const body = (await res.json()) as {
+            inAmount?: string;
+            outAmount?: string;
+            otherAmountThreshold?: string;
+            priceImpactPct?: string;
+            routePlan?: { swapInfo?: { label?: string } }[];
+          };
+          if (!res.ok || !body.outAmount) return null;
+          const rawImpact = Math.abs(Number(body.priceImpactPct ?? 0));
+          const impactPct = rawImpact > 1 ? rawImpact : rawImpact * 100;
+          return {
+            inRaw: body.inAmount || String(amount),
+            outRaw: body.outAmount,
+            minRaw: body.otherAmountThreshold || body.outAmount,
+            out: Number(body.outAmount),
+            impact: impactPct / 100,
+            impactPct,
+            ms: Math.max(1, Date.now() - started),
+            outUi: Number(body.outAmount) / 10 ** outDecimals,
+            minUi: Number(body.otherAmountThreshold || body.outAmount) / 10 ** outDecimals,
+            route: (body.routePlan ?? []).map((p) => p.swapInfo?.label).filter(Boolean).join(" → ") || (direct ? "direct" : "Jupiter"),
+            direct,
+          };
+        } catch {
+          return null;
+        }
+      }),
+    ),
+    readMintFlags(mint),
+  ]);
+  const quoted = settled.flatMap((row) => {
+    if (!row) return [];
+    const verdict = checkBook({
+      inMint: input,
+      outMint: output,
+      inRaw: row.inRaw,
+      outRaw: row.outRaw,
+      minRaw: row.minRaw,
+      inDecimals,
+      outDecimals,
+      impactPct: row.impactPct,
+      slippageBps: 50,
+      shownIn: side === "buy" ? usd : undefined,
+      hardImpact: 5,
+      paused: flags.paused,
+      frozenDefault: side === "buy" && flags.frozenDefault,
+      fees: side === "buy" ? flags.fees : [],
+    });
+    return [{ ...row, verdict }];
+  });
+  if (!quoted.length) throw new HarnessError(502, "Jupiter did not quote that name.");
+  let pick = quoted[0];
+  if (quoted.length > 1) {
+    const choice = pickRoute(
+      { id: "0", ok: quoted[0].verdict.ok, netRaw: quoted[0].verdict.netRaw, ms: quoted[0].ms, line: quoted[0].verdict.line },
+      { id: "1", ok: quoted[1].verdict.ok, netRaw: quoted[1].verdict.netRaw, ms: quoted[1].ms, line: quoted[1].verdict.line },
+    );
+    pick = choice.id === "1" ? quoted[1] : quoted[0];
+  }
+  const call = evalQuote(pick.verdict, { ms: pick.ms, queueImpact: 1 });
+  const read = readRoutes(quoted.map((row) => ({ out: row.out, impact: row.impact, ms: row.ms })));
   const started = Date.now();
-  const ranked = scorePaths(alive.map((row, i) => ({ id: String(i), out: row.out, impact: row.impact, liquidity: 1 })));
-  const ticket = receipt("scorePaths", started, alive.length);
-  const pick = alive[Number(ranked[0]?.id ?? 0)] ?? alive[0];
-  return { ...pick, rank: ranked[0]?.score ?? 0, rankMs: ticket.ms, coherence: read.coherence, cosine: read.cosine, logDistance: read.logDistance, resonance: read.resonance[ok.indexOf(pick)] ?? 0 };
+  const ranked = scorePaths(quoted.map((row, i) => ({ id: String(i), out: row.out, impact: row.impact, liquidity: 1 })));
+  const ticket = receipt("scorePaths", started, quoted.length);
+  return {
+    ...pick,
+    rank: ranked[0]?.score ?? 0,
+    rankMs: ticket.ms,
+    coherence: read.coherence,
+    cosine: read.cosine,
+    logDistance: read.logDistance,
+    resonance: read.resonance[quoted.indexOf(pick)] ?? 0,
+    take: call.take,
+    code: call.code,
+    line: call.line,
+    checks: call.checks,
+    floor: pick.minUi,
+    warn: pick.verdict.warn,
+  };
 }
 
 type LiveToken = {
@@ -310,7 +369,7 @@ export async function harnessCall(method: string, token: string, params: Record<
       missions: Number(open[0]?.n || 0),
       queued: Number(queued[0]?.n || 0),
       signs: false,
-      note: "You queue. The person signs in Senda. You do not get a key. If missions is 0, they have not opened one. list_missions returns the id. quote, then queue_trade. A queue is not a fill.",
+      note: "You queue. The person signs in Senda. You do not get a key. If missions is 0, they have not opened one. list_missions returns the id. quote returns take, code, and a line. Queue only when take is true. A queue is not a fill.",
     };
   }
 
@@ -410,7 +469,28 @@ export async function harnessCall(method: string, token: string, params: Record<
       const quote = await quotePair(name.mint, usd, name.decimals, qSide);
       const liquidity = await poolUsd(name.mint);
       const thin = liquidity > 0 && usd > liquidity * 0.02;
-      return { symbol, mint: name.mint, side: qSide, usd, out: quote.outUi, route: quote.route, impact: quote.impact, liquidity, thin, rank: quote.rank, coherence: quote.coherence, resonance: quote.resonance, signs: false, note: thin ? "This size is over 2% of the Jupiter pool. A queue of more than 5% is refused." : "A quote is not a fill. The rank only orders the two Jupiter lanes." };
+      return {
+        symbol,
+        mint: name.mint,
+        side: qSide,
+        usd,
+        out: quote.outUi,
+        floor: quote.floor,
+        route: quote.route,
+        impact: quote.impact,
+        liquidity,
+        thin,
+        rank: quote.rank,
+        coherence: quote.coherence,
+        resonance: quote.resonance,
+        take: quote.take,
+        code: quote.code,
+        checks: quote.checks,
+        ms: quote.ms,
+        signs: false,
+        line: quote.line,
+        note: quote.take ? `${quote.line} You still do not sign.` : quote.line,
+      };
     }
     const missionId = String(params.missionId || "");
     const missions = await sql.query<MissionRow>(
@@ -450,7 +530,7 @@ export async function harnessCall(method: string, token: string, params: Record<
       if (liquidity > 0 && usd > liquidity * 0.05) {
         throw new HarnessError(400, `${symbol} pool is about $${Math.round(liquidity).toLocaleString("en-US")}. $${usd.toFixed(2)} is over 5% of it. Nothing was queued.`);
       }
-      if (quote.impact > 0.01) throw new HarnessError(400, `Price impact is ${(quote.impact * 100).toFixed(2)}%. Nothing was queued.`);
+      if (!quote.take) throw new HarnessError(400, quote.line);
     }
     const day = today();
     const reserved = await sql.query<{ id: string }>(
@@ -800,6 +880,164 @@ export async function harnessCall(method: string, token: string, params: Record<
     return { id, status: "released" };
   }
 
+  if (method === "rails" || method === "rail_quote" || method === "rail_open") {
+    const { CORRIDORS } = await import("@/lib/house-rails");
+    const { quoteHouse, openHouseOrder } = await import("@/lib/house-book.server");
+    const lanes = CORRIDORS.filter((row) => row.id === "mx-spei" || row.id === "br-pix");
+    if (method === "rails") {
+      return {
+        signs: false,
+        corridors: lanes.map((row) => ({
+          id: row.id,
+          country: row.country,
+          rail: row.rail,
+          ccy: row.ccy,
+          fields: row.fields,
+          minUsd: row.minUsd,
+          maxUsd: row.maxUsd,
+          feeBps: row.feeBps,
+          feeUsd: row.feeUsd,
+        })),
+        note: "Mexico SPEI and Brazil Pix. You can quote and open a house row. You cannot sign, and you cannot mark the local credit.",
+      };
+    }
+    const corridor = String(params.corridor || "");
+    if (corridor !== "mx-spei" && corridor !== "br-pix") throw new HarnessError(400, "An agent can use Mexico SPEI or Brazil Pix.");
+    const account = params.account && typeof params.account === "object" && !Array.isArray(params.account) ? (params.account as Record<string, string>) : {};
+    const usd = Number(params.usd);
+    const direction = params.direction === "in" ? "in" : "out";
+    if (method === "rail_quote") {
+      const quote = await quoteHouse({ corridor, usd, account, direction });
+      if ("error" in quote) throw new HarnessError(400, quote.error);
+      return { ...quote, signs: false };
+    }
+    const opened = await openHouseOrder({ corridor, usd, account, direction });
+    if ("error" in opened) throw new HarnessError(400, opened.error);
+    return { signs: false, order: opened.order, note: "The row is on the house book. You did not sign." };
+  }
+
+  if (method === "rail_say") {
+    const { readActor } = await import("@/lib/rail-actor.server");
+    const { quoteHouse, openHouseOrder } = await import("@/lib/house-book.server");
+    const actor = params.actor === "brazil" ? "brazil" : params.actor === "mexico" ? "mexico" : "";
+    if (!actor) throw new HarnessError(400, "Name the Mexico actor or the Brazil actor.");
+    const read = await readActor(actor, String(params.text || ""));
+    if ("error" in read) throw new HarnessError(400, read.error);
+    if (params.open === true) {
+      const opened = await openHouseOrder({ corridor: read.ask.corridor, usd: read.ask.usd, account: read.ask.account, direction: "out" });
+      if ("error" in opened) throw new HarnessError(400, opened.error);
+      return { from: read.from, signs: false, order: opened.order, quote: opened.quote, note: "The row is on the house book. You did not sign." };
+    }
+    const quote = await quoteHouse({ corridor: read.ask.corridor, usd: read.ask.usd, account: read.ask.account, direction: "out" });
+    if ("error" in quote) throw new HarnessError(400, quote.error);
+    return { ...quote, from: read.from, signs: false };
+  }
+
+  if (method === "edge_commit") {
+    const { readRailText } = await import("@/lib/rail-read");
+    const { SLOT_LIFE, actorPda, chainLine, edgeHash, edgePreimage } = await import("@/lib/solana-edge");
+    const actor = params.actor === "brazil" ? "brazil" : params.actor === "mexico" ? "mexico" : "";
+    if (!actor) throw new HarnessError(400, "Name the Mexico actor or the Brazil actor.");
+    const read = readRailText(actor, String(params.text || ""));
+    if ("error" in read) throw new HarnessError(400, read.error);
+    let slot = 0;
+    try {
+      const res = await fetch("https://solana-rpc.publicnode.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot", params: [] }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const body = (await res.json()) as { result?: number };
+      slot = Number(body.result || 0);
+    } catch {
+      slot = 0;
+    }
+    if (!(slot > 0)) throw new HarnessError(502, "The cluster clock did not answer.");
+    const key = read.account.clabe || read.account.pix || read.account.card || read.account.phone || "";
+    const hash = edgeHash(edgePreimage({
+      actor,
+      corridor: read.corridor,
+      usd: read.usd,
+      name: read.account.name || "",
+      concept: read.account.concept || "",
+      key,
+      slot,
+    }));
+    let pda = "";
+    const owner = String(params.owner || "");
+    if (owner) {
+      try {
+        const derived = actorPda(owner, actor);
+        if (derived.onCurve) throw new Error("on curve");
+        pda = derived.address;
+      } catch {
+        throw new HarnessError(400, "That owner is not a Solana address.");
+      }
+    }
+    return {
+      signs: false,
+      from: "actor",
+      actor,
+      hash,
+      line: chainLine(actor, hash, slot),
+      slot,
+      until: slot + SLOT_LIFE,
+      pda,
+      note: "The account number is not in the line. You cannot broadcast this and you cannot mark the local credit.",
+    };
+  }
+
+  if (method === "thing_commit") {
+    const { draftThing, thingName } = await import("@/lib/thing-route");
+    const kind = String(params.kind || "");
+    let slot = 0;
+    try {
+      const res = await fetch("https://solana-rpc.publicnode.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot", params: [] }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const body = (await res.json()) as { result?: number };
+      slot = Number(body.result || 0);
+    } catch {
+      slot = 0;
+    }
+    if (!(slot > 0)) throw new HarnessError(502, "The cluster clock did not answer.");
+    const drafted = draftThing({
+      kind,
+      title: String(params.title || ""),
+      body: String(params.body || ""),
+      parent: typeof params.parent === "string" ? params.parent : "",
+      to: typeof params.to === "string" ? params.to : "",
+      slot,
+    });
+    if ("error" in drafted) throw new HarnessError(400, drafted.error);
+    let name = "";
+    const owner = String(params.owner || "");
+    if (owner) {
+      try {
+        const named = thingName(owner, drafted.kind, drafted.title);
+        if (named.onCurve) throw new Error("on curve");
+        name = named.address;
+      } catch {
+        throw new HarnessError(400, "That owner is not a Solana address.");
+      }
+    }
+    return {
+      signs: false,
+      kind: drafted.kind,
+      title: drafted.title,
+      hash: drafted.hash,
+      line: drafted.line,
+      slot: drafted.slot,
+      until: drafted.until,
+      name,
+      note: "The words are not in the line. You cannot broadcast this, you cannot mint it, and you cannot move USDC.",
+    };
+  }
+
   throw new HarnessError(404, "That harness call does not exist.");
 }
 
@@ -814,7 +1052,7 @@ export const MCP_TOOLS = [
   { name: "untrack", description: "Remove a name from the tracker.", inputSchema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] } },
   { name: "list_trackers", description: "Tracked names with a live price, 24h change, and short venue.", inputSchema: { type: "object", properties: {} } },
   { name: "open_mission", description: "Open a bankroll and a daily aim on an executable strategy. The aim is risk for the day, not promised profit.", inputSchema: { type: "object", properties: { strategyId: { type: "string" }, bankrollUsd: { type: "number" }, aimUsd: { type: "number" } }, required: ["strategyId", "bankrollUsd", "aimUsd"] } },
-  { name: "quote", description: "Quote a catalog name in USDC. side is buy or sell. Does not sign.", inputSchema: { type: "object", properties: { symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" } }, required: ["symbol", "usd"] } },
+  { name: "quote", description: "Quote a catalog name in USDC. side is buy or sell. Returns take, code, and a plain line. Queue only when take is true. Does not sign.", inputSchema: { type: "object", properties: { symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" } }, required: ["symbol", "usd"] } },
   { name: "queue_trade", description: "Queue a buy or a sell on an open mission. A clip or coherence mission accepts side. Dip and momentum keep their own rule. model is your name, shown to the person who signs. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" }, why: { type: "string" }, model: { type: "string" } }, required: ["missionId", "symbol", "usd"] } },
   { name: "discover", description: "Live Jupiter names that are also on this catalog. A row is not a trade.", inputSchema: { type: "object", properties: { limit: { type: "number" } } } },
   { name: "release", description: "Drop a queued trade and give the day's aim back. Does not sign.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
@@ -826,4 +1064,10 @@ export const MCP_TOOLS = [
   { name: "wake_limits", description: "Move a resting limit to the sign queue once the live price is at or under the limit and the rug gates still pass.", inputSchema: { type: "object", properties: {} } },
   { name: "market_matrix", description: "Score a catalog name from real Solana pool candles. Volume signals stay off when the pool volume is missing. Does not trade.", inputSchema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] } },
   { name: "queue_matrix", description: "Queue a buy only when pool volume is real, the matrix is a bullish watch, and ATR is at most 8% of price. Does not sign. Pro will not auto-open the wallet.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" } }, required: ["missionId", "symbol", "usd"] } },
+  { name: "rails", description: "Mexico SPEI and Brazil Pix on the house book. Fields, fees, and limits. Does not sign.", inputSchema: { type: "object", properties: {} } },
+  { name: "rail_quote", description: "Quote a Mexico SPEI or Brazil Pix payout. corridor is mx-spei or br-pix. account holds the name, concept, and the CLABE or Pix key. Does not sign and does not open a row.", inputSchema: { type: "object", properties: { corridor: { type: "string" }, usd: { type: "number" }, account: { type: "object" }, direction: { type: "string" } }, required: ["corridor", "usd", "account"] } },
+  { name: "rail_open", description: "Open a Mexico SPEI or Brazil Pix row on the house book. Does not sign. The person signs USDC in Senda. You cannot mark the peso or the real as credited.", inputSchema: { type: "object", properties: { corridor: { type: "string" }, usd: { type: "number" }, account: { type: "object" }, direction: { type: "string" } }, required: ["corridor", "usd", "account"] } },
+  { name: "edge_commit", description: "Hash a Mexico SPEI or Brazil Pix sentence against the current Solana slot. Returns the line a wallet can anchor. The account number is not in that line. Does not sign, does not broadcast, and does not move USDC.", inputSchema: { type: "object", properties: { actor: { type: "string" }, text: { type: "string" }, owner: { type: "string" } }, required: ["actor", "text"] } },
+  { name: "thing_commit", description: "Hash a non-financial thing against the current Solana slot. kind is seal, line, pass, or hand. A seal is a document. A line is lineage and needs parent genesis or a 64-character hash. A pass is a credential. A hand is custody and needs to, a Solana address, and does not pay that address. Returns the memo line. The title and the body are not in that line. Does not sign, does not mint, and does not move USDC.", inputSchema: { type: "object", properties: { kind: { type: "string" }, title: { type: "string" }, body: { type: "string" }, parent: { type: "string" }, to: { type: "string" }, owner: { type: "string" } }, required: ["kind", "title", "body"] } },
+  { name: "rail_say", description: "Say a payout to the Mexico actor or the Brazil actor. actor is mexico or brazil. text is one sentence with the dollars, the name, the concept, and the CLABE or the Pix key. open true keeps a house row. Does not sign and cannot mark the local credit. Mexico will not run Pix. Brazil will not run SPEI.", inputSchema: { type: "object", properties: { actor: { type: "string" }, text: { type: "string" }, open: { type: "boolean" } }, required: ["actor", "text"] } },
 ] as const;

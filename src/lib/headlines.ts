@@ -2,7 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 
-export type NewsDesk = "crypto" | "commodities" | "names" | "macro";
+export type NewsDesk = "crypto" | "finance" | "ai" | "commodities" | "names" | "macro";
 export type Headline = { title: string; source: string; url: string; desk: NewsDesk; at: number; blurb: string };
 
 const FEEDS: Array<{ desk: NewsDesk; source: string; url: string }> = [
@@ -20,6 +20,21 @@ const FEEDS: Array<{ desk: NewsDesk; source: string; url: string }> = [
     source: "Wire",
     url: "https://news.google.com/rss/search?q=bitcoin+OR+ethereum+OR+solana+when:1d&hl=en-US&gl=US&ceid=US:en",
   },
+  {
+    desk: "finance",
+    source: "Wire",
+    url: "https://news.google.com/rss/search?q=stocks+OR+earnings+OR+%22S%26P%22+OR+nasdaq+OR+%22wall+street%22+when:1d&hl=en-US&gl=US&ceid=US:en",
+  },
+  { desk: "finance", source: "CNBC", url: "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
+  { desk: "finance", source: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories" },
+  {
+    desk: "ai",
+    source: "Wire",
+    url: "https://news.google.com/rss/search?q=OpenAI+OR+Anthropic+OR+xAI+OR+%22artificial+intelligence%22+OR+NVIDIA+when:1d&hl=en-US&gl=US&ceid=US:en",
+  },
+  { desk: "ai", source: "TechCrunch", url: "https://techcrunch.com/category/artificial-intelligence/feed/" },
+  { desk: "ai", source: "The Verge", url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml" },
+  { desk: "ai", source: "MIT Tech", url: "https://www.technologyreview.com/feed/" },
   { desk: "commodities", source: "OilPrice", url: "https://oilprice.com/rss/main" },
   { desk: "commodities", source: "FT", url: "https://www.ft.com/commodities?format=rss" },
   { desk: "commodities", source: "CNBC", url: "https://www.cnbc.com/id/10000664/device/rss/rss.html" },

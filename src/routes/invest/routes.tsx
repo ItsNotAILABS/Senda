@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RoutesPage } from "@/components/trade-pages";
-import { LiquifyRouteCompare } from "@/components/liquify-route-compare";
 export const Route = createFileRoute("/invest/routes")({
   component: Page,
 });
 
 function Page() {
-  return <><div className="mx-auto max-w-[1510px] px-4 pt-5"><LiquifyRouteCompare /></div><RoutesPage /></>;
+  return <RoutesPage />;
 }

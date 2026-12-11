@@ -68,14 +68,15 @@ export const stripeOnramp = createServerFn({ method: "POST" })
       },
       body,
     });
-    const json = (await res.json()) as { redirect_url?: string | null; error?: { message?: string } };
+    const json = (await res.json()) as { redirect_url?: string | null; client_secret?: string | null; error?: { message?: string } };
     if (!res.ok) return { ok: false as const, error: json.error?.message || "Stripe did not open the checkout." };
     const url = json.redirect_url ? onrampUrl(json.redirect_url) : null;
-    if (!url) {
+    const clientSecret = typeof json.client_secret === "string" ? json.client_secret : "";
+    if (!url && !clientSecret) {
       return {
         ok: false as const,
-        error: "Stripe did not return a checkout link. The onramp application may still be in review.",
+        error: "Stripe did not return a checkout. The onramp application may still be in review.",
       };
     }
-    return { ok: true as const, url };
+    return { ok: true as const, url: url ?? "", clientSecret };
   });

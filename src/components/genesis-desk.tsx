@@ -8,6 +8,7 @@ import { equipGenesisLoadout, loadGenesisLoadout } from "@/lib/genesis-loadout.m
 import { readGenesisOwnership } from "@/lib/genesis-chain";
 import { getPrint, type PrintTf } from "@/lib/print";
 import { createWorker } from "@/lib/agent-workspace";
+import { assignAgentWallet } from "@/lib/coffer-agent";
 import { useHouse } from "@/lib/use-house";
 import { useWalletCtx } from "@/lib/wallet-context";
 
@@ -121,6 +122,7 @@ export function GenesisDesk() {
       gear:owns&&ownGear?loadout.gear:null,code:owns&&ownCode?loadout.code:null},
    });
    toast.success(worker.name+" created in your agent studio.");
+   void assignAgentWallet(worker.id, worker.name).catch((e) => toast.error(e instanceof Error ? e.message : "Coffer did not open a wallet."));
    void nav({to:"/agents"});
   }catch(e){toast.error(e instanceof Error?e.message:"Agent could not be created.");}
  }
@@ -132,7 +134,7 @@ export function GenesisDesk() {
      <h1 className="mt-2 max-w-2xl font-display text-3xl font-semibold tracking-tight md:text-5xl">Collect intelligence. Equip capability.</h1>
      <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/55">Six market-oriented characters. Six real read-only runtimes. Twelve gear and code modules. Own the digital collectible, verify it on-chain, then equip an agent with its scoped research capabilities.</p>
      <div className="mt-5 flex flex-wrap gap-2 text-[11px]">
-      {["6 character runtimes","18 collectible blueprints","Real market feeds","Human-signed trading only"].map(s=><span key={s} className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5">{s}</span>)}
+      {["6 character runtimes","18 collectible blueprints","Real market feeds","Human-signed trading only"].map(s=><span key={s} className="rounded-full border border-white/15 glass px-3 py-1.5">{s}</span>)}
      </div>
     </section>
 
@@ -161,7 +163,7 @@ export function GenesisDesk() {
      </div>
      <div className="rounded-[22px] border border-white/10 bg-[#090e1b] p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-mono text-[10px] tracking-[.2em] text-cyan-300">AGENT RUNTIME / {agent.runtime.toUpperCase()}</p><h2 className="mt-1 text-3xl font-semibold">{agent.name} <span className="text-white/45">· {agent.title}</span></h2><p className="mt-2 text-sm text-white/55">{agent.summary}</p></div><span className="flex items-center gap-1 rounded-full border border-cyan-300/25 px-3 py-2 text-xs text-cyan-200"><ShieldCheck className="size-4"/> Read-only · governed</span></div>
-      <p className="mt-4 rounded-xl bg-white/[0.04] p-3 text-sm text-white/70">{agent.mission}</p>
+      <p className="mt-4 rounded-xl glass p-3 text-sm text-white/70">{agent.mission}</p>
       <div className="mt-4 grid gap-2 md:grid-cols-2">
        <ModuleTile id={agent.gear} kind="gear" owned={ownGear&&owns} equipped={loadout.gear===agent.gear}
         canEquip={owns&&ownGear} onEquip={()=>equip("gear")}/>

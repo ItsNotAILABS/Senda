@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { routeFor } from "@/lib/route-field";
 import { previewFill } from "@/lib/fill-quote";
 import { connectPhantom } from "@/lib/phantom";
 import { runPrestock } from "@/lib/prestock";
@@ -53,5 +54,57 @@ export function FillButton({
     <button type="button" disabled={busy} onClick={() => void go()} className={className}>
       {busy ? "Waiting for the wallet…" : label}
     </button>
+  );
+}
+
+export function TradePad({ mint, price, symbol }: { mint: string; price: number; symbol: string }) {
+  const [usd, setUsd] = useState(25);
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [lane, setLane] = useState("");
+  const sized = [10, 25, 50, 100];
+  useEffect(() => {
+    if (mint.length < 32 || !(usd > 0)) return;
+    let on = true;
+    routeFor({ data: { mint, usd, side } })
+      .then((row) => {
+        if (!on || !row.best) return;
+        const hops = row.best.hops.filter(Boolean).slice(0, 3).join(" · ");
+        const field = row.protocols > 0 ? `${row.protocols.toLocaleString("en-US")} protocols · ${row.chains} chains` : "";
+        setLane([row.best.venue, hops, field].filter(Boolean).join(" · "));
+      })
+      .catch(() => on && setLane(""));
+    return () => {
+      on = false;
+    };
+  }, [mint, usd, side]);
+  return (
+    <div className="mt-4 rounded-[22px] border border-white/10 bg-[#101114] p-4">
+      <div className="flex gap-2">
+        {(["buy", "sell"] as const).map((next) => (
+          <button key={next} type="button" onClick={() => setSide(next)} className={`min-h-11 flex-1 rounded-full text-sm font-semibold ${side === next ? (next === "buy" ? "bg-[#c6f56a] text-black" : "bg-[#ff5d73] text-black") : "bg-white/10 text-white"}`}>
+            {next === "buy" ? "Buy" : "Sell"}
+          </button>
+        ))}
+      </div>
+      <p className="mt-4 font-mono text-4xl tabular-nums">${usd}</p>
+      <p className="mt-1 text-sm text-white/50">{side === "buy" ? "You pay this. It is the most this trade spends." : "You sell this much of the holding."}</p>
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {sized.map((n) => (
+          <button key={n} type="button" onClick={() => setUsd(n)} className={`min-h-11 rounded-full text-sm font-semibold ${usd === n ? "bg-white text-black" : "bg-white/10"}`}>
+            ${n}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 font-mono text-xs text-white/40">{symbol} · {price > 0 ? `$${price.toLocaleString("en-US", { maximumFractionDigits: price >= 1 ? 2 : 4 })}` : "No price"}{lane ? ` · ${lane}` : ""}</p>
+      <FillButton
+        mint={mint}
+        usd={usd}
+        side={side}
+        price={price}
+        symbol={symbol}
+        label={side === "buy" ? `Buy ${symbol} · $${usd}` : `Sell ${symbol} · $${usd}`}
+        className="mt-3 min-h-12 w-full rounded-full bg-white text-sm font-semibold text-black disabled:opacity-40"
+      />
+    </div>
   );
 }

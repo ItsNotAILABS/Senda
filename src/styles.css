@@ -84,6 +84,176 @@
   }
 }
 
+@property --angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --travel {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 6%;
+}
+@keyframes seat-bead {
+  0% { --travel: 6%; opacity: 0.2; }
+  14% { opacity: 1; }
+  86% { opacity: 1; }
+  100% { --travel: 90%; opacity: 0.2; }
+}
+.seat-bead {
+  left: var(--travel);
+  animation: seat-bead 2.8s linear(0, 0.06, 0.2 16%, 0.8 84%, 0.96, 1) infinite;
+}
+@keyframes seat-turn {
+  to { --angle: 360deg; }
+}
+.seat-live { position: relative; }
+.seat-live::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--angle), #d6ff4a, transparent 42%, #d6ff4a 78%, transparent);
+  animation: seat-turn 2.4s linear infinite;
+  pointer-events: none;
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+}
+@keyframes fill-wipe {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+.fill-amount { animation: fill-wipe 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both; }
+.fill-row {
+  animation-name: fill-row;
+  animation-duration: 0.48s;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: both;
+  animation-delay: 0.08s;
+}
+.fill-rows > .fill-row {
+  animation-delay: 0.14s;
+  animation-delay: calc(0.1s + (sibling-index() - 1) * 0.04s);
+}
+@keyframes fill-sheen {
+  from { transform: translateX(-130%); }
+  to { transform: translateX(280%); }
+}
+.fill-sheen { position: relative; overflow: hidden; }
+.fill-sheen::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: fill-sheen 1.5s ease-in-out 0.15s both;
+  pointer-events: none;
+}
+@keyframes fill-row {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fill-pass {
+  0%, 100% { transform: translateX(0); opacity: 0.35; }
+  50% { transform: translateX(8px); opacity: 1; }
+}
+.fill-pass { animation: fill-pass 1.4s ease-in-out infinite; }
+@keyframes route-dot {
+  0% { left: 0; opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { left: calc(100% - 6px); opacity: 0; }
+}
+.route-run { position: relative; }
+.route-run::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 999px;
+  background: #d6ff4a;
+  animation: route-dot 1.8s ease-in-out infinite;
+}
+
+@keyframes notice-rail {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+[data-sonner-toast][data-styled="true"].senda-notice {
+  padding: 13px 14px 13px 16px;
+  gap: 10px;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.48), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  font-family: var(--font-sans);
+}
+[data-sonner-toast].senda-notice::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: #d6ff4a;
+  transform-origin: top;
+  animation: notice-rail 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-sonner-toast][data-type="error"].senda-notice::before { background: #ff5d73; }
+[data-sonner-toast][data-type="warning"].senda-notice::before { background: #e7c36a; }
+[data-sonner-toast][data-type="info"].senda-notice::before { background: #f5f7fb; }
+[data-sonner-toast][data-type="loading"].senda-notice::before {
+  background: #d6ff4a;
+  animation: notice-rail 0.42s cubic-bezier(0.16, 1, 0.3, 1) both, senda-live 1.2s ease-in-out 0.42s infinite;
+}
+[data-sonner-toast].senda-notice::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.14), transparent);
+  animation: fill-sheen 1.35s ease-in-out 0.1s both;
+  pointer-events: none;
+}
+[data-sonner-toast].senda-notice [data-icon] {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 999px;
+  background: #d6ff4a;
+  color: #10140a;
+}
+[data-sonner-toast][data-type="error"].senda-notice [data-icon] { background: #ff5d73; color: #2a060c; }
+[data-sonner-toast][data-type="warning"].senda-notice [data-icon] { background: #e7c36a; color: #2a1c06; }
+[data-sonner-toast][data-type="info"].senda-notice [data-icon] { background: #f5f7fb; color: #10140a; }
+[data-sonner-toast].senda-notice [data-title] {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+[data-sonner-toast].senda-notice [data-description] {
+  color: rgb(245 247 251 / 0.55);
+  font-size: 12px;
+}
+.senda-notice-sheet { position: relative; }
+.senda-notice-sheet::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  width: 3px;
+  background: #d6ff4a;
+  transform-origin: top;
+  animation: notice-rail 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @keyframes senda-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
@@ -102,6 +272,29 @@
   50% { opacity: 0.35; }
 }
 .senda-rise { animation: senda-rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 12px 32px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(22px);
+}
+.glass-dark {
+  background: linear-gradient(180deg, rgba(22, 26, 22, 0.78), rgba(8, 10, 8, 0.62));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(16px);
+}
+.glass-ink {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.09), rgba(16, 18, 14, 0.78) 38%, rgba(6, 7, 6, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -16px 24px rgba(0, 0, 0, 0.35), 0 10px 26px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(18px);
+}
+.gloss-ink {
+  background: linear-gradient(180deg, #d7e07a 0%, #b6cc3a 52%, #7d9a22 100%);
+  color: #10140a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 14px rgba(90, 110, 20, 0.28);
+}
 .senda-stage a, .senda-stage button {
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
@@ -112,6 +305,142 @@
   to { transform: translateX(-50%); }
 }
 .coin-tape { animation: coin-tape 70s linear infinite; }
+
+@keyframes senda-amount {
+  0% { transform: translateY(10px); opacity: 0.2; }
+  100% { transform: none; opacity: 1; }
+}
+.senda-amount { animation: senda-amount 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+@keyframes senda-rail {
+  0% { transform: translateX(-40%); }
+  100% { transform: translateX(140%); }
+}
+.senda-rail { position: relative; overflow: hidden; }
+.senda-rail::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(214 255 74 / 0.55), transparent);
+  animation: senda-rail 1.6s ease-in-out infinite;
+}
+
+@keyframes senda-card {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.senda-card { animation: senda-card 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+
+@keyframes senda-flow {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(420%); }
+}
+.senda-flow { animation: senda-flow 1.15s ease-in-out infinite; }
+@keyframes senda-swap {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.senda-swap { animation: senda-swap 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes senda-paint {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.senda-paint { animation: senda-paint 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes senda-sheet {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+.senda-sheet { animation: senda-sheet 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes senda-coin {
+  0% { left: 12%; opacity: 0; transform: translateY(0) scale(0.7); }
+  18% { opacity: 1; }
+  70% { left: 78%; opacity: 1; transform: translateY(-18px) scale(1); }
+  100% { left: 84%; opacity: 0; transform: translateY(0) scale(0.85); }
+}
+.senda-coin { animation: senda-coin 1.35s ease-in-out infinite; }
+@keyframes senda-deal-pay {
+  0% { top: 16%; left: 12%; opacity: 0; transform: scale(0.72); }
+  16% { opacity: 1; transform: scale(1.05); }
+  55% { top: 40%; left: 58%; transform: scale(1.12); }
+  100% { top: 64%; left: 16%; opacity: 1; transform: scale(1); }
+}
+@keyframes senda-deal-recv {
+  0% { top: 66%; left: 64%; opacity: 0; transform: scale(0.72); }
+  16% { opacity: 1; transform: scale(1.05); }
+  55% { top: 38%; left: 16%; transform: scale(1.12); }
+  100% { top: 14%; left: 62%; opacity: 1; transform: scale(1); }
+}
+.senda-deal-pay { position: absolute; z-index: 2; animation: senda-deal-pay 0.95s cubic-bezier(0.22, 0.8, 0.24, 1) forwards; }
+.senda-deal-recv { position: absolute; z-index: 2; animation: senda-deal-recv 0.95s cubic-bezier(0.22, 0.8, 0.24, 1) forwards; }
+@keyframes senda-deal-hit {
+  0% { box-shadow: 0 0 0 0 rgba(215, 227, 106, 0); }
+  40% { box-shadow: 0 0 0 10px rgba(215, 227, 106, 0.35); }
+  100% { box-shadow: 0 0 0 0 rgba(215, 227, 106, 0); }
+}
+.senda-deal-hit { border-radius: 999px; animation: senda-deal-hit 0.7s ease-out both; }
+@keyframes senda-deal-title {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.senda-deal-title { animation: senda-deal-title 0.35s ease-out both; }
+@keyframes senda-ticket {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.985); }
+  100% { transform: scale(1); }
+}
+.senda-ticket { animation: senda-ticket 0.5s ease-out; }
+@keyframes senda-bid {
+  0% { box-shadow: 0 0 0 0 rgba(41, 98, 255, 0.55); }
+  100% { box-shadow: 0 0 0 16px rgba(41, 98, 255, 0); }
+}
+@keyframes senda-ask {
+  0% { box-shadow: 0 0 0 0 rgba(242, 54, 69, 0.5); }
+  100% { box-shadow: 0 0 0 16px rgba(242, 54, 69, 0); }
+}
+.senda-bid { animation: senda-bid 0.65s ease-out; }
+.senda-ask { animation: senda-ask 0.65s ease-out; }
+@keyframes senda-land {
+  0%, 100% { filter: brightness(1); transform: scale(1); }
+  40% { filter: brightness(1.45); transform: scale(1.03); }
+}
+.senda-land { animation: senda-land 1.05s ease-in-out infinite; }
+@keyframes senda-scan {
+  0% { top: 12%; }
+  50% { top: 78%; }
+  100% { top: 12%; }
+}
+.senda-scan { animation: senda-scan 1.8s ease-in-out infinite; }
+@keyframes senda-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.senda-pop { animation: senda-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes senda-claim {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(214 255 74 / 0); }
+  50% { box-shadow: 0 0 0 5px rgb(214 255 74 / 0.28); }
+}
+.senda-claim { animation: senda-claim 1.5s ease-out infinite; }
+@keyframes senda-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.senda-fill { transform-origin: left; animation: senda-fill 0.6s ease-out both; }
+@keyframes senda-spin { to { transform: rotate(360deg); } }
+.senda-spin { animation: senda-spin 9s linear infinite; }
+@keyframes senda-draw { to { stroke-dashoffset: 0; } }
+.senda-draw { stroke-dasharray: 280; stroke-dashoffset: 280; animation: senda-draw 1.3s ease-out both; }
+.senda-gloss {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.02) 32%, rgb(0 0 0 / 0.35)),
+    #12141c;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 16px 40px rgb(0 0 0 / 0.45);
+}
+
+
 
 /* Content type only. The side column is outside this box, so it stays as it is.
    Phone and laptop use the same steps. A wider window does not jump back to poster size. */

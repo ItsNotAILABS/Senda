@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { createWorker, logWorker } from "@/lib/agent-workspace";
+import { assignAgentWallet } from "@/lib/coffer-agent";
 import { explainUtilityResearch, getUtilityResearch, getUtilityInstruments, type UtilityEvidence, type UtilityExplanation, type UtilityQuery, type UtilityInstrumentList } from "@/lib/utility-ai";
 import type { UtilityTask, UtilityFact } from "@/lib/utility-ai-core.mjs";
 
@@ -74,6 +75,7 @@ export function UtilityAIDesk(){
   logWorker(row.id,"Utility AI sourced evidence receipt · "+evidence.report.task+" · "+evidence.report.observedAt+
    " · "+evidence.report.facts.map(f=>f.id+"="+String(f.value)).join("; ").slice(0,800),"info");
   toast.success("Read-only research worker created in Agent Studio.");
+  void assignAgentWallet(row.id, row.name).catch((e) => toast.error(e instanceof Error ? e.message : "Coffer did not open a wallet."));
  }
  function exportReceipt(){
   if(!evidence)return;

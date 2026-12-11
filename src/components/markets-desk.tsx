@@ -8,11 +8,13 @@ import { SpotCards } from "@/components/world-desk";
 import { DerivDesk } from "@/components/deriv-desk";
 import { XStockLane } from "@/components/xstock-desk";
 import { loadTape, searchTape, bookStat, type TapeCoin } from "@/lib/jup-tape";
+import { cn } from "@/lib/utils";
 import { ChainMount } from "@/components/trade-mounts";
 import { getEquityBook } from "@/lib/equities";
 import { WORLD } from "@/lib/world-book";
 import { formatPremium, type HouseListing } from "@/lib/sol-house";
-import { cn } from "@/lib/utils";
+import { MarkFace } from "@/components/holding-cards";
+import { LeaseStrip } from "@/components/lease-strip";
 
 type Lens = "trending" | "up" | "down" | "names" | "perps" | "x" | "metals" | "comms" | "fx" | "shares" | "stake" | "chains" | "stats" | "news";
 
@@ -126,6 +128,7 @@ export function MarketsDesk({ house, coins }: { house: HouseListing[]; coins: Ta
         <h1 className="text-lg font-semibold tracking-tight">Markets</h1>
         <p className="truncate text-[11px] text-white/40">{bookNote}</p>
       </header>
+      <LeaseStrip />
       <div className="flex gap-1 overflow-x-auto">
         {(
           [
@@ -152,7 +155,7 @@ export function MarketsDesk({ house, coins }: { house: HouseListing[]; coins: Ta
               setLens(id);
               document.getElementById(`mkt-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
-            className={cn("shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold", lens === id ? "bg-white text-black" : "bg-[#2a2a2e] text-white/70")}
+            className={cn("shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold", lens === id ? "gloss-yellow" : "glass text-white/80")}
           >
             {label}
           </button>
@@ -169,10 +172,7 @@ export function MarketsDesk({ house, coins }: { house: HouseListing[]; coins: Ta
           <section className="overflow-hidden rounded-2xl bg-[#10131c] px-3 pt-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-[#2a2a2e] text-[10px] font-bold">
-                  {coin.symbol.slice(0, 2)}
-                  {coin.icon ? <img src={coin.icon} alt="" className="absolute inset-0 size-9 rounded-full bg-white object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}
-                </span>
+                <MarkFace icon={coin.icon} symbol={coin.symbol} mint={coin.id} size={36} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{coin.symbol}</p>
                   <p className="font-mono text-lg tabular-nums">{money(coin.price)} <span className={cn("text-xs", coin.change < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>{pct(coin.change)}</span></p>
@@ -216,14 +216,9 @@ export function MarketsDesk({ house, coins }: { house: HouseListing[]; coins: Ta
             <ul>
               {[...rows].sort((a, b) => Number(watch.includes(b.id)) - Number(watch.includes(a.id))).slice(0, cap).map((c) => (
                 <li key={c.id}>
-                  <div className={cn("flex items-center gap-2 border-t border-white/[0.06] px-3 py-2 first:border-t-0", c.id === coin?.id ? "bg-white/[0.04]" : "")}>
+                  <div className={cn("flex items-center gap-2 border-t border-white/[0.06] px-3 py-2 first:border-t-0", c.id === coin?.id ? "glass" : "")}>
                     <button type="button" onClick={() => { setPick(c.id); setSheet("coin"); setOpen(true); }} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                      <span className="relative grid size-8 shrink-0 place-items-center rounded-full bg-[#2a2a2e] text-[10px] font-bold text-white">
-                        {c.symbol.slice(0, 2)}
-                        {c.icon ? (
-                          <img src={c.icon} alt="" className="absolute inset-0 size-8 rounded-full bg-white object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-                        ) : null}
-                      </span>
+                      <MarkFace icon={c.icon} symbol={c.symbol} mint={c.id} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{c.symbol}</span>
                         <span className="block truncate text-[11px] text-white/45">{c.name}</span>
@@ -394,7 +389,7 @@ function Analytics({ coins, names }: { coins: TapeCoin[]; names: HouseListing[] 
 
 function Stat({ k, v, wide }: { k: string; v: string; wide?: boolean }) {
   return (
-    <div className={cn("rounded-[18px] bg-[#1c1c1e] px-4 py-3", wide && "col-span-2")}>
+    <div className={cn("glass rounded-[18px] px-4 py-3", wide && "col-span-2")}>
       <p className="text-xs text-white/45">{k}</p>
       <p className="mt-1 font-mono text-lg tabular-nums">{v}</p>
     </div>
@@ -408,9 +403,12 @@ function NameList({ rows, onOpen }: { rows: HouseListing[]; onOpen: (mint: strin
         const ch = n.change24h == null ? null : Math.abs(n.change24h) <= 2 ? n.change24h * 100 : n.change24h;
         return (
           <li key={n.id} className="flex items-center justify-between gap-3 py-2">
-            <button type="button" onClick={() => { onOpen(n.mint); }} className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-sm font-semibold">{n.symbol}</span>
-              <span className="block truncate text-[11px] text-white/40">{n.name}</span>
+            <button type="button" onClick={() => { onOpen(n.mint); }} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+              <MarkFace symbol={n.symbol} mint={n.mint} size={32} />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold">{n.symbol}</span>
+                <span className="block truncate text-[11px] text-white/40">{n.name}</span>
+              </span>
             </button>
             <span className="text-right">
               <span className="block font-mono text-sm tabular-nums">{money(n.last)}</span>
