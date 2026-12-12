@@ -1,5 +1,12 @@
 # Senda
 
+## 1.0.12
+
+- The intro loads `/intro.mp4?v=11` so a phone does not keep the old HEVC file. A video error leaves the black plate and Enter. It does not open an empty desk.
+- The home book keeps the last prices. SOL, BTC, and ETH fall back to a second source. An empty pull does not wipe the list.
+- News adds Blockworks, CoinJournal, Yahoo Finance, WSJ, Bloomberg, and Reuters. Two headlines per wire come first.
+- EVM markets that can be signed: PEPE, SHIB, LDO, ONDO, ENA, CRV, AERO, DEGEN, cbBTC, VIRTUAL, GMX, PENDLE, CAKE, and POL. Base and Polygon are on that list. Home has an EVM book.
+
 ## 1.0.11
 
 - The intro is H.264 on an opaque black plate. A frame that has not painted cannot show the desk.

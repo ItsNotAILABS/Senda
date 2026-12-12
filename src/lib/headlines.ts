@@ -13,6 +13,8 @@ const FEEDS: Array<{ desk: NewsDesk; source: string; url: string }> = [
   { desk: "crypto", source: "CryptoSlate", url: "https://cryptoslate.com/feed/" },
   { desk: "crypto", source: "Bitcoin Magazine", url: "https://bitcoinmagazine.com/feed" },
   { desk: "crypto", source: "The Defiant", url: "https://thedefiant.io/feed" },
+  { desk: "crypto", source: "Blockworks", url: "https://blockworks.com/feed" },
+  { desk: "crypto", source: "CoinJournal", url: "https://coinjournal.net/feed/" },
   { desk: "crypto", source: "DL News", url: "https://www.dlnews.com/rss/" },
   { desk: "crypto", source: "Bitcoin.com", url: "https://news.bitcoin.com/feed/" },
   {
@@ -27,6 +29,17 @@ const FEEDS: Array<{ desk: NewsDesk; source: string; url: string }> = [
   },
   { desk: "finance", source: "CNBC", url: "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
   { desk: "finance", source: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories" },
+  { desk: "finance", source: "Yahoo Finance", url: "https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC&region=US&lang=en-US" },
+  {
+    desk: "finance",
+    source: "WSJ",
+    url: "https://news.google.com/rss/search?q=site:wsj.com+markets+when:1d&hl=en-US&gl=US&ceid=US:en",
+  },
+  {
+    desk: "finance",
+    source: "Bloomberg",
+    url: "https://news.google.com/rss/search?q=site:bloomberg.com+(crypto+OR+markets)+when:1d&hl=en-US&gl=US&ceid=US:en",
+  },
   {
     desk: "ai",
     source: "Wire",
@@ -116,8 +129,33 @@ function titles(xml: string, desk: NewsDesk, source: string): Headline[] {
 
 let cached: { at: number; rows: Headline[] } | null = null;
 
+/** Round-robin. At most 2 per source in the first 24, then the rest may repeat. */
+function mix(lanes: Headline[][]): Headline[] {
+  const rows: Headline[] = [];
+  const counts = new Map<string, number>();
+  const take = (limit: number, cap: number | null) => {
+    let guard = 0;
+    while (rows.length < limit && lanes.some((lane) => lane.length) && guard++ < 500) {
+      let added = false;
+      for (const lane of lanes) {
+        if (rows.length >= limit || !lane.length) continue;
+        if (cap != null && (counts.get(lane[0].source) || 0) >= cap) continue;
+        const row = lane.shift();
+        if (!row) continue;
+        rows.push(row);
+        counts.set(row.source, (counts.get(row.source) || 0) + 1);
+        added = true;
+      }
+      if (!added) break;
+    }
+  };
+  take(24, 2);
+  if (rows.length >= 24) take(48, null);
+  return rows;
+}
+
 export const loadHeadlines = createServerFn({ method: "GET" }).handler(async (): Promise<Headline[]> => {
-  if (cached && Date.now() - cached.at < 20_000) return cached.rows;
+  if (cached && Date.now() - cached.at < 60_000) return cached.rows;
   const batches = await Promise.all(
     FEEDS.map(async (feed) => {
       try {
@@ -148,14 +186,8 @@ export const loadHeadlines = createServerFn({ method: "GET" }).handler(async ():
     }
   }
   for (const list of bySource.values()) list.sort((a, b) => b.at - a.at);
-  const rows: Headline[] = [];
-  const lanes = [...bySource.values()];
-  while (rows.length < 48 && lanes.some((lane) => lane.length)) {
-    for (const lane of lanes) {
-      const row = lane.shift();
-      if (row) rows.push(row);
-    }
-  }
+  const rows = mix([...bySource.values()]);
+  if (!rows.length) return cached?.rows ?? [];
   cached = { at: Date.now(), rows };
   return rows;
 });

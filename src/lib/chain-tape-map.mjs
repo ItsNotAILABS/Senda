@@ -49,6 +49,20 @@ export const CHAINS = [
   ["ATOM", "Cosmos", "Cosmos", "cosmos"],
   ["DOGE", "Dogecoin", "Dogecoin", "dogecoin"],
   ["LTC", "Litecoin", "Litecoin", "litecoin"],
+  ["PEPE", "Pepe", "Ethereum", "pepe"],
+  ["SHIB", "Shiba Inu", "Ethereum", "shiba-inu"],
+  ["LDO", "Lido DAO", "Ethereum", "lido-dao"],
+  ["ONDO", "Ondo", "Ethereum", "ondo-finance"],
+  ["ENA", "Ethena", "Ethereum", "ethena"],
+  ["CRV", "Curve", "Ethereum", "curve-dao-token"],
+  ["AERO", "Aerodrome", "Base", "aerodrome-finance"],
+  ["DEGEN", "Degen", "Base", "degen-base"],
+  ["cbBTC", "Coinbase Wrapped BTC", "Base", "coinbase-wrapped-btc"],
+  ["VIRTUAL", "Virtuals", "Base", "virtual-protocol"],
+  ["GMX", "GMX", "Arbitrum", "gmx"],
+  ["PENDLE", "Pendle", "Arbitrum", "pendle"],
+  ["CAKE", "PancakeSwap", "BNB Chain", "pancakeswap-token"],
+  ["POL", "Polygon", "Polygon", "polygon-ecosystem-token"],
 ];
 
 function num(value) {

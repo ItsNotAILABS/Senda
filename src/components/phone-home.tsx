@@ -20,10 +20,11 @@ import { keepPrivateHolds } from "@/lib/privacy";
 import { loadMarks, type TokenMark } from "@/lib/token-mark";
 import { loadPulse, UNIVERSE, type TapeRow } from "@/lib/universe";
 import { loadHeadlines, type Headline } from "@/lib/headlines";
+import { EVM_MARKETS } from "@/lib/trade-book.mjs";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
-type Book = "watch" | "crypto" | "stocks" | "pre" | "yours";
+type Book = "watch" | "crypto" | "stocks" | "pre" | "yours" | "evm";
 
 const WATCH = ["SOL", "BTC", "ETH", "JUP", "AAPLx", "NVDAx", "TSLAx", "SPYx", "QQQx", "SPACEX", "OPENAI", "ANTHROPIC", "XAI"];
 const PINNED = UNIVERSE.filter((name) => WATCH.includes(name.symbol));
@@ -33,10 +34,47 @@ const BOOKS: { id: Book; label: string }[] = [
   { id: "stocks", label: "Stocks" },
   { id: "pre", label: "Pre-IPO" },
   { id: "yours", label: "Positions" },
+  { id: "evm", label: "EVM" },
 ];
 
 const TAPE_KEY = "senda.home.tape";
 let keptTape: TapeRow[] = [];
+
+const MAJOR_CG = [
+  { symbol: "SOL", id: "solana" },
+  { symbol: "BTC", id: "bitcoin" },
+  { symbol: "ETH", id: "ethereum" },
+] as const;
+
+const EVM_CG: Record<string, string> = {
+  ETH: "ethereum",
+  BTC: "bitcoin",
+  LINK: "chainlink",
+  UNI: "uniswap",
+  AAVE: "aave",
+  ARB: "arbitrum",
+  OP: "optimism",
+  BNB: "binancecoin",
+  AVAX: "avalanche-2",
+  PEPE: "pepe",
+  SHIB: "shiba-inu",
+  LDO: "lido-dao",
+  ONDO: "ondo-finance",
+  ENA: "ethena",
+  CRV: "curve-dao-token",
+  AERO: "aerodrome-finance",
+  DEGEN: "degen-base",
+  cbBTC: "coinbase-wrapped-btc",
+  VIRTUAL: "virtual-protocol",
+  GMX: "gmx",
+  PENDLE: "pendle",
+  CAKE: "pancakeswap-token",
+  POL: "polygon-ecosystem-token",
+};
+
+type EvmRow = { tape: string; symbol: string; name: string; chain: string; price: number };
+
+let keptEvm: EvmRow[] = [];
 
 function readKept(): TapeRow[] {
   if (keptTape.length) return keptTape;
@@ -77,6 +115,7 @@ export function PhoneHome() {
   const picked = seat || chosenAccount();
   const owner = picked && known.has(picked) ? picked : pickOwner(wallet.w.links);
   const [tape, setTape] = useState<TapeRow[]>(() => readKept());
+  const [evm, setEvm] = useState<EvmRow[]>(() => keptEvm);
   const [pic, setPic] = useState<Picture | null>(null);
   const [news, setNews] = useState<Headline[]>([]);
   const [marks, setMarks] = useState<Record<string, TokenMark>>({});
@@ -92,7 +131,7 @@ export function PhoneHome() {
       const paint = (rows: TapeRow[]) => {
         if (live && rows.length) setTape(keepTape(rows));
       };
-      void tapeFromPhone(PINNED).then(paint).catch(() => undefined);
+      void pinnedWithMajors().then(paint).catch(() => undefined);
       Promise.all([
         loadPulse().catch(() => null),
         owner
@@ -107,7 +146,12 @@ export function PhoneHome() {
         const have = new Set(pulseRows.map((row) => row.mint));
         const missing = UNIVERSE.filter((name) => !have.has(name.mint));
         const extra = missing.length ? await tapeFromPhone(missing).catch(() => [] as TapeRow[]) : [];
-        const rows = [...pulseRows, ...extra];
+        let rows = [...pulseRows, ...extra];
+        const haveSymbols = new Set(rows.filter((row) => row.price > 0).map((row) => row.symbol));
+        if (MAJOR_CG.some((row) => !haveSymbols.has(row.symbol))) {
+          const majors = await majorsFromCoinGecko(haveSymbols).catch(() => [] as TapeRow[]);
+          if (majors.length) rows = [...rows.filter((row) => row.price > 0), ...majors];
+        }
         if (!live) return;
         if (rows.length) setTape(keepTape(rows));
         if (!owner) {
@@ -173,6 +217,23 @@ export function PhoneHome() {
       window.clearInterval(id);
     };
   }, [owner]);
+
+  useEffect(() => {
+    let live = true;
+    const pull = () => {
+      void loadEvmBook()
+        .then((rows) => {
+          if (live && rows.length) setEvm(rows);
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const id = window.setInterval(pull, 20_000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -365,9 +426,25 @@ export function PhoneHome() {
         ))}
       </div>
 
+      {book === "evm" && evm.length > 0 ? (
+        <p className="mt-3 text-[12px] text-white/45">The wallet that signs is the Ethereum wallet.</p>
+      ) : null}
+
       <ul className="mt-1 divide-y divide-white/10">
-        {rows.length === 0 ? (
-          <li className="py-8 text-sm text-white/45">{book === "yours" ? "Nothing priced on this address yet." : tape.length ? "Nothing in this book yet." : ""}</li>
+        {book === "evm" ? (
+          evm.map((row) => (
+            <li key={row.tape}>
+              <Link to="/invest" search={{ desk: "spot" }} className="flex min-h-14 items-center gap-3 py-2 active:bg-white/5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
+                  <span className="block truncate text-[12px] text-white/40">{row.name} · {row.chain}</span>
+                </span>
+                <span className="font-mono text-[15px] tabular-nums">{px(row.price)}</span>
+              </Link>
+            </li>
+          ))
+        ) : rows.length === 0 ? (
+          book === "yours" ? <li className="py-8 text-sm text-white/45">Nothing priced on this address yet.</li> : null
         ) : (
           rows.map((row) => <NameRow key={row.mint} row={row} />)
         )}
@@ -870,6 +947,7 @@ function shown(book: Book, tape: TapeRow[], pic: Picture | null): TapeRow[] {
   if (book === "crypto") return live.filter((row) => row.group === "crypto" || row.group === "stake");
   if (book === "stocks") return live.filter((row) => row.group === "listed");
   if (book === "pre") return live.filter((row) => row.group === "company");
+  if (book === "evm") return [];
   const want = WATCH;
   const pin = new Set(want);
   const pinned = want.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
@@ -893,6 +971,64 @@ function dayMove(pic: Picture | null, tape: TapeRow[]): number | null {
     any = true;
   }
   return any ? Math.round(sum * 100) / 100 : null;
+}
+
+async function majorsFromCoinGecko(have: Set<string>): Promise<TapeRow[]> {
+  const need = MAJOR_CG.filter((row) => !have.has(row.symbol));
+  if (!need.length) return [];
+  const response = await fetch(
+    "https://api.coingecko.com/api/v3/simple/price?ids=solana,bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true",
+    { headers: { accept: "application/json" } },
+  );
+  if (!response.ok) return [];
+  const body = (await response.json()) as Record<string, { usd?: number; usd_24h_change?: number }>;
+  const out: TapeRow[] = [];
+  for (const row of need) {
+    const name = UNIVERSE.find((item) => item.symbol === row.symbol);
+    const quote = body[row.id];
+    const price = Number(quote?.usd) || 0;
+    if (!name || !(price > 0)) continue;
+    out.push({ ...name, price, change: Number(quote?.usd_24h_change) || 0 });
+  }
+  return out;
+}
+
+async function pinnedWithMajors(): Promise<TapeRow[]> {
+  const rows = await tapeFromPhone(PINNED).catch(() => [] as TapeRow[]);
+  const priced = rows.filter((row) => row.price > 0);
+  const have = new Set(priced.map((row) => row.symbol));
+  const extra = await majorsFromCoinGecko(have).catch(() => [] as TapeRow[]);
+  return [...priced, ...extra];
+}
+
+async function loadEvmBook(): Promise<EvmRow[]> {
+  const ids = EVM_MARKETS.map((market) => EVM_CG[market.tape]).filter((id): id is string => !!id);
+  try {
+    const response = await fetch(`https://coins.llama.fi/prices/current/${ids.map((id) => `coingecko:${id}`).join(",")}`, {
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return keptEvm;
+    const body = (await response.json()) as { coins?: Record<string, { price?: number }> };
+    const coins = body.coins || {};
+    const next: EvmRow[] = [];
+    for (const market of EVM_MARKETS) {
+      const id = EVM_CG[market.tape];
+      if (!id) continue;
+      const price = Number(coins[`coingecko:${id}`]?.price) || 0;
+      if (!(price > 0)) continue;
+      next.push({ tape: market.tape, symbol: market.symbol, name: market.name, chain: market.chain, price });
+    }
+    if (!next.length) return keptEvm;
+    const prior = new Map(keptEvm.map((row) => [row.tape, row]));
+    for (const row of next) prior.set(row.tape, row);
+    keptEvm = EVM_MARKETS.flatMap((market) => {
+      const row = prior.get(market.tape);
+      return row ? [row] : [];
+    });
+  } catch {
+    return keptEvm;
+  }
+  return keptEvm;
 }
 
 async function tapeFromPhone(names: typeof UNIVERSE = UNIVERSE): Promise<TapeRow[]> {

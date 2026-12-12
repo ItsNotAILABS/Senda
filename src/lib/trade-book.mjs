@@ -15,6 +15,20 @@ export const EVM_MARKETS = [
   { tape: "OP", symbol: "OP", name: "Optimism", chain: "Optimism", chainId: 10, token: "0x4200000000000000000000000000000000000042", usdc: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", usdcDecimals: 6, decimals: 18 },
   { tape: "BNB", symbol: "WBNB", name: "Wrapped BNB", chain: "BNB Chain", chainId: 56, token: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", usdc: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", usdcDecimals: 18, decimals: 18 },
   { tape: "AVAX", symbol: "WAVAX", name: "Wrapped AVAX", chain: "Avalanche", chainId: 43114, token: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7", usdc: "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E", usdcDecimals: 6, decimals: 18 },
+  { tape: "PEPE", symbol: "PEPE", name: "Pepe", chain: "Ethereum", chainId: 1, token: "0x6982508145454Ce325dDbE47a25d4ec3d2311933", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdcDecimals: 6, decimals: 18 },
+  { tape: "SHIB", symbol: "SHIB", name: "Shiba Inu", chain: "Ethereum", chainId: 1, token: "0x95aD61b0a150d79219dCF64E1E6Cc01f0B64C4cE", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdcDecimals: 6, decimals: 18 },
+  { tape: "LDO", symbol: "LDO", name: "Lido DAO", chain: "Ethereum", chainId: 1, token: "0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdcDecimals: 6, decimals: 18 },
+  { tape: "ONDO", symbol: "ONDO", name: "Ondo", chain: "Ethereum", chainId: 1, token: "0xfAbA6f8e4a5E8Ab82F62fe7C39859FA577269BE3", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdcDecimals: 6, decimals: 18 },
+  { tape: "ENA", symbol: "ENA", name: "Ethena", chain: "Ethereum", chainId: 1, token: "0x57e114B691Db790C35207b2e685D4A43181e6061", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdcDecimals: 6, decimals: 18 },
+  { tape: "CRV", symbol: "CRV", name: "Curve", chain: "Ethereum", chainId: 1, token: "0xD533a949740bb3306d119CC777fa900bA034cd52", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdcDecimals: 6, decimals: 18 },
+  { tape: "AERO", symbol: "AERO", name: "Aerodrome", chain: "Base", chainId: 8453, token: "0x940181a94A35A4569E4529A3CDfB74e38FD98631", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdcDecimals: 6, decimals: 18 },
+  { tape: "DEGEN", symbol: "DEGEN", name: "Degen", chain: "Base", chainId: 8453, token: "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdcDecimals: 6, decimals: 18 },
+  { tape: "cbBTC", symbol: "cbBTC", name: "Coinbase Wrapped BTC", chain: "Base", chainId: 8453, token: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdcDecimals: 6, decimals: 8 },
+  { tape: "VIRTUAL", symbol: "VIRTUAL", name: "Virtuals", chain: "Base", chainId: 8453, token: "0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdcDecimals: 6, decimals: 18 },
+  { tape: "GMX", symbol: "GMX", name: "GMX", chain: "Arbitrum", chainId: 42161, token: "0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a", usdc: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", usdcDecimals: 6, decimals: 18 },
+  { tape: "PENDLE", symbol: "PENDLE", name: "Pendle", chain: "Arbitrum", chainId: 42161, token: "0x0c880f6761F1af8d9Aa9C466984b80DAb9a8c9e8", usdc: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", usdcDecimals: 6, decimals: 18 },
+  { tape: "CAKE", symbol: "CAKE", name: "PancakeSwap", chain: "BNB Chain", chainId: 56, token: "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82", usdc: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", usdcDecimals: 18, decimals: 18 },
+  { tape: "POL", symbol: "WPOL", name: "Polygon", chain: "Polygon", chainId: 137, token: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", usdc: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", usdcDecimals: 6, decimals: 18 },
 ];
 
 const SOLANA_MINTS = new Set(SOLANA_MORE.map((row) => row[2]));
