@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.17
+
+- The intro was playing a second time because the page put the video back after it had finished, and the desk hid while that happened. Once the clip ends, the video node is removed and a later render cannot start it again. The desk only hides while that video is actually on screen.
+- News and a story open below the preview close button. A long source name no longer runs through the headline.
+- Send, the pockets, and activity use the dark glass surface.
+
 ## 1.0.16
 
 - The intro file was fine. The page was not. A script built a black cover and a video element after the fact, and the phone never started that element. The clip is now a normal `<video autoplay muted playsinline>` in the document, in front of the desk. Enter skips it. It closes on its own when the clip ends. If the phone blocks autoplay, the ink still is there and a tap starts the file.

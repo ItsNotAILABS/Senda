@@ -115,7 +115,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
   }));
 
   return (
-    <div className="space-y-3 px-3 py-3 lg:px-4">
+    <div className="space-y-3 px-3 pt-[max(3.25rem,env(safe-area-inset-top))] pb-3 lg:px-4 lg:pt-4">
       {lone ? null : (
       <TabLead
         kicker="Send"
@@ -159,7 +159,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
       ) : null}
 
       {page !== "mexico" && page !== "shop" && (!lone || (page !== "space" && page !== "pockets" && page !== "activity")) ? (
-      <section className={cn("rounded-[22px] border border-white/10 bg-[#10131c]", act === "nearby" ? "py-4" : "p-5")}>
+      <section className={cn("send-glass rounded-[28px]", act === "nearby" ? "py-4" : "p-5")}>
         <div className={cn("flex gap-2 overflow-x-auto pb-1", act === "nearby" ? "px-4" : "", lone && "hidden")}>
           {ACTS.map((a) => {
             const on = act === a.id;
@@ -273,7 +273,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
 
       {!lone || page === "pockets" || page === "activity" ? (
       <section className={cn("grid gap-3", page === "activity" ? "" : page === "pockets" ? "" : "xl:grid-cols-[minmax(0,1fr)_300px]")}>
-        <section className={cn("overflow-hidden rounded-[22px] border border-white/10 bg-[#10131c]", page === "activity" && "hidden")}>
+        <section className={cn("send-glass overflow-hidden rounded-[28px]", page === "activity" && "hidden")}>
           <div className="flex items-baseline justify-between px-4 pt-4 pb-2">
             <h2 className="text-sm font-semibold">Pockets</h2>
             <p className="font-mono text-[11px] text-subtle">
@@ -313,7 +313,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
             })}
           </ul>
         </section>
-        <aside className={cn("h-fit rounded-[22px] border border-white/10 bg-[#10131c] p-4", page === "pockets" && "hidden")}>
+        <aside className={cn("send-glass h-fit rounded-[28px] p-4", page === "pockets" && "hidden")}>
           <h2 className="text-sm font-semibold">Activity</h2>
           {w.w.txs.length === 0 ? <p className="py-4 text-sm text-subtle">Nothing sent yet.</p> : null}
           <ul>

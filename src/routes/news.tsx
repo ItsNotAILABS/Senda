@@ -9,7 +9,7 @@ export const Route = createFileRoute("/news")({
 function Page() {
   return (
     <AppShell>
-      <main className="px-4 py-4 lg:px-6">
+      <main className="px-4 pt-[max(4.25rem,env(safe-area-inset-top))] pb-4 lg:px-6 lg:pt-6">
         <p className="text-[11px] tracking-[0.18em] text-white/40 uppercase">News</p>
         <h1 className="mt-1 text-3xl tracking-tight">The wire</h1>
         <p className="mt-2 max-w-md text-sm text-white/45">Crypto, finance, and AI. A story opens here. It does not leave the app.</p>

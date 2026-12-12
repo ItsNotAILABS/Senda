@@ -312,7 +312,7 @@ export function PhoneHome() {
   const combined = books.reduce((sum, row) => sum + row.total, 0);
 
   return (
-    <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4">
+    <div className="px-4 pt-[max(3.25rem,env(safe-area-inset-top))] pb-4">
       <div className="flex items-center justify-between">
         <p className="text-[13px] text-white/50">{owner ? "Portfolio" : "Senda"}</p>
         {owner ? (
@@ -838,14 +838,14 @@ function Activity({ txs, cover }: { txs: { id: string; kind: string; amount: num
 
 function News({ rows }: { rows: Headline[] }) {
   return (
-    <section>
+    <section className="scroll-mt-16">
       <Head title="News" to="/news" />
       {rows.length === 0 ? null : (
         <ul className="mt-1">
           {rows.map((row) => (
             <li key={row.url || row.title} className="border-b border-white/10">
-              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.url, blurb: row.blurb })} className="flex w-full gap-3 py-3 text-left">
-                <span className="w-[4.5rem] shrink-0 pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#d6ff4a]">{row.source}</span>
+              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.url, blurb: row.blurb })} className="flex w-full min-w-0 gap-3 py-3 text-left">
+                <span className="block w-16 shrink-0 truncate pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#d6ff4a]">{row.source}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] leading-snug">{row.title}</span>
                   <span className="mt-1 block text-[11px] text-white/35">{row.desk}{row.at > 0 ? ` · ${ago(row.at)}` : ""}</span>

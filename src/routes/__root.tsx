@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, type CSSProperties } from "react";
 import { installSendBuffer } from "@/lib/buffer-polyfill";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
@@ -11,6 +11,26 @@ import appCss from "../styles.css?url";
 const APP_NAME = "Senda";
 
 installSendBuffer();
+
+function DoorLock() {
+  useLayoutEffect(() => {
+    try {
+      if (sessionStorage.getItem("senda.door.v3") !== "1") return;
+      document.documentElement.classList.add("senda-door-off");
+      const hold = document.getElementById("senda-door");
+      const video = document.getElementById("senda-door-video") as HTMLVideoElement | null;
+      if (video) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      }
+      hold?.remove();
+    } catch {
+      /* storage can be blocked */
+    }
+  }, []);
+  return null;
+}
 
 function StripHostPill() {
   useEffect(() => {
@@ -69,13 +89,13 @@ export const Route = createRootRoute({
         <style
           dangerouslySetInnerHTML={{
             __html:
-              "html{background:#000!important;color-scheme:dark}html,body{background:#000}#senda-door{position:fixed;inset:0;z-index:2147483000;background:#000}#senda-door-video,#senda-door-still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}#senda-door-still{display:none}#senda-door-enter{position:absolute;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;height:44px;padding:0 22px;border:0;border-radius:999px;background:#d6ff3a;color:#000;font:600 14px/1 -apple-system,BlinkMacSystemFont,sans-serif}html:not(.senda-door-off) body>*:not(#senda-door){visibility:hidden!important}html.senda-door-off #senda-door{display:none!important}",
+              "html{background:#000!important;color-scheme:dark}html,body{background:#000}#senda-door{position:fixed;inset:0;z-index:2147483000;background:#000}#senda-door-video,#senda-door-still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}#senda-door-still{display:none}#senda-door-enter{position:absolute;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;height:44px;padding:0 22px;border:0;border-radius:999px;background:#d6ff3a;color:#000;font:600 14px/1 -apple-system,BlinkMacSystemFont,sans-serif}html:not(.senda-door-off) body:has(#senda-door)>*:not(#senda-door){visibility:hidden!important}html.senda-door-off #senda-door{display:none!important}",
           }}
         />
         <link rel="preload" href="/intro.mp4?v=15" as="video" fetchPriority="high" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){var KEY="senda.door.v3";try{if(sessionStorage.getItem(KEY)==="1"){document.documentElement.classList.add("senda-door-off");return}}catch(e){}function boot(){var root=document.documentElement;var hold=document.getElementById("senda-door");var v=document.getElementById("senda-door-video");var btn=document.getElementById("senda-door-enter");var still=document.getElementById("senda-door-still");if(!hold||!v||!btn||window.__sendaDoorBoot)return;window.__sendaDoorBoot=1;var closed=false;function close(){if(closed)return;closed=true;try{sessionStorage.setItem(KEY,"1")}catch(e){}root.classList.add("senda-door-off")}function kick(){var p=v.play();if(p&&p.catch)p.catch(function(){if(still)still.style.display="block"})}btn.addEventListener("click",function(e){e.preventDefault();e.stopPropagation();close()});v.addEventListener("ended",close);v.addEventListener("playing",function(){if(still)still.style.display="none"});hold.addEventListener("pointerdown",function(e){if(e.target===btn)return;kick()});kick()}if(document.getElementById("senda-door-video"))boot();else document.addEventListener("DOMContentLoaded",boot)})();`,
+            __html: `(function(){var KEY="senda.door.v3";function bury(){var root=document.documentElement;root.classList.add("senda-door-off");var hold=document.getElementById("senda-door");var v=document.getElementById("senda-door-video");if(v){try{v.pause();v.removeAttribute("src");v.load()}catch(e){}}if(hold)hold.remove()}function arm(){if(window.__sendaDoorWatch)return;window.__sendaDoorWatch=1;var target=document.body||document.documentElement;new MutationObserver(function(){try{if(sessionStorage.getItem(KEY)==="1")bury()}catch(e){}}).observe(target,{childList:true,subtree:true})}try{if(sessionStorage.getItem(KEY)==="1"){document.documentElement.classList.add("senda-door-off");arm();if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bury);else bury();return}}catch(e){}function boot(){var hold=document.getElementById("senda-door");var v=document.getElementById("senda-door-video");var btn=document.getElementById("senda-door-enter");var still=document.getElementById("senda-door-still");if(!hold||!v||!btn||window.__sendaDoorBoot)return;window.__sendaDoorBoot=1;var closed=false;function close(){if(closed)return;closed=true;try{sessionStorage.setItem(KEY,"1")}catch(e){}arm();bury()}function kick(){if(closed||v.currentTime>0.2)return;var p=v.play();if(p&&p.catch)p.catch(function(){if(still)still.style.display="block"})}btn.addEventListener("click",function(e){e.preventDefault();e.stopPropagation();close()});v.addEventListener("ended",close);v.addEventListener("playing",function(){if(still)still.style.display="none"});hold.addEventListener("pointerdown",function(e){if(e.target===btn)return;kick()});kick()}if(document.getElementById("senda-door-video"))boot();else document.addEventListener("DOMContentLoaded",boot)})();`,
           }}
         />
         <HeadContent />
@@ -98,6 +118,7 @@ export const Route = createRootRoute({
             Enter
           </button>
         </div>
+        <DoorLock />
         <PreviewHostBridge />
         <StripHostPill />
         <Onboard />
