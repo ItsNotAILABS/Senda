@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.14
+
+- The intro was starting its clock while the phone still showed an empty screen, so the first thing people saw was the middle of the clip. It now waits, rewinds to the first frame, and only then comes up. Enter stays on the black plate the whole time.
+- The black cover is the first thing in the page. Stripe no longer sits in front of it. The market pictures are not preloaded ahead of the clip.
+
 ## 1.0.13
 
 - The intro video stays off the visible layer until a frame is playing. On a phone an unloaded video paints white and covers the plate, including Enter. A black plate and Enter stay up. A load error removes the video. It does not open the desk.

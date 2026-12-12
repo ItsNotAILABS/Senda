@@ -45,8 +45,8 @@ function Door({ door }: { door: (typeof DOORS)[number] }) {
   const className = "relative flex h-24 w-36 shrink-0 overflow-hidden rounded-xl border border-white/10 active:opacity-90";
   const body = (
     <>
-      <img src={`${door.art}?v=4`} alt="" className="absolute inset-0 size-full object-cover" />
-      <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />
+      <span className="absolute inset-0 size-full bg-cover bg-center" style={{ backgroundImage: `url(${door.art}?v=4)` }} />
+      <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
       <span className="relative z-10 mt-auto px-2 py-1.5">
         <span className="block truncate text-[13px] font-semibold tracking-tight">{door.label}</span>
       </span>
