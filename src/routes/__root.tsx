@@ -71,7 +71,7 @@ export const Route = createRootRoute({
         <HeadContent />
         <script
           dangerouslySetInnerHTML={{
-            __html: "try{if(sessionStorage.getItem('senda.door.v2')==='1')document.documentElement.classList.add('senda-door-off')}catch(e){}",
+            __html: `(function(){var KEY="senda.door.v2";try{if(sessionStorage.getItem(KEY)==="1"){document.documentElement.classList.add("senda-door-off");return}}catch(e){}if(document.getElementById("senda-door"))return;var hold=document.createElement("div");hold.id="senda-door";hold.setAttribute("data-senda-door","");hold.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#000";var v=document.createElement("video");v.id="senda-door-video";v.muted=true;v.defaultMuted=true;v.playsInline=true;v.autoplay=true;v.setAttribute("muted","");v.setAttribute("autoplay","");v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","true");v.preload="auto";v.src="/intro.mp4";v.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000";var btn=document.createElement("button");btn.type="button";btn.textContent="Enter";btn.style.cssText="position:absolute;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;height:44px;padding:0 22px;border:0;border-radius:999px;background:#d6ff3a;color:#000;font:600 14px/1 sans-serif";var closed=false;function close(){if(closed)return;closed=true;try{sessionStorage.setItem(KEY,"1")}catch(e){}document.documentElement.classList.add("senda-door-off");hold.remove()}btn.addEventListener("click",close);v.addEventListener("ended",close);hold.appendChild(v);hold.appendChild(btn);document.documentElement.appendChild(hold);var play=v.play();if(play&&play.catch)play.catch(function(){});var cap=setTimeout(close,16000);v.addEventListener("playing",function(){clearTimeout(cap);setTimeout(close,12000)})})();`,
           }}
         />
         <style
@@ -81,11 +81,6 @@ export const Route = createRootRoute({
         />
       </head>
       <body className="bg-bg text-fg">
-        <script
-          dangerouslySetInnerHTML={{
-            __html: "(function(){try{if(sessionStorage.getItem('senda.door.v2')==='1')return}catch(e){return}if(document.getElementById('senda-door-video'))return;var v=document.createElement('video');v.id='senda-door-video';v.muted=true;v.defaultMuted=true;v.playsInline=true;v.autoplay=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','true');v.preload='auto';v.src='/intro.mp4';v.style.cssText='position:fixed;inset:0;z-index:200;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none';document.documentElement.appendChild(v);var p=v.play();if(p&&p.catch)p.catch(function(){})})();",
-          }}
-        />
         <PreviewHostBridge />
         <StripHostPill />
         <Onboard />

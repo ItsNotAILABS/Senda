@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.10
+
+- The intro starts from the document head, before the desk is parsed. The file is 10 seconds.
+- Enter sits on the clip. A load error no longer pulls the empty home forward.
+
 ## 1.0.9
 
 - The intro is the first frame. The home is hidden until Enter or the end of the clip.
