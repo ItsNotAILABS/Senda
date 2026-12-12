@@ -27,7 +27,7 @@ import { runPrestock } from "@/lib/prestock";
 import { shortBook, signMarketShort } from "@/lib/short-market";
 import { connectWallet } from "@/lib/wallets";
 import { bookSignals, sized, type BookSignal } from "@/lib/book-strategies";
-import { spendCap } from "@/lib/spend-cap";
+import { armPro, loadPro } from "@/lib/pro-desk";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { wrappedUsdc } from "@/lib/vault-wrap";
@@ -233,6 +233,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
   const [agentJob, setAgentJob] = useState("");
   const [kind, setKind] = useState<AgentKind>("analysis");
   const [desk, setDesk] = useState<StudioDesk | "studio">("studio");
+  const [proOn, setProOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState(false);
   const end = useRef<HTMLDivElement | null>(null);
@@ -242,6 +243,11 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
   const [queued, setQueued] = useState(0);
   const selected = rows.find((r) => r.id === id) ?? null;
   const thread = [...(selected?.log ?? [])].reverse();
+
+  useEffect(() => {
+    if (window.location.hash === "#trade") setDesk("trade");
+    setProOn(Boolean(loadPro()?.armed));
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -661,6 +667,20 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
 
   return (
     <div className="flex h-[calc(100dvh-12.5rem-env(safe-area-inset-bottom))] min-h-[24rem] flex-col bg-[#05060a] text-white lg:h-[calc(100dvh-4.5rem)]">
+      <div className="mx-2 mt-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            armPro();
+            setProOn(true);
+            setDesk("trade");
+          }}
+          className="h-9 rounded-full bg-white px-4 text-sm font-semibold text-black"
+        >
+          {proOn ? "Pro is on · Trading" : "Upgrade to Pro"}
+        </button>
+        <p className="truncate text-[11px] text-white/40">One signature. The agent queues inside your cap, up to $500. The wallet still signs.</p>
+      </div>
       {desk === "studio" ? (
         <AgentChat
           names={names}
@@ -677,6 +697,17 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       ) : (
       <>
       <div className="glass-dark mx-2 mt-2 flex items-center gap-1 overflow-x-auto rounded-full px-2 py-1">
+        <button
+          type="button"
+          onClick={() => {
+            armPro();
+            setProOn(true);
+            setDesk("trade");
+          }}
+          className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", proOn ? "bg-[#d7e36a] text-black" : "bg-white text-black")}
+        >
+          {proOn ? "Pro on" : "Upgrade to Pro"}
+        </button>
         <button type="button" onClick={() => setDesk("studio")} className="h-9 shrink-0 rounded-full bg-white px-4 text-sm font-semibold text-black">Team</button>
         <button type="button" onClick={() => setDesk("floor")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "floor" ? "bg-white text-black" : "text-white/55")}>Floor</button>
         <button type="button" onClick={() => setDesk("any")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "any" ? "bg-white text-black" : "text-white/55")}>Agents</button>

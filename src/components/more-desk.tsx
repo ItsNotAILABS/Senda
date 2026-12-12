@@ -8,6 +8,7 @@ import { shortPk } from "@/lib/senda-keys";
 import { OfferingBook } from "@/components/offering-book";
 import { WalletPicker } from "@/components/wallet-picker";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
+import { RELEASE, RELEASE_NOTES } from "@/lib/release";
 
 const CASH: { to: string; label: string; hint: string }[] = [
   { to: "/payments/add", label: "Add money", hint: "Card, bank, Apple Pay, USDC, SOL" },
@@ -15,10 +16,12 @@ const CASH: { to: string; label: string; hint: string }[] = [
   { to: "/chat", label: "Chat", hint: "A signed message to another Solana address" },
   { to: "/payments/nearby", label: "Nearby", hint: "Bluetooth, NFC, or a note" },
   { to: "/payments/exchange", label: "Exchange", hint: "Hold EUR, MXN, USDC, SOL" },
-  { to: "/global", label: "International", hint: "Mexico, Brazil, Nigeria, and the rails that are actually on" },
+  { to: "/world", label: "World", hint: "A link for Nigeria, and one for each place" },
 ];
 
 const SETTINGS: { to: string; label: string; hint: string }[] = [
+  { to: "/pro", label: "Pro", hint: "Armed on this phone. The agent clip follows your cap." },
+  { to: "/feedback", label: "Notes", hint: "A line and a picture. The desk replies." },
   { to: "/profile", label: "Profile", hint: "Name, badge, and the travel eSIM" },
   { to: "/wallets", label: "Wallets", hint: "Phantom, Coffer, and the addresses that hold money" },
   { to: "/legal", label: "Privacy", hint: "What stays on this device, and what a signature puts on Solana" },
@@ -54,6 +57,14 @@ export function MoreDesk() {
         coming={["A login that follows you to another computer."]}
       />
       <MoneyBar />
+      <section className="rounded-[22px] border border-white/10 bg-[#10131c] px-5 py-4">
+        <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Senda {RELEASE}</p>
+        <ul className="mt-2 space-y-1 text-sm text-white/60">
+          {RELEASE_NOTES.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </section>
       <Link to="/profile" className="flex items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-[#10131c] px-5 py-4">
         <span>
           <span className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</span>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   IdCard,
@@ -9,6 +10,7 @@ import {
   Bot,
   CreditCard,
   Gamepad2,
+  Globe,
   Hexagon,
   LayoutGrid,
   KeyRound,
@@ -18,6 +20,7 @@ import {
   Menu,
   MessageCircle,
   PanelLeft,
+  PieChart,
   Radar,
   ScrollText,
   Shield,
@@ -30,14 +33,16 @@ import {
   Bell,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ArticleHost } from "@/components/article-sheet";
 import { FillPaint } from "@/components/fill-paint";
 import { WalletMark } from "@/components/wallet-mark";
 import { TransactionRecovery } from "@/components/transaction-recovery";
-import { Onboard } from "@/components/onboard";
-import { startFaces } from "@/components/holding-cards";
+import { startFaces, MarkFace } from "@/components/holding-cards";
 import { CoinTicker } from "@/components/coin-ticker";
 import { DeskAccounts } from "@/components/desk-accounts";
-import { DockTools } from "@/components/dock-tools";
+import { searchTape, type TapeRow } from "@/lib/world-book";
+import { ReclaimButton, ReclaimHost } from "@/components/dock-tools";
+import { WalletPicker } from "@/components/wallet-picker";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { SignedIn, UserButton } from "@/lib/auth/gates";
 import { listWorkers } from "@/lib/agent-workspace";
@@ -61,6 +66,7 @@ const PRIMARY = [
   { to: "/work", label: "Work", icon: SquarePen },
   { to: "/agents", label: "AI Agent", icon: Bot },
   { to: "/payments", label: "Send", icon: Wallet },
+  { to: "/world", label: "World", icon: Globe },
   { to: "/chat", label: "Chat", icon: MessageCircle },
   { to: "/wallets", label: "Wallets", icon: Boxes },
   { to: "/vault", label: "Portfolio", icon: Lock },
@@ -90,22 +96,25 @@ const BOOKS = [
 ] as const;
 
 const MORE = [
+  { to: "/ledger", label: "Ledger", icon: Activity },
+  { to: "/finance", label: "Finance", icon: PieChart },
   { to: "/private", label: "SENDAPrivate", icon: KeyRound },
   { to: "/cover", label: "Cover", icon: Shield },
   { to: "/orders", label: "Orders", icon: ListOrdered },
   { to: "/launch", label: "Launch", icon: Zap },
   { to: "/contracts", label: "Contracts", icon: ScrollText },
-  { to: "/market", label: "Crypto TV", icon: Tv },
   { to: "/books", label: "Books", icon: BookOpen },
   { to: "/passport", label: "Passport", icon: IdCard },
   { to: "/more", label: "Settings", icon: UserRound },
+  { to: "/pro", label: "Pro", icon: Sparkles },
+  { to: "/feedback", label: "Notes", icon: MessageCircle },
 ] as const;
 
-const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/social" | "/work" | "/cards" | "/global" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas"; search?: Record<string, string | number> }[] = [
+const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas"; search?: Record<string, string | number> }[] = [
   { label: "Radar", where: "Trade", keys: "radar screener analytics gainers losers wallet charts", to: "/invest", search: { desk: "wrap" } },
   { label: "Shares", where: "Trade", keys: "backpack securities aapl nvda", to: "/invest", search: { desk: "term" } },
   { label: "Quotes", where: "Trade", keys: "spot quotes", to: "/invest", search: { desk: "spot" } },
-  { label: "Global", where: "Account", keys: "global bank pix spei esim wise", to: "/global" },
+  { label: "World", where: "Send", keys: "world nigeria naira cngn opay palmpay kuda moniepoint moneygram international", to: "/world" },
   { label: "FX and metals", where: "Trade", keys: "fx forex gold silver metals", to: "/invest", search: { desk: "world" } },
   { label: "Commodities", where: "Trade", keys: "oil commodities energy", to: "/invest", search: { desk: "comms" } },
   { label: "Options", where: "Trade", keys: "calls puts options", to: "/invest", search: { desk: "options" } },
@@ -145,6 +154,18 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "Portfolio", where: "Portfolio", keys: "portfolio vault balances", to: "/vault" },
 ];
 
+function moneyUsd(n: number): string {
+  if (n >= 1) return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return `$${n.toPrecision(3)}`;
+}
+
+function compactUsd(n: number): string {
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(0)}K`;
+  return moneyUsd(n);
+}
+
 function tabOn(pathname: string, to: string) {
   if (to === "/") return pathname === "/";
   return pathname === to || pathname.startsWith(`${to}/`);
@@ -153,6 +174,7 @@ function tabOn(pathname: string, to: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const [booksOpen, setBooksOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [walletsOpen, setWalletsOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const here = useRouterState({ select: (s) => s.location.search as { desk?: string; market?: string } });
   useEffect(() => {
@@ -181,6 +203,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const seat = owner || liveOwner || rememberedPhantom();
   const shownAccount = view || seat;
   const [q, setQ] = useState("");
+  const [coins, setCoins] = useState<TapeRow[]>([]);
   const [notices, setNotices] = useState(false);
   const [fills, setFills] = useState<TradeFill[]>([]);
   const [rail, setRail] = useState(true);
@@ -197,6 +220,34 @@ export function AppShell({ children }: { children: ReactNode }) {
     pull();
     return onTrades(pull);
   }, []);
+
+  useEffect(() => {
+    const query = q.trim();
+    if (query.length < 2) {
+      setCoins([]);
+      return;
+    }
+    let live = true;
+    const id = window.setTimeout(() => {
+      searchTape({ data: query })
+        .then((rows) => {
+          if (!live) return;
+          const needle = query.toLowerCase();
+          const ranked = [...rows].sort((a, b) => {
+            const ae = a.symbol.toLowerCase() === needle ? 1 : 0;
+            const be = b.symbol.toLowerCase() === needle ? 1 : 0;
+            if (ae !== be) return be - ae;
+            return (b.mcap ?? b.liquidity ?? 0) - (a.mcap ?? a.liquidity ?? 0);
+          });
+          setCoins(ranked.slice(0, 8));
+        })
+        .catch(() => live && setCoins([]));
+    }, 180);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
+  }, [q]);
 
   useEffect(() => {
     const hint = insideWalletApp() ? takeBuyAgain() : null;
@@ -247,6 +298,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
+    <ReclaimHost>
     <div className="flex min-h-dvh bg-bg text-fg">
       <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border bg-[#050508] transition-[width] duration-200 lg:flex", rail ? "w-56" : "w-[68px]")}>
         <div className={cn("flex items-center pt-4 pb-3", rail ? "gap-2 px-3" : "justify-center px-2")}>
@@ -369,6 +421,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <WalletMark id="metamask" size={rail ? 22 : 16} />
               {rail ? (maskLink ? maskLink.address.slice(0, 4) : "Mask") : null}
             </button>
+            <ReclaimButton className={cn("glass flex flex-col items-center justify-center rounded-2xl text-[10px] font-semibold", rail ? "h-14 w-16 shrink-0" : "size-11")} />
           </div>
           {rail ? <RailMoney owner={shownAccount} cash={w.balances.USD || 0} /> : null}
           <div className={cn("mt-2", rail ? "px-1" : "flex justify-center")}>
@@ -410,6 +463,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 const key = q.trim().toLowerCase();
                 setQ("");
                 if (!key) return;
+                if (coins[0]) {
+                  void navigate({ to: "/invest", search: { desk: "tape", find: coins[0].id } });
+                  return;
+                }
                 if (key === "send") void navigate({ to: "/payments" });
                 else if (key === "add") void navigate({ to: "/payments", search: { act: "add" } });
                 else if (key === "card" || key === "cards" || key === "shop") void navigate({ to: "/cards", search: { spend: 0 } });
@@ -443,11 +500,36 @@ export function AppShell({ children }: { children: ReactNode }) {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search markets, names, products"
-                className="min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none"
+                className="glass-sheet min-h-11 w-full rounded-full px-4 text-sm outline-none"
               />
               {q.trim() ? (
-                <ul className="absolute inset-x-0 top-12 z-50 max-h-72 overflow-y-auto rounded-2xl bg-[#1c1c1e] py-1 shadow-2xl">
-                  {SEARCH.filter((row) => `${row.label} ${row.keys}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8).map((row) => (
+                <ul className="glass-sheet absolute inset-x-0 top-12 z-50 max-h-80 overflow-y-auto rounded-2xl bg-[#101210]/95 py-1">
+                  {coins.map((row) => (
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQ("");
+                          setCoins([]);
+                          void navigate({ to: "/invest", search: { desk: "tape", find: row.id } });
+                        }}
+                        className="flex w-full items-center gap-3 px-3 py-2 text-left"
+                      >
+                        <MarkFace icon={row.icon} symbol={row.symbol} mint={row.id} size={32} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{row.symbol}</span>
+                          <span className="block truncate text-[11px] text-white/40">{row.name}{row.mcap ? ` · ${compactUsd(row.mcap)} MC` : ""}</span>
+                        </span>
+                        <span className="text-right">
+                          <span className="block font-mono text-sm tabular-nums">{row.price ? moneyUsd(row.price) : "—"}</span>
+                          <span className={cn("block font-mono text-[11px] tabular-nums", (row.change || 0) < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
+                            {row.change == null ? "" : `${row.change >= 0 ? "+" : ""}${row.change.toFixed(2)}%`}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {SEARCH.filter((row) => `${row.label} ${row.keys}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 4).map((row) => (
                     <li key={row.label}>
                       <button
                         type="button"
@@ -463,8 +545,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </li>
                   ))}
                   <li>
-                    <button type="submit" className="w-full px-4 py-2 text-left text-sm text-white/70">
-                      Names matching “{q.trim()}”
+                    <button type="submit" className="w-full px-4 py-2 text-left text-sm text-white/50">
+                      {coins.length ? "Open the top match" : `Search Jupiter for “${q.trim()}”`}
                     </button>
                   </li>
                 </ul>
@@ -482,55 +564,52 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         </div>
-        <div key={pathname} className="senda-rise pb-[calc(11rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <div className="pb-[calc(9.25rem+env(safe-area-inset-bottom))] lg:pb-0">
           {children}
         </div>
-        <Onboard />
       </div>
       {moreOpen ? (
         <>
           <button type="button" aria-label="Close" className="fixed inset-x-0 top-0 z-40 bg-black/50 lg:hidden bottom-[calc(11rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
-          <div className="fixed inset-x-3 z-50 max-h-[70vh] overflow-y-auto rounded-[28px] bg-[#1c1c1e] p-2 lg:hidden bottom-[calc(11.2rem+env(safe-area-inset-bottom))]">
+          <div className="glass-sheet fixed inset-x-3 z-50 max-h-[68vh] overflow-y-auto rounded-[28px] p-2 lg:hidden bottom-[calc(9.6rem+env(safe-area-inset-bottom))]">
             <p className="px-3 pt-2 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Move</p>
-            {PRIMARY.filter((t) => !["/", "/invest", "/wire", "/agents"].includes(t.to)).map((t) => (
+            {PRIMARY.filter((t) => !["/", "/invest", "/agents", "/vault", "/wire"].includes(t.to)).map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
             ))}
-            <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Markets</p>
-            {BOOKS.map((t) => (
-              <NavLink key={t.label} to={t.to} search={"search" in t ? t.search : undefined} label={t.label} icon={LineChart} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
-            ))}
+            <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Account</p>
+            <NavLink to="/ledger" label="Ledger" icon={Activity} on={tabOn(pathname, "/ledger")} close={() => setMoreOpen(false)} />
+            <NavLink to="/finance" label="Finance" icon={PieChart} on={tabOn(pathname, "/finance")} close={() => setMoreOpen(false)} />
+            <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Markets</p>
+            <NavLink to="/invest" search={{ desk: "wrap" }} label="Radar" icon={Radar} on={pathname.startsWith("/invest") && here.desk === "wrap"} close={() => setMoreOpen(false)} />
+            <NavLink to="/wire" label="Markets" icon={Radar} on={tabOn(pathname, "/wire")} close={() => setMoreOpen(false)} />
+            <NavLink to="/invest" search={{ desk: "nft" }} label="NFTs" icon={Hexagon} on={pathname.startsWith("/invest") && here.desk === "nft"} close={() => setMoreOpen(false)} />
+            <NavLink to="/market" label="Crypto TV" icon={Tv} on={tabOn(pathname, "/market")} close={() => setMoreOpen(false)} />
+            {BOOKS.map((t) => {
+              const on = t.search.market
+                ? pathname.startsWith("/invest") && here.market === t.search.market
+                : pathname.startsWith("/invest") && here.desk === t.search.desk && !here.market;
+              return <NavLink key={t.label} to={t.to} search={t.search} label={t.label} icon={LineChart} on={on} close={() => setMoreOpen(false)} />;
+            })}
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">More</p>
-            {MORE.map((t) => (
+            {MORE.filter((t) => t.to !== "/ledger" && t.to !== "/finance").map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
             ))}
           </div>
         </>
       ) : null}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#07080c] pb-[env(safe-area-inset-bottom)] lg:hidden">
-      <div className="flex items-stretch gap-2 px-3 pt-2">
-        <a
-          href={phantomBrowseHref(pathname)}
-          onClick={(e) => {
-            if (injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
-              e.preventDefault();
-              void connectPhantom()
-                .then((addr) => {
-                  rememberPhantom(addr);
-                  invalidateChain(addr);
-                  const linkedNow = linkChain(addr, "Phantom", "phantom");
-                  if (!linkedNow.ok && linkedNow.error !== "Already linked.") toast.error(linkedNow.error || "Phantom did not stay.");
-                })
-                .catch((err) => toast.error(humanWalletError(err instanceof Error ? err.message : "Phantom did not connect.")));
-            }
-          }}
-          className="gloss-yellow flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-full px-3 py-2"
+      <div className="glass-dark fixed inset-x-0 bottom-0 z-40 rounded-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <div className="flex items-center gap-2 px-3 pt-2">
+        <button
+          type="button"
+          onClick={() => setWalletsOpen(true)}
+          className="gloss-yellow flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full px-3"
         >
-          <WalletMark id="phantom" size={28} />
+          <WalletMark id="phantom" size={26} />
           <span className="min-w-0">
-            <span className="block text-[10px] tracking-[0.14em] uppercase">Phantom</span>
+            <span className="block text-[10px] leading-none tracking-[0.14em] uppercase">Phantom</span>
             <span className="block truncate text-sm font-semibold">{shownPhantom ? `${shownPhantom.slice(0, 4)}…${shownPhantom.slice(-4)}` : "Connect"}</span>
           </span>
-        </a>
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -541,31 +620,44 @@ export function AppShell({ children }: { children: ReactNode }) {
               })
               .catch((e) => toast.error(e instanceof Error ? e.message : "MetaMask did not connect."));
           }}
-          className="glass flex w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold"
+          className="glass flex size-12 shrink-0 flex-col items-center justify-center rounded-full text-[10px] font-semibold"
         >
-          <WalletMark id="metamask" size={22} />
+          <WalletMark id="metamask" size={20} />
           {maskLink ? maskLink.address.slice(0, 4) : "Mask"}
         </button>
-        <DockTools />
+        <ReclaimButton />
       </div>
-      <nav className="grid grid-cols-5 px-2 py-1">
+      <nav className="grid h-14 grid-cols-5 px-1">
         <NavLink to="/" label="Home" icon={LayoutGrid} on={tabOn(pathname, "/")} dock />
         <NavLink to="/invest" label="Trade" icon={LineChart} on={tabOn(pathname, "/invest")} dock />
-        <NavLink to="/chat" label="Chat" icon={MessageCircle} on={tabOn(pathname, "/chat")} dock />
+        <NavLink to="/vault" label="Portfolio" icon={Lock} on={tabOn(pathname, "/vault")} dock />
         <NavLink to="/agents" label="Agents" icon={Bot} on={tabOn(pathname, "/agents")} dock />
         <button
           type="button"
           onClick={() => setMoreOpen((v) => !v)}
-          className={cn("flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[10px]", moreOpen || tabOn(pathname, "/more") ? "bg-black/50 font-medium text-white" : "text-white/55")}
+          className={cn("flex h-14 w-full flex-col items-center justify-center gap-0.5 text-[10px]", moreOpen || tabOn(pathname, "/more") ? "font-medium text-white" : "text-white/55")}
         >
           <Menu className={cn("size-4", moreOpen || tabOn(pathname, "/more") ? "text-accent" : "")} strokeWidth={1.75} />
           More
         </button>
       </nav>
       </div>
+      {walletsOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div className="fixed inset-0 z-[80] flex items-end bg-black/70" role="dialog" onClick={() => setWalletsOpen(false)}>
+              <div className="max-h-[86vh] w-full overflow-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/30" />
+                <WalletPicker onPicked={() => setWalletsOpen(false)} />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
       <FillPaint />
+      <ArticleHost />
       {notices ? <TradeNotices owner={owner} fills={fills} onClose={() => setNotices(false)} /> : null}
     </div>
+    </ReclaimHost>
   );
 }
 
@@ -616,7 +708,7 @@ function NavLink({
   compact?: boolean;
   dock?: boolean;
   close?: () => void;
-  search?: { desk: string };
+  search?: { desk: string; market?: string };
 }) {
   return (
     <Link
@@ -626,8 +718,8 @@ function NavLink({
       onClick={close}
       className={cn(
         "flex items-center rounded-xl text-sm leading-none",
-        dock ? "min-h-14 w-full flex-col justify-center gap-0.5 rounded-full px-1 py-1 text-[10px]" : compact ? "justify-center px-0 py-1.5" : "gap-2.5 px-2.5 py-1.5",
-        on && dock ? "bg-black/50 font-medium text-white" : on ? "bg-white/8 font-medium text-fg" : quiet ? "text-subtle hover:bg-white/5 hover:text-fg" : dock ? "text-white/55" : "text-muted hover:bg-white/5 hover:text-fg",
+        dock ? "h-14 w-full flex-col justify-center gap-0.5 text-[10px]" : "min-h-11 gap-3 rounded-xl px-3",
+        on && dock ? "font-medium text-white" : on ? "bg-white/10 font-medium text-white" : dock ? "text-white/55" : "text-white/75",
       )}
     >
       <Icon className={cn("size-4 shrink-0", on ? "text-accent" : "")} strokeWidth={1.75} />
@@ -751,7 +843,7 @@ function TradeNotices({ owner, fills, onClose }: { owner: string; fills: TradeFi
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 sm:items-start sm:pt-16">
       <button type="button" className="absolute inset-0" aria-label="Close notices" onClick={onClose} />
-      <section className="relative m-3 w-full max-w-md rounded-[28px] bg-[#10131c] p-4 shadow-2xl">
+      <section className="glass-sheet relative m-3 w-full max-w-md rounded-[28px] p-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Signed here</h2>
           <button type="button" onClick={onClose} className="min-h-9 rounded-full px-3 text-sm text-white/60">Close</button>
