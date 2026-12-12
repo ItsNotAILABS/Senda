@@ -829,4 +829,21 @@ html.senda-door-off #senda-door-video { display: none !important; }
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0 0 0 0); }
 }
+.desk-think { display: flex; gap: 5px; align-items: center; }
+.desk-think span {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: #9dcc8a;
+  animation: desk-dot 1s ease-in-out infinite;
+}
+.desk-think span:nth-child(2) { animation-delay: 0.15s; }
+.desk-think span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes desk-dot {
+  0%, 100% { transform: translateY(0); opacity: 0.35; }
+  50% { transform: translateY(-3px); opacity: 1; }
+}
+.book-bar { display: flex; height: 8px; overflow: hidden; border-radius: 99px; background: rgba(255, 255, 255, 0.08); }
+.book-bar i { display: block; height: 100%; }
+.hold-card { animation: senda-card 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 

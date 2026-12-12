@@ -5,6 +5,7 @@ import { spendCap } from "@/lib/spend-cap";
 import type { HouseListing } from "@/lib/sol-house";
 import type { Worker } from "@/lib/agent-workspace";
 import type { StudioDesk } from "@/components/agent-studio";
+import { cn } from "@/lib/utils";
 
 type Proposal = { symbol: string; side: "buy" | "sell" | "send"; usd: number; why: string; to?: string; memo?: string };
 type Trace = { tool: string; detail: string };
@@ -67,8 +68,8 @@ export function AgentChat({
     end.current?.scrollIntoView({ block: "end" });
   }, [msgs, asking]);
 
-  async function send() {
-    const text = draft.trim();
+  async function send(textIn?: string) {
+    const text = (textIn ?? draft).trim();
     if (!text || asking) return;
     const now = Date.now();
     const mine: Msg = { id: `${now}-you`, role: "you", text, at: now };
@@ -136,22 +137,47 @@ export function AgentChat({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-black text-white">
-      <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] tracking-[0.18em] text-white/35 uppercase">Agents</p>
-          <p className="text-[17px] leading-tight font-semibold">Senda</p>
+    <div className="flex min-h-0 flex-1 flex-col bg-[#070a08] text-white">
+      <header className="border-b border-white/10 px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[15px] font-semibold">Agents</p>
+            <p className="text-[11px] text-white/40">Cap ${cap}. A queue is not a signature.</p>
+          </div>
+          <button type="button" onClick={() => onOpenDesk("any")} className="h-8 rounded-full bg-white px-3 text-xs font-semibold text-black">New</button>
         </div>
-        <button type="button" onClick={() => onOpenDesk("any")} className="h-9 rounded-full bg-white px-3 text-xs font-semibold text-black">Yours</button>
-        <button type="button" onClick={() => onOpenDesk("floor")} className="h-9 rounded-full bg-white/10 px-3 text-xs font-semibold">Desks</button>
+        <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+          {workers.map((row) => {
+            const moves = row.category === "markets" || row.maxUsd > 0 || Boolean(row.queue);
+            return (
+              <button key={row.id} type="button" onClick={() => onOpenAgent(row.id)} className="glass-dark shrink-0 rounded-2xl px-3 py-2 text-left">
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  <span className={cn("h-1.5 w-1.5 rounded-full", row.queue ? "bg-[#d7e36a]" : "bg-emerald-400")} />
+                  {row.name}
+                </span>
+                {moves ? <span className="mt-1 inline-block rounded-full bg-[#d7e36a] px-2 py-0.5 text-[10px] font-semibold text-black">Moves money</span> : <span className="mt-1 block text-[10px] text-white/35">{row.category}</span>}
+              </button>
+            );
+          })}
+          <button type="button" onClick={() => onOpenDesk("floor")} className="shrink-0 rounded-2xl border border-white/10 px-3 py-2 text-sm">Floor</button>
+          <button type="button" onClick={() => onOpenDesk("trade")} className="shrink-0 rounded-2xl border border-[#d7e36a]/40 px-3 py-2 text-sm text-[#d7e36a]">Trading</button>
+          <button type="button" onClick={() => onOpenDesk("forge")} className="shrink-0 rounded-2xl border border-white/10 px-3 py-2 text-sm">Forge</button>
+        </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         <AgentSolo names={names} workers={workers} owner={owner} busy={busy} onSign={onSign} />
         {msgs.length === 0 ? (
           <div>
-            <p className="text-[11px] tracking-[0.18em] text-white/35 uppercase">Money desk</p>
-            <h1 className="mt-1 text-[28px] leading-none font-semibold tracking-tight">Under the cap.</h1>
-            <p className="mt-2 max-w-sm text-sm text-white/45">A tap queues ${Math.min(25, cap)} or two percent of the pool, whichever is smaller. The wallet signs. A send needs an address in the message.</p>
+            <p className="text-[11px] tracking-[0.18em] text-[#9dcc8a] uppercase">Money desk</p>
+            <h1 className="mt-1 text-[28px] leading-none font-semibold tracking-tight">Ask the desk.</h1>
+            <p className="mt-2 max-w-sm text-sm text-white/45">It can read the book and queue inside ${Math.min(25, cap)}. You still sign. A send needs an address in the sentence.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {["What is cheap versus the mark?", "What can you do before I sign?", "Read the cap."].map((line) => (
+                <button key={line} type="button" onClick={() => void send(line)} className="rounded-full border border-[#1a3d2a] bg-[#0e2418] px-3 py-2 text-left text-xs text-[#d7f5c4]">
+                  {line}
+                </button>
+              ))}
+            </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <BookCol title="Cheap" rows={cheap} side="buy" onQueue={queueName} />
               <BookCol title="Rich" rows={rich} side="sell" onQueue={queueName} />
@@ -194,7 +220,9 @@ export function AgentChat({
           })}
           {asking ? (
             <div className="flex justify-start">
-              <div className="rounded-[18px] rounded-bl-md border border-[#1a3d2a] bg-[#0e2418] px-4 py-3 text-[#8fb89a]">···</div>
+              <div className="desk-think rounded-[18px] rounded-bl-md border border-[#1a3d2a] bg-[#0e2418] px-4 py-3 text-[#8fb89a]" aria-label="The desk is writing">
+                <span /><span /><span />
+              </div>
             </div>
           ) : null}
           {workers.length > 0 && msgs.length === 0 ? (

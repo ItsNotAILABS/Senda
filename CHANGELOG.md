@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.5
+
+- Agents open on a desk. Three questions are ready. Cheap and rich still queue, and the wallet still signs.
+- Portfolio holdings are cards. The bar is the share of the book. The day change is on the name.
+- The signing path did not move.
+
 ## 1.0.4
 
 - A transfer's account reads and blockhash leave together, not one after another. A warm hash is reused for a second and a half.
