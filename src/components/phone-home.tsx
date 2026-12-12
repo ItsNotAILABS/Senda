@@ -20,6 +20,7 @@ import { keepPrivateHolds } from "@/lib/privacy";
 import { loadMarks, type TokenMark } from "@/lib/token-mark";
 import { loadPulse, UNIVERSE, type TapeRow } from "@/lib/universe";
 import { loadHeadlines, type Headline } from "@/lib/headlines";
+import { readEvmWallet } from "@/lib/lifi";
 import { EVM_MARKETS } from "@/lib/trade-book.mjs";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
@@ -116,6 +117,8 @@ export function PhoneHome() {
   const owner = picked && known.has(picked) ? picked : pickOwner(wallet.w.links);
   const [tape, setTape] = useState<TapeRow[]>(() => readKept());
   const [evm, setEvm] = useState<EvmRow[]>(() => keptEvm);
+  const [bags, setBags] = useState<Record<string, string>>({});
+  const [gasNote, setGasNote] = useState("");
   const [pic, setPic] = useState<Picture | null>(null);
   const [news, setNews] = useState<Headline[]>([]);
   const [marks, setMarks] = useState<Record<string, TokenMark>>({});
@@ -234,6 +237,35 @@ export function PhoneHome() {
       window.clearInterval(id);
     };
   }, []);
+
+  const evmOwner = wallet.w.links.find((row) => row.kind === "evm")?.address || "";
+  useEffect(() => {
+    if (!/^0x[a-fA-F0-9]{40}$/.test(evmOwner)) {
+      setBags({});
+      setGasNote("");
+      return;
+    }
+    let live = true;
+    void readEvmWallet({ data: { owner: evmOwner } })
+      .then((book) => {
+        if (!live) return;
+        const next: Record<string, string> = {};
+        const heldChains = new Set<string>();
+        for (const row of book.rows) {
+          const amount = Number(row.raw) / 10 ** row.decimals;
+          if (!(amount > 0)) continue;
+          heldChains.add(row.chain);
+          next[row.tape] = amount >= 1 ? amount.toLocaleString("en-US", { maximumFractionDigits: 4 }) : amount.toPrecision(3);
+        }
+        const dry = book.gas.filter((row) => row.raw === "0" && heldChains.has(row.chain));
+        setBags(next);
+        setGasNote(dry.length ? `No ${dry.map((row) => row.symbol).join(" / ")} for gas on ${dry.map((row) => row.chain).join(", ")}.` : "");
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [evmOwner]);
 
   useEffect(() => {
     let live = true;
@@ -427,7 +459,10 @@ export function PhoneHome() {
       </div>
 
       {book === "evm" && evm.length > 0 ? (
-        <p className="mt-3 text-[12px] text-white/45">The wallet that signs is the Ethereum wallet.</p>
+        <p className="mt-3 text-[12px] text-white/45">
+          One address on every chain. The token contract holds the balance. The wallet only signs.
+          {gasNote ? ` ${gasNote}` : ""}
+        </p>
       ) : null}
 
       <ul className="mt-1 divide-y divide-white/10">
@@ -437,7 +472,7 @@ export function PhoneHome() {
               <Link to="/invest" search={{ desk: "spot" }} className="flex min-h-14 items-center gap-3 py-2 active:bg-white/5">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
-                  <span className="block truncate text-[12px] text-white/40">{row.name} · {row.chain}</span>
+                  <span className="block truncate text-[12px] text-white/40">{row.name} · {row.chain}{bags[row.tape] ? ` · ${bags[row.tape]}` : ""}</span>
                 </span>
                 <span className="font-mono text-[15px] tabular-nums">{px(row.price)}</span>
               </Link>

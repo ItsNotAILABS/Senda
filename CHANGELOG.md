@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.13
+
+- The intro video stays off the visible layer until a frame is playing. On a phone an unloaded video paints white and covers the plate, including Enter. A black plate and Enter stay up. A load error removes the video. It does not open the desk.
+- The EVM book reads the connected Ethereum address. An ERC-20 balance lives in the token contract on that chain, not inside the wallet. Native gas is a separate balance. If a chain holds a listed token and has no gas, the line says so.
+
 ## 1.0.12
 
 - The intro loads `/intro.mp4?v=11` so a phone does not keep the old HEVC file. A video error leaves the black plate and Enter. It does not open an empty desk.
