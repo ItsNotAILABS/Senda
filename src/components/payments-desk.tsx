@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { addressRisk } from "@/lib/address-risk";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { MoneyBar } from "@/components/money-bar";
 import { MoneyLife } from "@/components/money-life";
 import { TransferAgent } from "@/components/transfer-agent";
 import { PayServices } from "@/components/pay-services";
+import { BearMake } from "@/components/bear-make";
 import { PersonSend } from "@/components/person-send";
 import { PrivateRail } from "@/components/private-rail";
 import { SpaceDesk } from "@/components/space-desk";
@@ -26,8 +27,8 @@ import { NearbyDesk } from "@/components/nearby-desk";
 import { TabLead } from "@/components/tab-lead";
 import { rememberClear } from "@/lib/clearing";
 import { noteFill } from "@/lib/account-book";
-import { connectPhantom } from "@/lib/phantom";
-import { payUsdc } from "@/lib/solana-pay";
+import { connectPhantom, readChain } from "@/lib/phantom";
+import { paySol, payToken, payUsdc } from "@/lib/solana-pay";
 import { CCYS, CCY_META, formatMoney, revolutFee, type Ccy, type Contact, type Tx } from "@/lib/wallet";
 import { rate } from "@/lib/wallet-fx";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -98,7 +99,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
         ? (initialAct as PayAct)
         : "send";
   const [act, setAct] = useState<PayAct>(start);
-  const [lane, setLane] = useState<"person" | "fund" | "move">("person");
+  const [also, setAlso] = useState<"fund" | "rails" | "">("");
   const [pocket, setPocket] = useState<Ccy | null>(null);
   const w = useWallet();
   const fromInit = CCYS.includes(initialFrom as Ccy) ? (initialFrom as Ccy) : "USD";
@@ -115,9 +116,9 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
       {lone ? null : (
       <TabLead
         kicker="Send"
-        title="Same cash"
-        accent="to a person."
-        line="Your pocket, their tag. It stays in this browser."
+        title="To a wallet"
+        accent="or a QR."
+        line="USDC to an address. Another token if you hold it. A QR bearer next. Venmo after that."
         live={["Send", "On-chain USDC", "Request", "Nearby", "Exchange", "Add"]}
         coming={["Bank wires", "A handle that exists outside this browser"]}
       />
@@ -180,37 +181,54 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
           ))}
         </div>
         {act === "send" ? (
-          <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap gap-2">
+          <div className="mt-4 space-y-6">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">Wallet</p>
+              <h2 className="mt-1 text-2xl font-semibold tracking-tight">Send to a wallet.</h2>
+              <p className="mt-1 text-sm text-white/55">Their Solana address. USDC leaves unless you pick another token you already hold. That token is what they receive.</p>
+              <ChainPay w={w} cashOut={false} />
+            </div>
+            <div className="border-t border-white/10 pt-4">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">QR bearer</p>
+              <h2 className="mt-1 text-xl font-semibold tracking-tight">The QR is the money.</h2>
+              <p className="mt-1 text-sm text-white/55">You sign once to put USDC in the code. They scan it, or open the picture, and redeem it into their wallet. Senda does not keep the key.</p>
+              <div className="mt-3">
+                <BearMake />
+              </div>
+            </div>
+            <div className="border-t border-white/10 pt-4">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">No Solana wallet</p>
+              <h2 className="mt-1 text-xl font-semibold tracking-tight">Venmo, Cash App, and the rest.</h2>
+              <p className="mt-1 text-sm text-white/55">They pay in the app they already use. You fund Base USDC. Senda does not see that payment.</p>
+              <div className="mt-3">
+                <PersonSend />
+                <div className="mt-3">
+                  <PayServices rail="Send" />
+                </div>
+              </div>
+            </div>
+            <TransferAgent
+              surface="send"
+              owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""}
+              pocket={w.w.balances.USDC || 0}
+            />
+            <div className="flex gap-2">
               {([
-                ["person", "Person"],
                 ["fund", "Fund a wallet"],
-                ["move", "Rails"],
+                ["rails", "Other rails"],
               ] as const).map(([id, label]) => (
-                <button key={id} type="button" onClick={() => setLane(id)} className={cn("min-h-10 rounded-full px-4 text-sm font-semibold", lane === id ? "bg-white text-black" : "border border-white/15")}>
+                <button key={id} type="button" onClick={() => setAlso((cur) => (cur === id ? "" : id))} className={cn("h-10 rounded-full px-4 text-sm font-semibold", also === id ? "bg-white text-black" : "border border-white/15")}>
                   {label}
                 </button>
               ))}
             </div>
-            {lane === "person" ? (
-              <>
-                <PersonSend />
-                <PayServices rail="Send" />
-                <TransferAgent
-                  surface="send"
-                  owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""}
-                  pocket={w.w.balances.USDC || 0}
-                />
-                <SendForm w={w} />
-              </>
-            ) : null}
-            {lane === "fund" ? (
+            {also === "fund" ? (
               <>
                 <FundRails />
                 <SendaWallet />
               </>
             ) : null}
-            {lane === "move" ? (
+            {also === "rails" ? (
               <>
                 <div className="grid gap-2 sm:grid-cols-3">
                   <Link to="/wallet" className="rounded-2xl border border-white/10 px-4 py-3">
@@ -223,7 +241,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
                   </Link>
                   <Link to="/private" className="rounded-2xl border border-white/10 px-4 py-3">
                     <p className="text-[11px] uppercase tracking-[0.14em] text-[#d7e36a]">Private</p>
-                    <p className="mt-1 text-sm font-semibold">Bearer or a note</p>
+                    <p className="mt-1 text-sm font-semibold">The full bearer desk</p>
                   </Link>
                 </div>
                 <Link to="/payments/house" className="block rounded-[22px] border border-white/10 bg-black/20 px-4 py-3">
@@ -237,6 +255,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
                 <MoneyLife />
                 <MoveWidget owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
                 <BitsoDesk owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
+                <SendForm w={w} />
               </>
             ) : null}
           </div>
@@ -317,29 +336,61 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
 }
 
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const SOL_MINT = "So11111111111111111111111111111111111111112";
 
-function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
+type Held = { symbol: string; mint: string; decimals: number; ui: number };
+
+function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cashOut?: boolean }) {
   const owner = w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
+  const [held, setHeld] = useState<Held[]>([
+    { symbol: "USDC", mint: USDC_MINT, decimals: 6, ui: 0 },
+    { symbol: "SOL", mint: SOL_MINT, decimals: 9, ui: 0 },
+  ]);
+  const [mint, setMint] = useState(USDC_MINT);
   const [to, setTo] = useState("");
   const [usd, setUsd] = useState(1);
   const [amountText, setAmountText] = useState("1");
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(false);
   const [sig, setSig] = useState("");
+  const asset = held.find((row) => row.mint === mint) ?? held[0];
+  const cash = asset.symbol === "USDC";
   const link = useMemo(() => {
     const dest = to.trim();
-    if (!dest) return "";
+    if (!dest || !cash) return "";
     const params = new URLSearchParams({
       amount: String(usd),
       "spl-token": USDC_MINT,
     });
     if (memo.trim()) params.set("memo", memo.trim());
     return `solana:${dest}?${params.toString()}`;
-  }, [to, usd, memo]);
-  const shown = !Number.isFinite(usd) || usd <= 0 ? "$0" : Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`;
+  }, [to, usd, memo, cash]);
+  const shown = !Number.isFinite(usd) || usd <= 0 ? (cash ? "$0" : "0") : cash ? (Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`) : `${usd} ${asset.symbol}`;
   const dest = to.trim();
   const risk = dest.length >= 32 ? addressRisk(dest) : null;
   const short = !dest ? "—" : dest.length <= 12 ? dest : `${dest.slice(0, 4)}…${dest.slice(-4)}`;
+
+  useEffect(() => {
+    if (!owner) return;
+    let live = true;
+    void readChain(owner)
+      .then((row) => {
+        if (!live) return;
+        const next: Held[] = [
+          { symbol: "USDC", mint: USDC_MINT, decimals: 6, ui: row.tokens.find((token) => token.mint === USDC_MINT)?.ui ?? 0 },
+          { symbol: "SOL", mint: SOL_MINT, decimals: 9, ui: row.sol },
+        ];
+        for (const token of row.tokens) {
+          if (token.mint === USDC_MINT) continue;
+          next.push({ symbol: token.symbol, mint: token.mint, decimals: token.decimals, ui: token.ui });
+        }
+        setHeld(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [owner]);
 
   function pickUsd(n: number) {
     setUsd(n);
@@ -349,7 +400,7 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
   function onAmount(raw: string) {
     const cleaned = raw.replace(/[^0-9.]/g, "");
     const [head, ...rest] = cleaned.split(".");
-    const next = rest.length ? `${head}.${rest.join("").slice(0, 2)}` : head;
+    const next = rest.length ? `${head}.${rest.join("").slice(0, cash ? 2 : 6)}` : head;
     setAmountText(next);
     const n = Number(next);
     setUsd(next === "" || next === "." || Number.isNaN(n) ? 0 : n);
@@ -363,17 +414,21 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
         const linked = w.linkChain(who, "Phantom", "phantom");
         if (!linked.ok) throw new Error(linked.error || "The wallet did not stay.");
       }
-      const out = await payUsdc({ owner: who, to, usd, memo: memo || "Senda USDC" });
+      const out = cash
+        ? await payUsdc({ owner: who, to, usd, memo: memo || "Senda USDC" })
+        : asset.symbol === "SOL"
+          ? { signature: await paySol({ owner: who, to, sol: usd }) }
+          : await payToken({ owner: who, to, mint: asset.mint, symbol: asset.symbol, amount: usd, decimals: asset.decimals });
       setSig(out.signature);
       rememberClear({
         desk: "send",
-        title: `USDC to ${to.slice(0, 4)}…`,
-        legs: [{ side: "out", asset: "USDC", amount: usd, where: to }],
+        title: `${asset.symbol} to ${to.slice(0, 4)}…`,
+        legs: [{ side: "out", asset: asset.symbol, amount: usd, where: to }],
         feeUsd: 0,
         sig: out.signature,
         status: "signed",
       });
-      noteFill({ desk: "send", symbol: "USDC", side: "send", usd, sig: out.signature });
+      noteFill({ desk: "send", symbol: asset.symbol, side: "send", usd: cash ? usd : 0, sig: out.signature });
       toast.success(`Sent. ${out.signature.slice(0, 8)}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The send did not go.");
@@ -384,11 +439,23 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
 
   return (
     <div>
-      <p className="text-sm text-muted">USDC leaves the wallet you connect. You sign that. If the wallet is short the network fee, a little spare USDC is converted to SOL first.</p>
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        {held.map((row) => (
+          <button
+            key={row.mint}
+            type="button"
+            onClick={() => setMint(row.mint)}
+            className={cn("h-10 shrink-0 rounded-full px-3 text-sm font-semibold", mint === row.mint ? "bg-white text-black" : "border border-white/10")}
+          >
+            {row.symbol}
+            {row.ui > 0 ? <span className="ml-1 font-mono text-[11px] opacity-70">{row.ui >= 1000 ? row.ui.toFixed(0) : row.ui >= 1 ? row.ui.toFixed(2) : row.ui.toPrecision(3)}</span> : null}
+          </button>
+        ))}
+      </div>
       <label className="mt-4 block">
         <span className="text-[11px] tracking-[0.14em] text-subtle uppercase">Amount</span>
         <div className="mt-1 flex items-baseline gap-1">
-          <span className="font-mono text-5xl tabular-nums tracking-tight">$</span>
+          {cash ? <span className="font-mono text-5xl tabular-nums tracking-tight">$</span> : null}
           <input
             inputMode="decimal"
             value={amountText}
@@ -398,23 +465,25 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
             className="senda-amount min-h-14 w-full bg-transparent font-mono text-5xl tabular-nums tracking-tight outline-none placeholder:text-white/20"
           />
         </div>
-        <p className="font-mono text-xs text-subtle">USDC</p>
+        <p className="font-mono text-xs text-subtle">{asset.symbol}{owner && asset.ui > 0 ? ` · ${asset.ui >= 1 ? asset.ui.toFixed(2) : asset.ui.toPrecision(3)} in this wallet` : ""}</p>
       </label>
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-        {SEND_PRESETS.map((n) => (
-          <button
-            key={n}
-            type="button"
-            onClick={() => pickUsd(n)}
-            className={cn(
-              "min-h-12 min-w-14 shrink-0 rounded-full px-4 font-mono text-sm font-semibold",
-              usd === n ? "bg-accent text-accent-fg" : "border border-white/10 text-muted",
-            )}
-          >
-            ${n}
-          </button>
-        ))}
-      </div>
+      {cash ? (
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {SEND_PRESETS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => pickUsd(n)}
+              className={cn(
+                "min-h-12 min-w-14 shrink-0 rounded-full px-4 font-mono text-sm font-semibold",
+                usd === n ? "bg-accent text-accent-fg" : "border border-white/10 text-muted",
+              )}
+            >
+              ${n}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <label className="mt-3 block text-xs text-subtle">
         Their Solana address
         <input value={to} onChange={(e) => setTo(e.target.value)} className={`${field} mt-1 font-mono`} placeholder="Address" />
@@ -426,18 +495,14 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
       </label>
       <div className="mt-4 space-y-1 rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm">
         <p className="flex items-baseline justify-between gap-3">
-          <span className="text-subtle">Amount</span>
+          <span className="text-subtle">They receive</span>
           <span className="font-mono tabular-nums">{shown}</span>
         </p>
         <p className="flex items-baseline justify-between gap-3">
           <span className="text-subtle">To</span>
           <span className="max-w-[65%] truncate font-mono">{short}</span>
         </p>
-        <p className="flex items-baseline justify-between gap-3">
-          <span className="text-subtle">Note</span>
-          <span className="max-w-[65%] truncate">{memo.trim() || "—"}</span>
-        </p>
-        <p className="text-subtle">Network fee, paid by the wallet</p>
+        <p className="text-subtle">You sign. The network fee is paid by the wallet.</p>
       </div>
       <div className="mt-4 flex flex-col gap-2">
         <button
@@ -448,17 +513,19 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
         >
           {busy ? "Waiting for the wallet…" : `Send ${shown}`}
         </button>
-        <button
-          type="button"
-          disabled={!link}
-          onClick={() => {
-            void navigator.clipboard.writeText(link);
-            toast.success("Payment link copied.");
-          }}
-          className="min-h-12 w-full rounded-full border border-white/15 px-5 text-sm font-semibold disabled:opacity-40"
-        >
-          Copy payment link
-        </button>
+        {cash ? (
+          <button
+            type="button"
+            disabled={!link}
+            onClick={() => {
+              void navigator.clipboard.writeText(link);
+              toast.success("Payment link copied.");
+            }}
+            className="min-h-12 w-full rounded-full border border-white/15 px-5 text-sm font-semibold disabled:opacity-40"
+          >
+            Copy payment link
+          </button>
+        ) : null}
       </div>
       {link ? <p className="mt-3 break-all font-mono text-[11px] text-subtle">{link}</p> : null}
       {sig ? (
@@ -466,9 +533,11 @@ function ChainPay({ w }: { w: ReturnType<typeof useWallet> }) {
           {sig}
         </a>
       ) : null}
-      <div className="mt-6">
-        <OutRails owner={owner} />
-      </div>
+      {cashOut ? (
+        <div className="mt-6">
+          <OutRails owner={owner} />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.2
+
+- Send opens on a wallet transfer. USDC is the default. Another token you hold is what they receive.
+- The QR bearer is second, in one short explanation. Venmo, Cash App, and the other apps come after.
+
 ## 1.0.1
 
 - Chart tools place on the tap, including beside the live price. A two-point tool shows the line before the second tap.
