@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.16
+
+- The intro file was fine. The page was not. A script built a black cover and a video element after the fact, and the phone never started that element. The clip is now a normal `<video autoplay muted playsinline>` in the document, in front of the desk. Enter skips it. It closes on its own when the clip ends. If the phone blocks autoplay, the ink still is there and a tap starts the file.
+
 ## 1.0.15
 
 - The clip is on screen again. The last cover left it at opacity 0 under a black plate, so the phone sat on Enter and never showed the picture. The video is full screen, muted, and set to play. Enter stays on top. A tap on the picture starts it if the phone blocked autoplay.

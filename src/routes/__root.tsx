@@ -68,18 +68,36 @@ export const Route = createRootRoute({
       <head>
         <style
           dangerouslySetInnerHTML={{
-            __html: "html{background:#000!important;color-scheme:dark}html:not(.senda-door-off),html:not(.senda-door-off) body{background:#000!important}html:not(.senda-door-off) body{visibility:hidden!important}html:not(.senda-door-off) #senda-door,html:not(.senda-door-off) #senda-door *{visibility:visible!important}",
+            __html:
+              "html{background:#000!important;color-scheme:dark}html,body{background:#000}#senda-door{position:fixed;inset:0;z-index:2147483000;background:#000}#senda-door-video,#senda-door-still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}#senda-door-still{display:none}#senda-door-enter{position:absolute;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;height:44px;padding:0 22px;border:0;border-radius:999px;background:#d6ff3a;color:#000;font:600 14px/1 -apple-system,BlinkMacSystemFont,sans-serif}html:not(.senda-door-off) body>*:not(#senda-door){visibility:hidden!important}html.senda-door-off #senda-door{display:none!important}",
           }}
         />
-        <link rel="preload" href="/intro.mp4?v=14" as="video" fetchPriority="high" />
+        <link rel="preload" href="/intro.mp4?v=15" as="video" fetchPriority="high" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){var KEY="senda.door.v2";var root=document.documentElement;root.style.background="#000";root.style.colorScheme="dark";if(window.__sendaDoorBoot)return;window.__sendaDoorBoot=1;try{if(sessionStorage.getItem(KEY)==="1"){root.classList.add("senda-door-off");return}}catch(e){}if(document.getElementById("senda-door"))return;var hold=document.createElement("div");hold.id="senda-door";hold.setAttribute("data-senda-door","");hold.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#000";var v=document.createElement("video");v.id="senda-door-video";v.muted=true;v.defaultMuted=true;v.playsInline=true;v.autoplay=true;v.loop=false;v.setAttribute("muted","");v.setAttribute("autoplay","");v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","true");v.preload="auto";v.poster="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";v.src="/intro.mp4?v=14";v.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:1";var btn=document.createElement("button");btn.type="button";btn.textContent="Enter";btn.style.cssText="position:absolute;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;height:44px;padding:0 22px;border:0;border-radius:999px;background:#d6ff3a;color:#000;font:600 14px/1 sans-serif";var closed=false;function close(){if(closed)return;closed=true;try{sessionStorage.setItem(KEY,"1")}catch(e){}root.classList.add("senda-door-off");hold.remove()}function kick(){if(closed)return;var p=v.play();if(p&&p.catch)p.catch(function(){})}btn.addEventListener("click",function(e){e.stopPropagation();close()});hold.addEventListener("pointerdown",function(e){if(e.target===btn)return;kick()});v.addEventListener("ended",close);hold.appendChild(v);hold.appendChild(btn);root.appendChild(hold);kick();v.addEventListener("canplay",kick);v.addEventListener("loadeddata",kick)})();`,
+            __html: `(function(){var KEY="senda.door.v3";try{if(sessionStorage.getItem(KEY)==="1"){document.documentElement.classList.add("senda-door-off");return}}catch(e){}function boot(){var root=document.documentElement;var hold=document.getElementById("senda-door");var v=document.getElementById("senda-door-video");var btn=document.getElementById("senda-door-enter");var still=document.getElementById("senda-door-still");if(!hold||!v||!btn||window.__sendaDoorBoot)return;window.__sendaDoorBoot=1;var closed=false;function close(){if(closed)return;closed=true;try{sessionStorage.setItem(KEY,"1")}catch(e){}root.classList.add("senda-door-off")}function kick(){var p=v.play();if(p&&p.catch)p.catch(function(){if(still)still.style.display="block"})}btn.addEventListener("click",function(e){e.preventDefault();e.stopPropagation();close()});v.addEventListener("ended",close);v.addEventListener("playing",function(){if(still)still.style.display="none"});hold.addEventListener("pointerdown",function(e){if(e.target===btn)return;kick()});kick()}if(document.getElementById("senda-door-video"))boot();else document.addEventListener("DOMContentLoaded",boot)})();`,
           }}
         />
         <HeadContent />
       </head>
       <body className="bg-bg text-fg">
+        <div id="senda-door">
+          <video
+            id="senda-door-video"
+            src="/intro.mp4?v=15"
+            poster="/intro-poster.jpg"
+            autoPlay
+            muted
+            playsInline
+            preload="auto"
+            disablePictureInPicture
+            {...{ "webkit-playsinline": "true" }}
+          />
+          <img id="senda-door-still" src="/intro-still.jpg" alt="" />
+          <button id="senda-door-enter" type="button">
+            Enter
+          </button>
+        </div>
         <PreviewHostBridge />
         <StripHostPill />
         <Onboard />
