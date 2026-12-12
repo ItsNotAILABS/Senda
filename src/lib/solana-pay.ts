@@ -5,7 +5,7 @@
 
 import { Buffer } from "buffer";
 import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
-import { signAndBroadcast, signCovered } from "@/lib/phantom";
+import { signAndBroadcast, signCovered, rpc as chainRpc } from "@/lib/phantom";
 import { coverUsdc } from "@/lib/send-cover";
 import { ensureFeeSol } from "@/lib/jup-sign";
 import { spendCap } from "@/lib/spend-cap";
@@ -33,28 +33,20 @@ export function usdcPayLink(to: string, usd: number, memo: string): string {
 }
 
 function rpc(method: string, params: unknown[]): Promise<unknown> {
-  const urls = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
-  return (async () => {
-    let last = "RPC failed";
-    for (const url of urls) {
-      try {
-        const r = await fetch(url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        });
-        const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
-        if (j.error) {
-          last = j.error.message || last;
-          continue;
-        }
-        return j.result;
-      } catch (e) {
-        last = e instanceof Error ? e.message : last;
-      }
-    }
-    throw new Error(last);
-  })();
+  return chainRpc(method, params);
+}
+
+let lastBuild = 0;
+let coverDead = false;
+
+/** Milliseconds to assemble the last transfer, before the wallet opened. */
+export function lastBuildMs(): number {
+  return lastBuild;
+}
+
+/** Fetch the blockhash before the tap, so the tap is not waiting on it. */
+export function warmSend(): void {
+  void blockhash().catch(() => undefined);
 }
 
 function ata(owner: PublicKey): PublicKey {
@@ -106,18 +98,25 @@ export async function payUsdc(input: { owner: string; to: string; usd: number; m
     throw new Error("That is not a Solana address.");
   }
   if (owner.equals(to)) throw new Error("Pay someone else.");
-  await ensureFeeSol(owner.toBase58(), { needLamports: 4_000_000, reserveRaw: Math.round(usd * 1_000_000) });
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
   let signature = "";
   let reference = "";
-  try {
-    const covered = await coverUsdc({
-      data: { owner: owner.toBase58(), to: to.toBase58(), usd, memo: input.memo, deskFee: input.deskFee },
-    });
-    signature = await signCovered(covered.tx);
-    reference = covered.reference;
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "";
-    if (!/cover is empty|used up|needs a little SOL|ENOENT|EACCES|EPERM|EROFS|no such file|read-only/i.test(msg)) throw error;
+  if (!coverDead) {
+    try {
+      const [covered] = await Promise.all([
+        coverUsdc({ data: { owner: owner.toBase58(), to: to.toBase58(), usd, memo: input.memo, deskFee: input.deskFee } }),
+        ensureFeeSol(owner.toBase58(), { needLamports: 4_000_000, reserveRaw: Math.round(usd * 1_000_000) }),
+      ]);
+      lastBuild = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started);
+      signature = await signCovered(covered.tx);
+      reference = covered.reference;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "";
+      if (!/cover is empty|used up|needs a little SOL|ENOENT|EACCES|EPERM|EROFS|no such file|read-only/i.test(msg)) throw error;
+      coverDead = true;
+    }
+  }
+  if (!signature) {
     const paid = await payToken({ owner: input.owner, to: input.to, mint: USDC_MINT.toBase58(), symbol: "USDC", amount: usd, decimals: 6, quiet: true });
     signature = paid.signature;
   }
@@ -145,20 +144,30 @@ export async function payToken(input: { owner: string; to: string; mint: string;
     throw new Error("That is not a Solana address.");
   }
   if (owner.equals(to)) throw new Error("Pay someone else.");
-  await ensureFeeSol(owner.toBase58(), {
-    needLamports: 4_000_000,
-    reserveRaw: mint.equals(USDC_MINT) ? Math.round(amount * 1_000_000) : 0,
-  });
-  const info = (await rpc("getAccountInfo", [mint.toBase58(), { encoding: "base64" }])) as { value?: { owner?: string } | null };
-  const programId = info?.value?.owner;
-  if (programId !== TOKEN.toBase58() && programId !== TOKEN_2022.toBase58()) throw new Error("That token cannot be sent from this wallet.");
-  const program = new PublicKey(programId);
-  const source = PublicKey.findProgramAddressSync([owner.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
-  if (!(await accountExists(source))) throw new Error(`This wallet has no ${input.symbol}.`);
-  const dest = PublicKey.findProgramAddressSync([to.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
+  const programOf = (program: PublicKey) => PublicKey.findProgramAddressSync([owner.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
+  const destOf = (program: PublicKey) => PublicKey.findProgramAddressSync([to.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
+  const sourceClassic = programOf(TOKEN);
+  const source2022 = programOf(TOKEN_2022);
+  const destClassic = destOf(TOKEN);
+  const dest2022 = destOf(TOKEN_2022);
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const [, classicOn, t22On, destClassicOn, dest2022On, hash] = await Promise.all([
+    ensureFeeSol(owner.toBase58(), { needLamports: 4_000_000, reserveRaw: mint.equals(USDC_MINT) ? Math.round(amount * 1_000_000) : 0 }),
+    accountExists(sourceClassic),
+    accountExists(source2022),
+    accountExists(destClassic),
+    accountExists(dest2022),
+    blockhash(),
+  ]);
+  lastBuild = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started);
+  if (!classicOn && !t22On) throw new Error(`This wallet has no ${input.symbol}.`);
+  const program = classicOn ? TOKEN : TOKEN_2022;
+  const source = classicOn ? sourceClassic : source2022;
+  const dest = classicOn ? destClassic : dest2022;
+  const destOn = classicOn ? destClassicOn : dest2022On;
   const raw = BigInt(Math.round(amount * scale));
   const ix: TransactionInstruction[] = [];
-  if (!(await accountExists(dest))) {
+  if (!destOn) {
     ix.push(
       new TransactionInstruction({
         programId: ATA_PROGRAM,
@@ -187,7 +196,7 @@ export async function payToken(input: { owner: string; to: string; mint: string;
   );
   const tx = new Transaction();
   tx.feePayer = owner;
-  tx.recentBlockhash = await blockhash();
+  tx.recentBlockhash = hash;
   tx.add(...priced(ix));
   const signature = await signAndBroadcast(tx);
   if (!input.quiet) fileFill({ owner: input.owner, symbol: input.symbol, side: "send", usd: amount, mint: input.mint, signature });
@@ -212,10 +221,15 @@ export async function paySol(input: { owner: string; to: string; sol: number }):
   if (owner.equals(to)) throw new Error("Pay someone else.");
   const lamports = Math.round(input.sol * 1_000_000_000);
   if (lamports < 1) throw new Error("Enter an amount.");
-  await ensureFeeSol(owner.toBase58(), { needLamports: lamports + 20_000 });
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const [, hash] = await Promise.all([
+    ensureFeeSol(owner.toBase58(), { needLamports: lamports + 20_000 }),
+    blockhash(),
+  ]);
+  lastBuild = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started);
   const tx = new Transaction();
   tx.feePayer = owner;
-  tx.recentBlockhash = await blockhash();
+  tx.recentBlockhash = hash;
   tx.add(priorityIx(priority), SystemProgram.transfer({ fromPubkey: owner, toPubkey: to, lamports }));
   const signature = await signAndBroadcast(tx);
   fileFill({

@@ -30,7 +30,8 @@ import { rememberClear } from "@/lib/clearing";
 import { noteFill } from "@/lib/account-book";
 import { connectPhantom, readChain, splHolding } from "@/lib/phantom";
 import { noteSpan } from "@/lib/profile-fns";
-import { paySol, payToken, payUsdc } from "@/lib/solana-pay";
+import { lastBuildMs, paySol, payToken, payUsdc, warmSend } from "@/lib/solana-pay";
+import { laneOf } from "@/lib/slot";
 import { CCYS, CCY_META, formatMoney, revolutFee, type Ccy, type Contact, type Tx } from "@/lib/wallet";
 import { rate } from "@/lib/wallet-fx";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -405,6 +406,10 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
   }, [owner]);
 
   useEffect(() => {
+    if (dest.length >= 32) warmSend();
+  }, [dest]);
+
+  useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
       setHits([]);
@@ -489,8 +494,11 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
       });
       noteFill({ desk: "send", symbol: asset.symbol, side: "send", usd: cash ? usd : 0, sig: out.signature });
       const ms = Math.round(performance.now() - started);
-      const line = await noteSpan({ data: { name: "send", ms, ok: true, symbol: asset.symbol } }).catch(() => null);
-      setPace(line ? `${ms} ms · typical ${line.p50} ms` : `${ms} ms`);
+      const built = lastBuildMs();
+      const lane = laneOf(built);
+      const line = await noteSpan({ data: { name: "send-build", ms: built, ok: true, symbol: asset.symbol } }).catch(() => null);
+      const word = lane === "desk" ? "Built" : lane === "slot" ? "Built, on the line" : "The road was slow";
+      setPace(`${word} ${built} ms. You signed. The whole tap was ${ms} ms.${line ? ` Typical build ${line.p50} ms.` : ""}`);
       toast.success(`Sent. ${out.signature.slice(0, 8)}`);
     } catch (e) {
       setFlight("back");

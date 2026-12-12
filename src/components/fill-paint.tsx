@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { MarkFace } from "@/components/holding-cards";
+import { lastQuoteMs } from "@/lib/jup-sign";
+import { lastBuildMs } from "@/lib/solana-pay";
+import { laneOf } from "@/lib/slot";
 import { type TradeFill } from "@/lib/trade-log";
 
 /** Full confirmation after a signature. It stays until it is closed. */
@@ -34,10 +37,15 @@ export function FillPaint() {
   if (fill.solTotal != null) rows.push(["SOL spent", `${fill.solTotal.toFixed(6)} SOL`]);
   rows.push(["Where", "This wallet"]);
   rows.push(["When", when]);
+  const timed = fill.side === "send" ? lastBuildMs() : lastQuoteMs();
+  if (timed > 0) {
+    const lane = laneOf(timed);
+    rows.push([fill.side === "send" ? "Built" : "Quoted", `${timed} ms · ${lane === "desk" ? "under 200" : lane === "slot" ? "under 215" : "the road"}`]);
+  }
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center" role="dialog" aria-label="Trade confirmation">
       <button type="button" className="absolute inset-0" aria-label="Close" onClick={() => setFill(null)} />
-      <article key={fill.signature} className="senda-sheet senda-notice-sheet relative w-full max-w-md overflow-hidden rounded-t-[32px] bg-[#0c0e14] shadow-[0_-24px_80px_rgba(0,0,0,0.6)] sm:rounded-[32px]">
+      <article key={fill.signature} className="glass-sheet senda-sheet senda-notice-sheet relative w-full max-w-md overflow-hidden rounded-t-[32px] sm:rounded-[32px]">
         <div className="fill-sheen bg-[#d6ff4a] px-4 pt-5 pb-4 text-[#10140a]">
           <p className="text-[11px] font-semibold tracking-[0.18em] uppercase">Filled</p>
           <h2 className="mt-1 text-3xl tracking-tight">{heading}</h2>

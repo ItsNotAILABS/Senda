@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.4
+
+- A transfer's account reads and blockhash leave together, not one after another. A warm hash is reused for a second and a half.
+- Under 200 ms is that build. The signature is the person's. Landing on Solana is not that number.
+- A quote is timed the same way. Python has the same 200 / 215 budget. Solidity is not on this path.
+
 ## 1.0.3
 
 - Send takes USDC or any other token the wallet holds. A name search finds it.

@@ -1,9 +1,9 @@
 /** The build users are on. Bump this when a patch is meant to be seen. */
 
-export const RELEASE = "1.0.3";
+export const RELEASE = "1.0.4";
 
 export const RELEASE_NOTES = [
-  "Send any token the wallet holds. Type the name.",
-  "The coins fly while the wallet signs, then the amount lands.",
-  "Each send is timed. The Go profiler and this desk keep the same span.",
+  "A transfer is built in one read. Under 200 ms is the build, not the signature.",
+  "A route is timed the same way. The chain landing is not that number.",
+  "The same budget lives in Python. No new contract is on this path.",
 ] as const;

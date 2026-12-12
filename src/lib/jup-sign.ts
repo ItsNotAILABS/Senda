@@ -12,6 +12,13 @@ import { jupAuthHeaders } from "@/lib/jup-key";
 import { raydiumSwap } from "@/lib/raydium";
 import { refuseVaultAddress } from "@/lib/vault-park";
 
+let quoteMs = 0;
+
+/** How long the last route took to come back, before the wallet opened. */
+export function lastQuoteMs(): number {
+  return quoteMs;
+}
+
 const QUOTE_URLS = [
   (qs: string) => `https://lite-api.jup.ag/swap/v1/quote?${qs}`,
   (qs: string) => `https://api.jup.ag/swap/v1/quote?${qs}`,
@@ -426,12 +433,14 @@ export async function signRoute(input: {
   let quoted: RouteQuote;
   let outFlags: Awaited<ReturnType<typeof readMintFlags>>;
   let inFlags: Awaited<ReturnType<typeof readMintFlags>>;
+  const quoteStarted = typeof performance !== "undefined" ? performance.now() : Date.now();
   try {
     [quoted, outFlags, inFlags] = await Promise.all([
       quoteRoute({ ...input, onlyDirect: input.onlyDirect === true }),
       readMintFlags(input.outputMint),
       readMintFlags(input.inputMint),
     ]);
+    quoteMs = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - quoteStarted);
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Jupiter did not quote.";
     if (routeAfterJupiter(msg) === "stop") throw error;
