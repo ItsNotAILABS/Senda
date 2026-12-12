@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.15
+
+- The clip is on screen again. The last cover left it at opacity 0 under a black plate, so the phone sat on Enter and never showed the picture. The video is full screen, muted, and set to play. Enter stays on top. A tap on the picture starts it if the phone blocked autoplay.
+
 ## 1.0.14
 
 - The intro was starting its clock while the phone still showed an empty screen, so the first thing people saw was the middle of the clip. It now waits, rewinds to the first frame, and only then comes up. Enter stays on the black plate the whole time.
