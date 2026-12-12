@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.3
+
+- Send takes USDC or any other token the wallet holds. A name search finds it.
+- While the wallet signs, the token flies to the address. A signature stamps the amount. A refusal brings it back.
+- `go/substrate` profiles that send. The desk stores the same span, with no address and no amount.
+
 ## 1.0.2
 
 - Send opens on a wallet transfer. USDC is the default. Another token you hold is what they receive.

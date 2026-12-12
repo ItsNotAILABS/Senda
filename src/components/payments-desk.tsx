@@ -20,6 +20,7 @@ import { MoneyLife } from "@/components/money-life";
 import { TransferAgent } from "@/components/transfer-agent";
 import { PayServices } from "@/components/pay-services";
 import { BearMake } from "@/components/bear-make";
+import { SendFlight } from "@/components/send-flight";
 import { PersonSend } from "@/components/person-send";
 import { PrivateRail } from "@/components/private-rail";
 import { SpaceDesk } from "@/components/space-desk";
@@ -27,7 +28,8 @@ import { NearbyDesk } from "@/components/nearby-desk";
 import { TabLead } from "@/components/tab-lead";
 import { rememberClear } from "@/lib/clearing";
 import { noteFill } from "@/lib/account-book";
-import { connectPhantom, readChain } from "@/lib/phantom";
+import { connectPhantom, readChain, splHolding } from "@/lib/phantom";
+import { noteSpan } from "@/lib/profile-fns";
 import { paySol, payToken, payUsdc } from "@/lib/solana-pay";
 import { CCYS, CCY_META, formatMoney, revolutFee, type Ccy, type Contact, type Tx } from "@/lib/wallet";
 import { rate } from "@/lib/wallet-fx";
@@ -353,6 +355,10 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(false);
   const [sig, setSig] = useState("");
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<Held[]>([]);
+  const [flight, setFlight] = useState<"idle" | "fly" | "land" | "back">("idle");
+  const [pace, setPace] = useState("");
   const asset = held.find((row) => row.mint === mint) ?? held[0];
   const cash = asset.symbol === "USDC";
   const link = useMemo(() => {
@@ -376,21 +382,62 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
     void readChain(owner)
       .then((row) => {
         if (!live) return;
-        const next: Held[] = [
+        const base: Held[] = [
           { symbol: "USDC", mint: USDC_MINT, decimals: 6, ui: row.tokens.find((token) => token.mint === USDC_MINT)?.ui ?? 0 },
           { symbol: "SOL", mint: SOL_MINT, decimals: 9, ui: row.sol },
         ];
         for (const token of row.tokens) {
           if (token.mint === USDC_MINT) continue;
-          next.push({ symbol: token.symbol, mint: token.mint, decimals: token.decimals, ui: token.ui });
+          base.push({ symbol: token.symbol, mint: token.mint, decimals: token.decimals, ui: token.ui });
         }
-        setHeld(next);
+        setHeld((cur) => {
+          const next = [...base];
+          for (const item of cur) {
+            if (!next.some((row) => row.mint === item.mint)) next.push(item);
+          }
+          return next;
+        });
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
   }, [owner]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setHits([]);
+      return;
+    }
+    let live = true;
+    const id = window.setTimeout(() => {
+      void fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(q)}`, { headers: { accept: "application/json" } })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((rows: Array<{ id?: string; symbol?: string; decimals?: number }>) => {
+          if (!live || !Array.isArray(rows)) return;
+          setHits(
+            rows
+              .filter((row) => row.id && row.symbol)
+              .slice(0, 6)
+              .map((row) => ({ symbol: row.symbol || "", mint: row.id || "", decimals: row.decimals ?? 6, ui: held.find((item) => item.mint === row.id)?.ui ?? 0 })),
+          );
+        })
+        .catch(() => undefined);
+    }, 180);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
+  }, [query, held]);
+
+  function choose(row: Held) {
+    setHeld((cur) => (cur.some((item) => item.mint === row.mint) ? cur : [...cur, row]));
+    setMint(row.mint);
+    setQuery("");
+    setHits([]);
+    setFlight("idle");
+  }
 
   function pickUsd(n: number) {
     setUsd(n);
@@ -407,12 +454,23 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
   }
 
   async function send() {
+    if (owner && asset.ui <= 0) {
+      toast.error(`${asset.symbol} is not in this wallet.`);
+      return;
+    }
+    const started = performance.now();
     setBusy(true);
+    setFlight("fly");
+    setPace("");
     try {
       const who = owner || (await connectPhantom());
       if (!owner) {
         const linked = w.linkChain(who, "Phantom", "phantom");
         if (!linked.ok) throw new Error(linked.error || "The wallet did not stay.");
+      }
+      if (!cash && asset.symbol !== "SOL") {
+        const bag = await splHolding(who, asset.mint);
+        if (bag.ui < usd) throw new Error(`${asset.symbol} is not in this wallet.`);
       }
       const out = cash
         ? await payUsdc({ owner: who, to, usd, memo: memo || "Senda USDC" })
@@ -420,6 +478,7 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
           ? { signature: await paySol({ owner: who, to, sol: usd }) }
           : await payToken({ owner: who, to, mint: asset.mint, symbol: asset.symbol, amount: usd, decimals: asset.decimals });
       setSig(out.signature);
+      setFlight("land");
       rememberClear({
         desk: "send",
         title: `${asset.symbol} to ${to.slice(0, 4)}…`,
@@ -429,8 +488,14 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
         status: "signed",
       });
       noteFill({ desk: "send", symbol: asset.symbol, side: "send", usd: cash ? usd : 0, sig: out.signature });
+      const ms = Math.round(performance.now() - started);
+      const line = await noteSpan({ data: { name: "send", ms, ok: true, symbol: asset.symbol } }).catch(() => null);
+      setPace(line ? `${ms} ms · typical ${line.p50} ms` : `${ms} ms`);
       toast.success(`Sent. ${out.signature.slice(0, 8)}`);
     } catch (e) {
+      setFlight("back");
+      const ms = Math.round(performance.now() - started);
+      void noteSpan({ data: { name: "send", ms, ok: false, symbol: asset.symbol } }).catch(() => undefined);
       toast.error(e instanceof Error ? e.message : "The send did not go.");
     } finally {
       setBusy(false);
@@ -452,6 +517,20 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
           </button>
         ))}
       </div>
+      <label className="mt-2 block">
+        <span className="sr-only">Find a token</span>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Any token" className={`${field} font-mono`} />
+      </label>
+      {hits.length ? (
+        <div className="mt-2 flex gap-2 overflow-x-auto">
+          {hits.map((row) => (
+            <button key={row.mint} type="button" onClick={() => choose(row)} className="h-9 shrink-0 rounded-full border border-white/10 px-3 text-sm">
+              {row.symbol}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <SendFlight phase={flight} symbol={asset.symbol} amount={shown} to={dest} />
       <label className="mt-4 block">
         <span className="text-[11px] tracking-[0.14em] text-subtle uppercase">Amount</span>
         <div className="mt-1 flex items-baseline gap-1">
@@ -507,7 +586,7 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
       <div className="mt-4 flex flex-col gap-2">
         <button
           type="button"
-          disabled={busy || !(usd > 0) || !dest || risk?.stop === true}
+          disabled={busy || !(usd > 0) || !dest || risk?.stop === true || (Boolean(owner) && asset.ui <= 0)}
           onClick={() => void send()}
           className="min-h-12 w-full rounded-full bg-accent px-5 text-base font-semibold text-accent-fg disabled:opacity-50"
         >
@@ -528,6 +607,7 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
         ) : null}
       </div>
       {link ? <p className="mt-3 break-all font-mono text-[11px] text-subtle">{link}</p> : null}
+      {pace ? <p className="mt-2 font-mono text-[11px] text-white/45">{pace}</p> : null}
       {sig ? (
         <a className="mt-2 block font-mono text-xs text-accent" href={`https://solscan.io/tx/${sig}`} target="_blank" rel="noreferrer">
           {sig}
