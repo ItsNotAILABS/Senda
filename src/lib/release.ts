@@ -1,10 +1,10 @@
 /** The build users are on. Bump this when a patch is meant to be seen. */
 
-export const RELEASE = "1.0.0";
+export const RELEASE = "1.0.1";
 
 export const RELEASE_NOTES = [
-  "Send no longer dies when the fee cover cannot write. Phantom still signs.",
-  "Messages holds wallet threads and agents in one inbox.",
-  "Pro follows the spend cap you set, up to $500 on one agent trade. The wallet still signs.",
-  "A note, with a picture, gets a reply on this desk.",
+  "A chart tool places on the first tap, including next to the live price.",
+  "SMA, EMA, and Bollinger stay on after the candle updates.",
+  "Send keeps Private, House, Cash, Shop, and Swap on the same row.",
+  "A USDC send still opens the wallet when the fee cover cannot write.",
 ] as const;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
@@ -231,6 +231,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   const [hold, setHold] = useState<{ id: string; base: Plot; price: number; time: number } | null>(null);
   const [plots, setPlots] = useState<Plot[]>([]);
   const [draft, setDraft] = useState<Pt | null>(null);
+  const [aim, setAim] = useState<Pt | null>(null);
+  const [words, setWords] = useState("Note");
   const [frame, setFrame] = useState(0);
   const [kind, setKind] = useState<"candles" | "line" | "volume">("candles");
   const [feed, setFeed] = useState<"gecko-pool" | "jup-chart" | "venue" | "none">("none");
@@ -434,33 +436,38 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
     setHold({ id, base, price: at.price, time: at.time });
   }
 
-  function drop(event: MouseEvent<HTMLDivElement>) {
+  function place(event: { clientX: number; clientY: number; currentTarget: HTMLDivElement }) {
     if (!tool) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const hit = chartRef.current?.read(event.clientX - rect.left, event.clientY - rect.top);
-    if (!hit || !(hit.price > 0)) return;
+    if (!hit || !(hit.price > 0) || !(hit.time > 0)) return;
     const id = crypto.randomUUID();
     if (tool === "horizontal") {
       keep([...plots, { id, tool: "horizontal", price: hit.price }]);
       setTool("");
+      setAim(null);
       return;
     }
     if (tool === "vertical") {
       keep([...plots, { id, tool: "vertical", time: hit.time }]);
       setTool("");
+      setAim(null);
       return;
     }
     if (tool === "hray" || tool === "cross" || tool === "text") {
-      keep([...plots, { id, tool, time: hit.time, price: hit.price, label: tool === "text" ? "Note" : undefined }]);
+      keep([...plots, { id, tool, time: hit.time, price: hit.price, label: tool === "text" ? words.trim() || "Note" : undefined }]);
       setTool("");
+      setAim(null);
       return;
     }
     if (!draft) {
       setDraft(hit);
+      setAim(hit);
       return;
     }
     keep([...plots, { id: crypto.randomUUID(), tool, a: draft, b: hit }]);
     setDraft(null);
+    setAim(null);
     setTool("");
   }
 
@@ -552,7 +559,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
             ? createPortal(
                 <div className="fixed z-[120] max-h-[70dvh] w-[220px] overflow-y-auto rounded-lg border border-[#1a1c24] bg-[#050508] py-1 shadow-2xl" style={{ left: Math.min(menuAt.left, window.innerWidth - 232), top: menuAt.top }}>
                   {DRAW_TOOLS.map(([id, label]) => (
-                    <button key={id} type="button" onClick={() => { setTool(id); setDraft(null); setMenu(false); }} className="block w-full px-3 py-1.5 text-left text-[12px] text-[#d1d4dc] hover:bg-white/10">
+                    <button key={id} type="button" onClick={() => { setTool(id); setDraft(null); setAim(null); setMenu(false); }} className="block w-full px-3 py-1.5 text-left text-[12px] text-[#d1d4dc] hover:bg-white/10">
                       {label}
                     </button>
                   ))}
@@ -565,6 +572,14 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         <button type="button" disabled={!plots.length} onClick={() => keep(plots.slice(0, -1))} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Undo</button>
         <button type="button" disabled={!plots.length} onClick={() => keep([])} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Clear</button>
       </div>
+      {tool ? (
+        <div className="flex items-center gap-2 border-b border-[#1a1c24] px-3 py-1.5">
+          <p className="text-[12px] text-[#d1d4dc]">{draft ? "Tap the second point." : "Tap the chart. The line stays."}</p>
+          {tool === "text" ? (
+            <input value={words} onChange={(event) => setWords(event.target.value.slice(0, 32))} className="h-8 min-w-0 flex-1 rounded-md border border-[#2a2e39] bg-[#131722] px-2 text-[12px] text-[#d1d4dc] outline-none" />
+          ) : null}
+        </div>
+      ) : null}
       {tape ? (
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 px-3 py-1 font-mono text-[11px] text-[#b2b5be]">
           <span>RSI {tape.rsi == null ? "—" : tape.rsi.toFixed(1)}</span>
@@ -719,8 +734,29 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
                 </g>
               );
             })}
+            {draft && aim ? (() => {
+              const a = chartRef.current?.locate(draft.time, draft.price);
+              const b = chartRef.current?.locate(aim.time, aim.price);
+              if (!a || !b) return null;
+              return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#2962ff" strokeDasharray="4 3" />;
+            })() : null}
           </svg>
-          {tool ? <div className="absolute inset-0 cursor-crosshair" onClick={drop} /> : null}
+          {tool ? (
+            <div
+              className="absolute inset-0 z-[2] cursor-crosshair"
+              style={{ touchAction: "none" }}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                place(event);
+              }}
+              onPointerMove={(event) => {
+                if (!draft) return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const hit = chartRef.current?.read(event.clientX - rect.left, event.clientY - rect.top);
+                if (hit && hit.price > 0) setAim(hit);
+              }}
+            />
+          ) : null}
         </div>
       ) : (
         <div className={`flex items-center justify-center text-sm text-[#787b86] ${className}`}>

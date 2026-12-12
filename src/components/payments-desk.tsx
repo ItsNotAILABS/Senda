@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { addressRisk } from "@/lib/address-risk";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { cardLink } from "@/lib/card-link";
 import { ArrowDownLeft, ArrowUpRight, Bluetooth, Link2, Plus, RefreshCw } from "lucide-react";
 import { AddMoneyScreen } from "@/components/add-money";
 import { FundRails } from "@/components/fund-rails";
@@ -47,6 +48,16 @@ const field =
   "min-h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-4 text-sm outline-none placeholder:text-subtle";
 
 const SEND_PRESETS = [1, 5, 10, 25, 50] as const;
+
+const DOORS: { to: "/private" | "/payments/house" | "/payments/rails" | "/payments/shop" | "/wallet" | "/payments/mexico" | "/feedback"; label: string }[] = [
+  { to: "/private", label: "Private" },
+  { to: "/payments/house", label: "House" },
+  { to: "/payments/rails", label: "Cash" },
+  { to: "/payments/shop", label: "Shop" },
+  { to: "/payments/mexico", label: "Mexico" },
+  { to: "/wallet", label: "Swap" },
+  { to: "/feedback", label: "Notes" },
+];
 
 const PERSON_TX = new Set<Tx["kind"]>(["send", "receive", "request", "nearby", "split"]);
 
@@ -145,9 +156,8 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
 
       {page !== "mexico" && page !== "shop" && (!lone || (page !== "space" && page !== "pockets" && page !== "activity")) ? (
       <section className={cn("rounded-[22px] border border-white/10 bg-[#10131c]", act === "nearby" ? "py-4" : "p-5")}>
-        <div className={cn("flex flex-wrap gap-2", act === "nearby" ? "px-4" : "", lone && "hidden")}>
+        <div className={cn("flex gap-2 overflow-x-auto pb-1", act === "nearby" ? "px-4" : "", lone && "hidden")}>
           {ACTS.map((a) => {
-            const Icon = a.icon;
             const on = act === a.id;
             return (
               <button
@@ -155,15 +165,19 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
                 type="button"
                 onClick={() => setAct(a.id)}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-sm font-semibold",
+                  "h-10 shrink-0 rounded-full px-4 text-sm font-semibold",
                   on ? "bg-accent text-accent-fg" : "border border-white/10 text-muted",
                 )}
               >
-                <Icon className="size-3.5" strokeWidth={1.9} />
                 {a.label}
               </button>
             );
           })}
+          {DOORS.map((door) => (
+            <Link key={door.to} to={door.to} className="flex h-10 shrink-0 items-center rounded-full border border-white/10 px-4 text-sm font-semibold text-white/70">
+              {door.label}
+            </Link>
+          ))}
         </div>
         {act === "send" ? (
           <div className="mt-4 space-y-4">
@@ -676,6 +690,41 @@ function RequestForm({ w }: { w: ReturnType<typeof useWallet> }) {
         className="min-h-12 rounded-full bg-accent text-base font-semibold text-accent-fg disabled:opacity-40"
       >
         Request {amount > 0 ? formatMoney(amount, ccy) : ""}
+      </button>
+      <button
+        type="button"
+        disabled={!(amount > 0)}
+        onClick={() => {
+          const owner = w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
+          if (!owner) {
+            toast.error("Connect the wallet they should pay.");
+            return;
+          }
+          const url = `${window.location.origin}/payments/accept?to=${encodeURIComponent(owner)}&amount=${encodeURIComponent(String(amount))}&memo=${encodeURIComponent(tag.trim() || "Senda")}`;
+          void navigator.clipboard.writeText(url).then(
+            () => toast.success("USDC link copied. They open it and sign."),
+            () => toast.error("Could not copy the link."),
+          );
+        }}
+        className="min-h-12 rounded-full border border-white/15 text-sm font-semibold disabled:opacity-40"
+      >
+        Copy a USDC link
+      </button>
+      <button
+        type="button"
+        disabled={!(amount > 0)}
+        onClick={() => {
+          const owner = w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
+          void cardLink({ usd: amount, wallet: owner, method: "credit" })
+            .then(async (row) => {
+              await navigator.clipboard.writeText(row.url);
+              toast.success(row.note || "Card page copied. They pay the dollars. USDC does not move from this.");
+            })
+            .catch((error) => toast.error(error instanceof Error ? error.message : "The card page did not open."));
+        }}
+        className="min-h-12 rounded-full bg-white text-sm font-semibold text-black disabled:opacity-40"
+      >
+        Card page for them
       </button>
     </div>
   );
