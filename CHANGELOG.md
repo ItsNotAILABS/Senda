@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.11
+
+- The intro is H.264 on an opaque black plate. A frame that has not painted cannot show the desk.
+- The home book prices its names on the phone. A missed call does not replace the list with an error.
+- Headlines are mixed across CoinDesk, Cointelegraph, Decrypt, The Block, CNBC, and the rest. One wire cannot fill the list.
+
 ## 1.0.10
 
 - The intro starts from the document head, before the desk is parsed. The file is 10 seconds.

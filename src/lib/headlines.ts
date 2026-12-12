@@ -136,16 +136,26 @@ export const loadHeadlines = createServerFn({ method: "GET" }).handler(async ():
     }),
   );
   const seen = new Set<string>();
-  const rows: Headline[] = [];
+  const bySource = new Map<string, Headline[]>();
   for (const batch of batches) {
     for (const row of batch) {
       const key = row.title.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      rows.push(row);
+      const list = bySource.get(row.source) || [];
+      list.push(row);
+      bySource.set(row.source, list);
     }
   }
-  rows.sort((a, b) => b.at - a.at);
+  for (const list of bySource.values()) list.sort((a, b) => b.at - a.at);
+  const rows: Headline[] = [];
+  const lanes = [...bySource.values()];
+  while (rows.length < 48 && lanes.some((lane) => lane.length)) {
+    for (const lane of lanes) {
+      const row = lane.shift();
+      if (row) rows.push(row);
+    }
+  }
   cached = { at: Date.now(), rows };
   return rows;
 });

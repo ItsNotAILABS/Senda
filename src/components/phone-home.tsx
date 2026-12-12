@@ -19,12 +19,14 @@ import { chooseAccount, chosenAccount, liveSeats, watchAccount } from "@/lib/wal
 import { keepPrivateHolds } from "@/lib/privacy";
 import { loadMarks, type TokenMark } from "@/lib/token-mark";
 import { loadPulse, UNIVERSE, type TapeRow } from "@/lib/universe";
-import { loadHeadlines, type Headline } from "@/lib/wire";
+import { loadHeadlines, type Headline } from "@/lib/headlines";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
 type Book = "watch" | "crypto" | "stocks" | "pre" | "yours";
 
+const WATCH = ["SOL", "BTC", "ETH", "JUP", "AAPLx", "NVDAx", "TSLAx", "SPYx", "QQQx", "SPACEX", "OPENAI", "ANTHROPIC", "XAI"];
+const PINNED = UNIVERSE.filter((name) => WATCH.includes(name.symbol));
 const BOOKS: { id: Book; label: string }[] = [
   { id: "watch", label: "Watchlist" },
   { id: "crypto", label: "Crypto" },
@@ -87,6 +89,10 @@ export function PhoneHome() {
   useEffect(() => {
     let live = true;
     const pull = () => {
+      const paint = (rows: TapeRow[]) => {
+        if (live && rows.length) setTape(keepTape(rows));
+      };
+      void tapeFromPhone(PINNED).then(paint).catch(() => undefined);
       Promise.all([
         loadPulse().catch(() => null),
         owner
@@ -171,8 +177,8 @@ export function PhoneHome() {
   useEffect(() => {
     let live = true;
     loadHeadlines()
-      .then((rows) => live && setNews(rows.slice(0, 6)))
-      .catch(() => live && setNews([]));
+      .then((rows) => live && setNews(rows.slice(0, 12)))
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -321,7 +327,7 @@ export function PhoneHome() {
       <Positions pic={pic} tape={tape} owner={owner} marks={marks} moves={moves} cover={cover} holdNote={holdNote} onOpen={setOpenHold} />
       <Movers tape={tape} marks={marks} />
       <Activity txs={wallet.w.txs} cover={cover} />
-      <News rows={news} tape={tape} />
+      <News rows={news} />
       {openHold ? (
         <HoldingSheet
           row={{ mint: openHold.mint, symbol: openHold.symbol, qty: openHold.ui, value: openHold.usd, price: openHold.price }}
@@ -361,7 +367,7 @@ export function PhoneHome() {
 
       <ul className="mt-1 divide-y divide-white/10">
         {rows.length === 0 ? (
-          <li className="py-8 text-sm text-white/45">{book === "yours" ? "Nothing priced on this address yet." : "Prices have not come back yet."}</li>
+          <li className="py-8 text-sm text-white/45">{book === "yours" ? "Nothing priced on this address yet." : tape.length ? "Nothing in this book yet." : ""}</li>
         ) : (
           rows.map((row) => <NameRow key={row.mint} row={row} />)
         )}
@@ -718,34 +724,23 @@ function Activity({ txs, cover }: { txs: { id: string; kind: string; amount: num
   );
 }
 
-function News({ rows, tape }: { rows: Headline[]; tape: TapeRow[] }) {
-  const names = tape.map((row) => row.symbol).filter((symbol) => symbol.length > 2);
+function News({ rows }: { rows: Headline[] }) {
   return (
     <section>
       <Head title="News" to="/news" />
-      {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">No headlines yet.</p>
-      ) : (
-        <ul className="mt-1 divide-y divide-white/10">
-          {rows.map((row) => {
-            const hit = names.find((symbol) => row.title.toUpperCase().includes(symbol.toUpperCase()));
-            return (
-              <li key={row.link}>
-                <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.link, blurb: row.blurb })} className="block w-full py-2.5 text-left">
-                  <span className="flex items-center gap-2 text-[11px] text-white/40">
-                    <span>{row.source}</span>
-                    {hit ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/10 py-0.5 pr-2 pl-0.5 text-white/80">
-                        <MarkFace symbol={hit} size={16} />
-                        {hit}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="mt-1 block text-sm leading-snug">{row.title}</span>
-                </button>
-              </li>
-            );
-          })}
+      {rows.length === 0 ? null : (
+        <ul className="mt-1">
+          {rows.map((row) => (
+            <li key={row.url || row.title} className="border-b border-white/10">
+              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.url, blurb: row.blurb })} className="flex w-full gap-3 py-3 text-left">
+                <span className="w-[4.5rem] shrink-0 pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#d6ff4a]">{row.source}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] leading-snug">{row.title}</span>
+                  <span className="mt-1 block text-[11px] text-white/35">{row.desk}{row.at > 0 ? ` · ${ago(row.at)}` : ""}</span>
+                </span>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </section>
@@ -875,7 +870,7 @@ function shown(book: Book, tape: TapeRow[], pic: Picture | null): TapeRow[] {
   if (book === "crypto") return live.filter((row) => row.group === "crypto" || row.group === "stake");
   if (book === "stocks") return live.filter((row) => row.group === "listed");
   if (book === "pre") return live.filter((row) => row.group === "company");
-  const want = ["SOL", "BTC", "ETH", "JUP", "AAPLx", "NVDAx", "TSLAx", "SPYx", "QQQx", "SPACEX", "OPENAI", "ANTHROPIC", "XAI"];
+  const want = WATCH;
   const pin = new Set(want);
   const pinned = want.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
   return [...pinned, ...live.filter((row) => !pin.has(row.symbol))];
