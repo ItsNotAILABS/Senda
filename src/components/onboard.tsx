@@ -6,7 +6,7 @@ type Phase = "wait" | "film" | "mark" | "gone";
 
 let parked: HTMLVideoElement | null = null;
 
-/** One element for the life of the page. A second mount must not make a second clip. */
+/** The clip is already on the page from the first script. This only reuses it. */
 function takeFilm(): HTMLVideoElement {
   if (parked?.isConnected) return parked;
   const found = document.getElementById("senda-door-video");
@@ -19,11 +19,13 @@ function takeFilm(): HTMLVideoElement {
   node.muted = true;
   node.defaultMuted = true;
   node.playsInline = true;
+  node.autoplay = true;
   node.setAttribute("playsinline", "");
   node.setAttribute("webkit-playsinline", "true");
   node.preload = "auto";
   node.src = "/intro.mp4";
-  node.style.cssText = "position:fixed;inset:0;z-index:200;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none;opacity:0";
+  node.style.cssText = "position:fixed;inset:0;z-index:200;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none";
+  document.documentElement.appendChild(node);
   parked = node;
   return node;
 }
@@ -46,51 +48,30 @@ export function Onboard() {
       return;
     }
     const node = takeFilm();
-    node.style.opacity = "0";
-    if (!node.isConnected) document.body.appendChild(node);
-    let settled = false;
-    const show = () => {
-      if (settled) return;
-      settled = true;
-      node.style.opacity = "1";
-      setPhase("film");
-    };
-    const skip = () => {
-      if (settled) return;
-      settled = true;
-      try {
-        window.sessionStorage.setItem(KEY, "1");
-      } catch {
-        /* private */
-      }
+    node.style.opacity = "1";
+    setPhase("film");
+    if (node.paused) {
+      const play = node.play();
+      if (play && typeof play.catch === "function") play.catch(() => undefined);
+    }
+    const end = () => setPhase("mark");
+    const fail = () => {
       document.documentElement.classList.add("senda-door-off");
       node.remove();
       parked = null;
       setPhase("gone");
     };
-    const end = () => setPhase("mark");
-    node.addEventListener("playing", show);
     node.addEventListener("ended", end);
-    node.addEventListener("error", skip);
-    if (!node.paused && node.readyState >= 2) show();
-    else {
-      const play = node.play();
-      if (play && typeof play.catch === "function") play.catch(() => skip());
-    }
-    const late = window.setTimeout(() => {
-      if (node.paused || node.readyState < 2) skip();
-    }, 700);
+    node.addEventListener("error", fail);
     return () => {
-      window.clearTimeout(late);
-      node.removeEventListener("playing", show);
       node.removeEventListener("ended", end);
-      node.removeEventListener("error", skip);
+      node.removeEventListener("error", fail);
     };
   }, []);
 
   useEffect(() => {
     if (phase !== "film") return;
-    const id = window.setTimeout(() => setPhase("mark"), 12000);
+    const id = window.setTimeout(() => setPhase("mark"), 14000);
     return () => window.clearTimeout(id);
   }, [phase]);
 
@@ -98,20 +79,10 @@ export function Onboard() {
     if (phase !== "mark") return;
     const node = document.getElementById("senda-door-video") as HTMLVideoElement | null;
     if (node) {
-      node.style.transition = "opacity 0.45s ease";
+      node.style.transition = "opacity 0.35s ease";
       node.style.opacity = "0";
     }
-    const id = window.setTimeout(() => {
-      try {
-        window.sessionStorage.setItem(KEY, "1");
-      } catch {
-        /* private */
-      }
-      document.documentElement.classList.add("senda-door-off");
-      document.getElementById("senda-door-video")?.remove();
-      parked = null;
-      setPhase("gone");
-    }, 700);
+    const id = window.setTimeout(() => finish(), 360);
     return () => window.clearTimeout(id);
   }, [phase]);
 
@@ -127,7 +98,7 @@ export function Onboard() {
     setPhase("gone");
   }
 
-  if (phase === "gone" || phase === "wait") return null;
+  if (phase !== "film" && phase !== "mark") return null;
 
   return (
     <div data-senda-door className="pointer-events-none fixed inset-0 z-[210]">

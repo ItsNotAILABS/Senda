@@ -506,11 +506,11 @@ function Trending() {
       window.clearInterval(id);
     };
   }, []);
+  if (rows.length === 0) return null;
   return (
     <section>
       <Head title="Trending" to="/invest" />
-      {rows.length === 0 ? <div className="mt-2 h-40 rounded-2xl glass" /> : (
-        <ul className="mt-1">
+      <ul className="mt-1">
           {rows.map((row) => (
             <li key={row.id} className="border-b border-white/10">
               <Link to="/invest" search={{ desk: "tape", find: row.id }} className="flex items-center gap-3 py-2.5">
@@ -529,7 +529,6 @@ function Trending() {
             </li>
           ))}
         </ul>
-      )}
     </section>
   );
 }
@@ -537,35 +536,30 @@ function Trending() {
 function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string, TokenMark>; moves: Record<string, HoldMove> }) {
   const live = tape.filter((row) => row.price > 0);
   const head = INDEXES.map((symbol) => live.find((row) => row.symbol === symbol) || null);
+  if (!head.some(Boolean)) return null;
   return (
     <section>
       <Head title="Now" to="/wire" />
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {head.map((row, i) => {
-          if (!row) {
+      {head.some(Boolean) ? (
+        <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {head.map((row) => {
+            if (!row) return null;
+            const mark = marks[row.mint];
+            const change = moves[row.mint]?.day ?? row.change;
+            const down = change < 0;
             return (
-              <div key={INDEXES[i]} className="glass flex h-[148px] w-[148px] shrink-0 flex-col rounded-2xl p-3">
-                <span className="size-9 rounded-full bg-white/10" />
-                <span className="mt-3 text-[13px] font-semibold text-white/50">{INDEXES[i]}</span>
-                <span className="mt-1 font-mono text-[16px] text-white/25">—</span>
-              </div>
+              <Open key={row.mint} row={row} className="glass flex h-[148px] w-[148px] shrink-0 flex-col rounded-2xl p-3">
+                <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
+                <span className="mt-3 truncate text-[13px] font-semibold">{row.symbol}</span>
+                <span className="mt-0.5 font-mono text-[16px] tabular-nums">{px(row.price)}</span>
+                <span className={cn("mt-1 font-mono text-[12px] font-semibold tabular-nums", down ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
+                  {change >= 0 ? "+" : ""}{change.toFixed(2)}%
+                </span>
+              </Open>
             );
-          }
-          const mark = marks[row.mint];
-          const change = moves[row.mint]?.day ?? row.change;
-          const down = change < 0;
-          return (
-            <Open key={row.mint} row={row} className="glass flex h-[148px] w-[148px] shrink-0 flex-col rounded-2xl p-3">
-              <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
-              <span className="mt-3 truncate text-[13px] font-semibold">{row.symbol}</span>
-              <span className="mt-0.5 font-mono text-[16px] tabular-nums">{px(row.price)}</span>
-              <span className={cn("mt-1 font-mono text-[12px] font-semibold tabular-nums", down ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
-                {change >= 0 ? "+" : ""}{change.toFixed(2)}%
-              </span>
-            </Open>
-          );
-        })}
-      </div>
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -630,20 +624,14 @@ function Movers({ tape, marks }: { tape: TapeRow[]; marks: Record<string, TokenM
   const gain = [...live].filter((row) => row.change > 0).sort((a, b) => b.change - a.change).slice(0, 4);
   const used = new Set(gain.map((row) => row.mint));
   const lose = [...live].filter((row) => row.change < 0 && !used.has(row.mint)).sort((a, b) => a.change - b.change).slice(0, 4);
+  if (gain.length === 0 && lose.length === 0) return null;
   return (
     <section>
       <Head title="Movers" to="/invest" />
-      {gain.length === 0 && lose.length === 0 ? (
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <div className="h-[220px] rounded-2xl glass" />
-          <div className="h-[220px] rounded-2xl glass" />
-        </div>
-      ) : (
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <MoverCol title="Gainers" rows={gain} marks={marks} />
-          <MoverCol title="Losers" rows={lose} marks={marks} />
-        </div>
-      )}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <MoverCol title="Gainers" rows={gain} marks={marks} />
+        <MoverCol title="Losers" rows={lose} marks={marks} />
+      </div>
     </section>
   );
 }

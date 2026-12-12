@@ -57,6 +57,7 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Space+Grotesk:wght@500;600;700&display=swap",
       },
       { rel: "stylesheet", href: appCss },
+      { rel: "preload", href: "/intro.mp4", as: "video" },
       { rel: "alternate", hrefLang: "en", href: "/" },
       { rel: "alternate", hrefLang: "es-MX", href: "/start" },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
@@ -73,8 +74,18 @@ export const Route = createRootRoute({
             __html: "try{if(sessionStorage.getItem('senda.door.v2')==='1')document.documentElement.classList.add('senda-door-off')}catch(e){}",
           }}
         />
+        <style
+          dangerouslySetInnerHTML={{
+            __html: "html:not(.senda-door-off){background:#000}html:not(.senda-door-off) body>*:not([data-senda-door]){visibility:hidden!important}",
+          }}
+        />
       </head>
       <body className="bg-bg text-fg">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "(function(){try{if(sessionStorage.getItem('senda.door.v2')==='1')return}catch(e){return}if(document.getElementById('senda-door-video'))return;var v=document.createElement('video');v.id='senda-door-video';v.muted=true;v.defaultMuted=true;v.playsInline=true;v.autoplay=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','true');v.preload='auto';v.src='/intro.mp4';v.style.cssText='position:fixed;inset:0;z-index:200;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none';document.documentElement.appendChild(v);var p=v.play();if(p&&p.catch)p.catch(function(){})})();",
+          }}
+        />
         <PreviewHostBridge />
         <StripHostPill />
         <Onboard />

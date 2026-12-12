@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.9
+
+- The intro is the first frame. The home is hidden until Enter or the end of the clip.
+- Prices load while the clip plays. Empty market cards are not painted in their place.
+
 ## 1.0.8
 
 - Enter no longer sits on the dock while the clip is still loading.
