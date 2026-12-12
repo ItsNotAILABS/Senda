@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.8
+
+- Enter no longer sits on the dock while the clip is still loading.
+- If the intro is not playing within a moment, it stays off. The markets are not covered by a late video.
+- The clip is not preloaded ahead of the prices.
+
 ## 1.0.7
 
 - Home Deposit opens. The listener was not mounted.

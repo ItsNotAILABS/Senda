@@ -4,6 +4,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { AuthProvider } from "@/lib/auth/provider";
 import { WalletProvider } from "@/lib/wallet-context";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { Onboard } from "@/components/onboard";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 
@@ -67,10 +68,16 @@ export const Route = createRootRoute({
     <html lang="en" className="antialiased" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{if(sessionStorage.getItem('senda.door.v2')==='1')document.documentElement.classList.add('senda-door-off')}catch(e){}",
+          }}
+        />
       </head>
       <body className="bg-bg text-fg">
         <PreviewHostBridge />
         <StripHostPill />
+        <Onboard />
         <AuthProvider>
           <WalletProvider>
             <Outlet />
@@ -83,9 +90,9 @@ export const Route = createRootRoute({
           toastOptions={{
             className: "senda-notice",
             style: {
-              "--normal-bg": "#0c0e14",
-              "--normal-bg-hover": "#141820",
-              "--normal-border": "transparent",
+              "--normal-bg": "rgba(16, 18, 16, 0.92)",
+              "--normal-bg-hover": "rgba(28, 32, 26, 0.94)",
+              "--normal-border": "rgba(255, 255, 255, 0.14)",
               "--normal-text": "#f5f7fb",
               "--border-radius": "18px",
             } as CSSProperties,
