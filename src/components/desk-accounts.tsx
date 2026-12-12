@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { listWorkers } from "@/lib/agent-workspace";
 import { listCofferWallets, type CofferListed } from "@/lib/coffer";
 import { liveSolAddress, phantomAccounts, rememberPhantom } from "@/lib/phantom";
-import { chooseAccount, chosenAccount } from "@/lib/wallets";
+import { armAccount, chooseAccount, chosenAccount } from "@/lib/wallets";
 import { cn } from "@/lib/utils";
 
 type Link = { label?: string; address?: string; kind?: string };
@@ -164,28 +164,39 @@ export function DeskAccounts({
               className="fixed z-[80] max-h-80 w-72 overflow-y-auto rounded-2xl border border-white/15 p-2 shadow-[0_18px_50px_rgba(0,0,0,0.85)]"
               style={{ left: place.left, bottom: place.bottom, backgroundColor: "#07080c", opacity: 1 }}
             >
-          <p className="px-2 py-1 text-[10px] tracking-[0.14em] text-white/40 uppercase">Phantom</p>
+          <p className="px-2 py-1 text-[10px] tracking-[0.14em] text-white/40 uppercase">Wallets</p>
           {phantom.length === 0 ? <p className="px-2 pb-2 text-xs text-white/45">Not connected</p> : null}
           <ul>
-            {phantom.map((addr, index) => (
+            {phantom.map((addr) => {
+              const link = links.find((row) => row.address === addr);
+              const kind = link?.kind || "";
+              const walletName = kind === "solflare" ? "Solflare" : kind === "backpack" ? "Backpack" : kind === "phantom" || !kind ? "Phantom" : link?.label || "Wallet";
+              const same = phantom.filter((item) => {
+                const other = links.find((row) => row.address === item);
+                const otherKind = other?.kind || "phantom";
+                return (otherKind === "phantom" || !otherKind ? "Phantom" : otherKind) === (kind || "phantom");
+              });
+              const n = Math.max(1, same.indexOf(addr) + 1);
+              return (
               <li key={addr}>
                 <button
                   type="button"
                   onClick={() => {
-                    chooseAccount(addr);
+                    armAccount(addr);
                     onView(addr);
                     setOpen(false);
                   }}
                   className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left", addr === current ? "bg-white/10" : "hover:bg-white/5")}
                 >
                   <span>
-                    <span className="block text-sm font-medium">Account {index + 1}</span>
+                    <span className="block text-sm font-medium">{walletName} {n}</span>
                     <span className="block font-mono text-[10px] text-subtle">{short(addr)}</span>
                   </span>
                   <span className="text-[10px] text-white/45">{addr === live ? "signs" : "view"}</span>
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
           <p className="mt-2 px-2 py-1 text-[10px] tracking-[0.14em] text-white/40 uppercase">Coffer</p>
           {agents.length === 0 ? <p className="px-2 pb-2 text-xs text-white/45">None yet. A wallet shows here when it is made.</p> : null}

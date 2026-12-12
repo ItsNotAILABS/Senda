@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.6
+
+- The portfolio number is the account that can sign. Other wallets are listed under it, with their own totals.
+- Phantom, Solflare, Backpack, and Coffer are named. The sum of every wallet is not the tradable balance.
+- News is its own tab. The headlines stay on home. The swap path was not rewritten.
+
 ## 1.0.5
 
 - Agents open on a desk. Three questions are ready. Cheap and rich still queue, and the wallet still signs.

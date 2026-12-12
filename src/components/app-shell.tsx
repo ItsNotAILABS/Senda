@@ -19,6 +19,7 @@ import {
   Lock,
   Menu,
   MessageCircle,
+  Newspaper,
   PanelLeft,
   PieChart,
   Radar,
@@ -582,6 +583,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Markets</p>
             <NavLink to="/invest" search={{ desk: "wrap" }} label="Radar" icon={Radar} on={pathname.startsWith("/invest") && here.desk === "wrap"} close={() => setMoreOpen(false)} />
             <NavLink to="/wire" label="Markets" icon={Radar} on={tabOn(pathname, "/wire")} close={() => setMoreOpen(false)} />
+            <NavLink to="/news" label="News" icon={Newspaper} on={tabOn(pathname, "/news")} close={() => setMoreOpen(false)} />
             <NavLink to="/invest" search={{ desk: "nft" }} label="NFTs" icon={Hexagon} on={pathname.startsWith("/invest") && here.desk === "nft"} close={() => setMoreOpen(false)} />
             <NavLink to="/market" label="Crypto TV" icon={Tv} on={tabOn(pathname, "/market")} close={() => setMoreOpen(false)} />
             {BOOKS.map((t) => {
@@ -700,7 +702,7 @@ function NavLink({
   close,
   search,
 }: {
-  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat";
+  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat";
   label: string;
   icon: typeof LayoutGrid;
   on: boolean;

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Plus, Send, TrendingUp } from "lucide-react";
+import { openArticle } from "@/components/article-sheet";
 import { MarkFace } from "@/components/holding-cards";
 import { HoldingSheet } from "@/components/holding-sheet";
 import { MarketMap } from "@/components/market-map";
@@ -11,8 +12,10 @@ import { openDeposit } from "@/components/fund-sheet";
 import { PrivateCover, useCover } from "@/components/private-cover";
 import { listFills } from "@/lib/account-book";
 import { loadHoldTape, type HoldMove } from "@/lib/hold-tape";
-import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
-import { readChain, pickOwner } from "@/lib/phantom";
+import { DeskAccounts } from "@/components/desk-accounts";
+import { buildPicture, priceBag, type Picture } from "@/lib/money-picture";
+import { liveSolAddress, phantomAccounts, pickOwner, readChain } from "@/lib/phantom";
+import { chooseAccount, chosenAccount, liveSeats, watchAccount } from "@/lib/wallets";
 import { keepPrivateHolds } from "@/lib/privacy";
 import { loadMarks, type TokenMark } from "@/lib/token-mark";
 import { loadPulse, UNIVERSE, type TapeRow } from "@/lib/universe";
@@ -30,11 +33,48 @@ const BOOKS: { id: Book; label: string }[] = [
   { id: "yours", label: "Positions" },
 ];
 
+const TAPE_KEY = "senda.home.tape";
+let keptTape: TapeRow[] = [];
+
+function readKept(): TapeRow[] {
+  if (keptTape.length) return keptTape;
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(TAPE_KEY) || "[]") as TapeRow[];
+    keptTape = Array.isArray(parsed) ? parsed.filter((row) => row?.mint && row.price > 0) : [];
+  } catch {
+    keptTape = [];
+  }
+  return keptTape;
+}
+
+function keepTape(next: TapeRow[]): TapeRow[] {
+  if (!next.length) return readKept();
+  const map = new Map(readKept().map((row) => [row.mint, row]));
+  for (const row of next) {
+    if (row.price > 0) map.set(row.mint, row);
+  }
+  keptTape = [...map.values()];
+  try {
+    sessionStorage.setItem(TAPE_KEY, JSON.stringify(keptTape));
+  } catch {
+    /* private mode */
+  }
+  return keptTape;
+}
+
 /** Mobile home. One price pull, one wallet read. No chart, no video, no second desk. */
 export function PhoneHome() {
   const wallet = useWallet();
-  const owner = pickOwner(wallet.w.links);
-  const [tape, setTape] = useState<TapeRow[]>([]);
+  const [seat, setSeat] = useState("");
+  const [books, setBooks] = useState<Array<{ address: string; total: number; name: string }>>([]);
+  useEffect(() => watchAccount(() => setSeat(chosenAccount())), []);
+  const signer = liveSolAddress();
+  const seats = phantomAccounts();
+  const known = new Set<string>([...wallet.w.links.map((row) => row.address || ""), ...seats, signer].filter((row) => row.length >= 32));
+  const picked = seat || chosenAccount();
+  const owner = picked && known.has(picked) ? picked : pickOwner(wallet.w.links);
+  const [tape, setTape] = useState<TapeRow[]>(() => readKept());
   const [pic, setPic] = useState<Picture | null>(null);
   const [news, setNews] = useState<Headline[]>([]);
   const [marks, setMarks] = useState<Record<string, TokenMark>>({});
@@ -58,18 +98,18 @@ export function PhoneHome() {
       ]).then(async ([pulse, chain]) => {
         if (!live) return;
         const pulseRows = pulse?.rows || [];
-        const rows = pulseRows.length ? pulseRows : await tapeFromPhone().catch(() => [] as TapeRow[]);
-        if (!rows.length) return;
-        setTape(rows);
+        const have = new Set(pulseRows.map((row) => row.mint));
+        const missing = UNIVERSE.filter((name) => !have.has(name.mint));
+        const extra = missing.length ? await tapeFromPhone(missing).catch(() => [] as TapeRow[]) : [];
+        const rows = [...pulseRows, ...extra];
+        if (!live) return;
+        if (rows.length) setTape(keepTape(rows));
         if (!owner) {
           setPic(null);
           setHoldNote("");
           return;
         }
-        if (!chain) {
-          setPic(null);
-          return;
-        }
+        if (!chain) return;
         setHoldNote("");
         const paint = (tapeNow: TapeRow[]) =>
           buildPicture({
@@ -82,10 +122,34 @@ export function PhoneHome() {
           });
         const first = paint(rows);
         setPic(first);
-        const priced = await quoteHeld((chain.tokens || []).map((token) => token.mint), rows).catch(() => rows);
+        const priced = await priceBag((chain.tokens || []).map((token) => token.mint), rows).catch(() => rows);
         if (!live) return;
         const next = paint(priced);
         setPic(next);
+        const named = new Map<string, string>();
+        phantomAccounts().forEach((addr, index) => named.set(addr, `Phantom ${index + 1}`));
+        for (const row of liveSeats()) {
+          if (row.id === "phantom" && named.has(row.address)) continue;
+          named.set(row.address, row.name);
+        }
+        for (const row of wallet.w.links) {
+          if (!row.address || row.kind === "evm") continue;
+          const title = row.kind === "phantom" ? "Phantom" : row.kind === "solflare" ? "Solflare" : row.kind === "backpack" ? "Backpack" : row.label || "Wallet";
+          if (!named.has(row.address)) named.set(row.address, title);
+        }
+        const addrs = [...named.keys()].filter((addr) => addr.length >= 32).slice(0, 6);
+        if (!addrs.includes(owner)) addrs.unshift(owner);
+        const totals = await Promise.all(
+          addrs.map(async (addr) => {
+            if (addr === owner) return { address: addr, total: next.total, name: named.get(addr) || "This account" };
+            const other = await readChain(addr).catch(() => null);
+            if (!other) return { address: addr, total: 0, name: named.get(addr) || "Wallet" };
+            const bag = await priceBag((other.tokens || []).map((token) => token.mint), priced).catch(() => priced);
+            const shot = buildPicture({ owner: addr, sol: other.sol || 0, tokens: other.tokens || [], tape: bag, cash: 0, house: null });
+            return { address: addr, total: shot.total, name: named.get(addr) || "Wallet" };
+          }),
+        );
+        if (live) setBooks(totals);
         keepPrivateHolds(
           [
             { symbol: "USDC", usd: next.usdc },
@@ -145,15 +209,30 @@ export function PhoneHome() {
   const day = dayMove(pic, tape);
   const rows = shown(book, tape, pic);
   const cover = useCover();
+  const signs = owner.length >= 32 && owner === signer;
+  const combined = books.reduce((sum, row) => sum + row.total, 0);
 
   return (
     <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4">
       <div className="flex items-center justify-between">
         <p className="text-[13px] text-white/50">{owner ? "Portfolio" : "Senda"}</p>
         {owner ? (
-          <Link to="/wallet" className="text-[13px] font-medium text-white/70">
-            {owner.slice(0, 4)}…{owner.slice(-4)}
-          </Link>
+          <div className="flex items-center gap-2">
+            {seats.length > 1 || books.length > 1 ? (
+              <span className="text-[11px] text-white/40">{signs ? "Signs" : "Viewing"}</span>
+            ) : null}
+            <DeskAccounts
+              links={wallet.w.links}
+              view={owner}
+              onView={(addr) => {
+                chooseAccount(addr);
+                setSeat(addr);
+              }}
+              onLive={(addr) => {
+                wallet.linkChain(addr, "Phantom", "phantom");
+              }}
+            />
+          </div>
         ) : (
           <button type="button" onClick={() => setConnectOpen(true)} className="gloss-yellow flex min-h-10 items-center gap-1 rounded-full px-2 pr-3 text-sm font-semibold">
             <WalletMark id="phantom" size={22} />
@@ -164,11 +243,36 @@ export function PhoneHome() {
       </div>
 
       <p className="mt-2 font-mono text-[40px] leading-none tracking-tight tabular-nums">
-        {cover ? "Hidden" : money(pic ? pic.total : 0)}
+        {cover ? "Hidden" : money(pic?.total || 0)}
+      </p>
+      <p className="mt-1 text-[12px] text-white/45">
+        {cover ? "" : !owner ? "" : signs ? "This account signs. The number is this wallet, not every wallet." : "Viewing. Switch that wallet to this account before it can trade."}
       </p>
       <p className={cn("mt-2 text-[15px] font-medium tabular-nums", !cover && day != null && day < 0 ? "text-[#ff5d73]" : !cover && day != null ? "text-[#c6f56a]" : "text-white/40")}>
         {cover ? "Hidden until this phone opens" : day == null ? (owner ? (holdNote || "Today’s change comes in with the prices") : "Connect to see this wallet") : `${day >= 0 ? "+" : "−"}${money(Math.abs(day))} today`}
       </p>
+      {books.length > 1 && !cover ? (
+        <div className="mt-3">
+          <ul>
+            {books.map((row) => (
+              <li key={row.address}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    chooseAccount(row.address);
+                    setSeat(row.address);
+                  }}
+                  className={cn("flex w-full items-baseline justify-between gap-3 py-1.5 text-left text-[13px]", row.address === owner ? "text-white" : "text-white/50")}
+                >
+                  <span>{row.name} · {row.address.slice(0, 4)}…{row.address.slice(-4)} · {row.address === signer ? "signs" : "view"}</span>
+                  <span className="font-mono tabular-nums">{money(row.total)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-white/35">All wallets {money(combined)}. That is not one signature.</p>
+        </div>
+      ) : null}
       <PrivateCover askKey />
       {connectOpen && typeof document !== "undefined"
         ? createPortal(
@@ -213,6 +317,7 @@ export function PhoneHome() {
       </div>
 
       <Markets tape={tape} marks={marks} moves={moves} />
+      <Trending />
       <Positions pic={pic} tape={tape} owner={owner} marks={marks} moves={moves} cover={cover} holdNote={holdNote} onOpen={setOpenHold} />
       <Movers tape={tape} marks={marks} />
       <Activity txs={wallet.w.txs} cover={cover} />
@@ -354,7 +459,7 @@ function Mix({ usdc, cash, sol }: { usdc: number; cash: number; sol: number }) {
   );
 }
 
-function Head({ title, to, label }: { title: string; to?: "/invest" | "/payments" | "/wire" | "/vault" | "/books"; label?: string }) {
+function Head({ title, to, label }: { title: string; to?: "/invest" | "/payments" | "/wire" | "/vault" | "/books" | "/news"; label?: string }) {
   return (
     <div className="mt-6 flex items-baseline justify-between">
       <h2 className="text-[15px] font-semibold">{title}</h2>
@@ -367,33 +472,100 @@ function Head({ title, to, label }: { title: string; to?: "/invest" | "/payments
 
 const INDEXES = ["SPYx", "QQQx", "SOL", "BTC", "ETH"];
 
+type Trend = { id: string; symbol: string; name: string; price: number; change: number; mcap: number; icon: string };
+
+function Trending() {
+  const [rows, setRows] = useState<Trend[]>([]);
+  useEffect(() => {
+    let live = true;
+    const pull = () => {
+      void fetch("https://lite-api.jup.ag/tokens/v2/toptrending/24h?limit=40", { headers: { accept: "application/json" } })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((body: Array<{ id?: string; symbol?: string; name?: string; icon?: string; usdPrice?: number; mcap?: number; stats24h?: { priceChange?: number } }>) => {
+          if (!live || !Array.isArray(body)) return;
+          const next = body
+            .filter((row) => row.id && row.symbol && (Number(row.usdPrice) || 0) > 0)
+            .slice(0, 16)
+            .map((row) => ({
+              id: row.id || "",
+              symbol: row.symbol || "",
+              name: row.name || row.symbol || "",
+              price: Number(row.usdPrice) || 0,
+              change: Number(row.stats24h?.priceChange) || 0,
+              mcap: Number(row.mcap) || 0,
+              icon: row.icon || "",
+            }));
+          if (next.length) setRows(next);
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const id = window.setInterval(pull, 60_000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
+  return (
+    <section>
+      <Head title="Trending" to="/invest" />
+      {rows.length === 0 ? <div className="mt-2 h-40 rounded-2xl glass" /> : (
+        <ul className="mt-1">
+          {rows.map((row) => (
+            <li key={row.id} className="border-b border-white/10">
+              <Link to="/invest" search={{ desk: "tape", find: row.id }} className="flex items-center gap-3 py-2.5">
+                <MarkFace icon={row.icon} symbol={row.symbol} mint={row.id} size={36} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
+                  <span className="block text-[11px] text-white/40">{row.mcap > 0 ? `${compact(row.mcap)} MC` : row.name}</span>
+                </span>
+                <span className="text-right">
+                  <span className="block font-mono text-sm tabular-nums">{px(row.price)}</span>
+                  <span className={cn("block font-mono text-[12px] tabular-nums", row.change < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
+                    {row.change >= 0 ? "+" : ""}{row.change.toFixed(2)}%
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string, TokenMark>; moves: Record<string, HoldMove> }) {
   const live = tape.filter((row) => row.price > 0);
-  const head = INDEXES.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
+  const head = INDEXES.map((symbol) => live.find((row) => row.symbol === symbol) || null);
   return (
     <section>
       <Head title="Now" to="/wire" />
-      {head.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">Index prices have not come back yet.</p>
-      ) : (
-        <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {head.map((row) => {
-            const mark = marks[row.mint];
-            const change = moves[row.mint]?.day ?? row.change;
-            const down = change < 0;
+      <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {head.map((row, i) => {
+          if (!row) {
             return (
-              <Open key={row.mint} row={row} className="glass flex w-[148px] shrink-0 flex-col rounded-2xl p-3">
-                <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
-                <span className="mt-3 truncate text-[13px] font-semibold">{row.symbol}</span>
-                <span className="mt-0.5 font-mono text-[16px] tabular-nums">{px(row.price)}</span>
-                <span className={cn("mt-1 font-mono text-[12px] font-semibold tabular-nums", down ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
-                  {change >= 0 ? "+" : ""}{change.toFixed(2)}%
-                </span>
-              </Open>
+              <div key={INDEXES[i]} className="glass flex h-[148px] w-[148px] shrink-0 flex-col rounded-2xl p-3">
+                <span className="size-9 rounded-full bg-white/10" />
+                <span className="mt-3 text-[13px] font-semibold text-white/50">{INDEXES[i]}</span>
+                <span className="mt-1 font-mono text-[16px] text-white/25">—</span>
+              </div>
             );
-          })}
-        </div>
-      )}
+          }
+          const mark = marks[row.mint];
+          const change = moves[row.mint]?.day ?? row.change;
+          const down = change < 0;
+          return (
+            <Open key={row.mint} row={row} className="glass flex h-[148px] w-[148px] shrink-0 flex-col rounded-2xl p-3">
+              <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
+              <span className="mt-3 truncate text-[13px] font-semibold">{row.symbol}</span>
+              <span className="mt-0.5 font-mono text-[16px] tabular-nums">{px(row.price)}</span>
+              <span className={cn("mt-1 font-mono text-[12px] font-semibold tabular-nums", down ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
+                {change >= 0 ? "+" : ""}{change.toFixed(2)}%
+              </span>
+            </Open>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -455,13 +627,17 @@ function Positions({ pic, tape, owner, marks, moves, cover, holdNote, onOpen }: 
 
 function Movers({ tape, marks }: { tape: TapeRow[]; marks: Record<string, TokenMark> }) {
   const live = tape.filter((row) => row.price > 0 && row.change !== 0);
-  const gain = [...live].sort((a, b) => b.change - a.change).slice(0, 4);
-  const lose = [...live].sort((a, b) => a.change - b.change).slice(0, 4);
+  const gain = [...live].filter((row) => row.change > 0).sort((a, b) => b.change - a.change).slice(0, 4);
+  const used = new Set(gain.map((row) => row.mint));
+  const lose = [...live].filter((row) => row.change < 0 && !used.has(row.mint)).sort((a, b) => a.change - b.change).slice(0, 4);
   return (
     <section>
       <Head title="Movers" to="/invest" />
-      {gain.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">Day moves show up when the tape has a change.</p>
+      {gain.length === 0 && lose.length === 0 ? (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="h-[220px] rounded-2xl glass" />
+          <div className="h-[220px] rounded-2xl glass" />
+        </div>
       ) : (
         <div className="mt-2 grid grid-cols-2 gap-2">
           <MoverCol title="Gainers" rows={gain} marks={marks} />
@@ -558,7 +734,7 @@ function News({ rows, tape }: { rows: Headline[]; tape: TapeRow[] }) {
   const names = tape.map((row) => row.symbol).filter((symbol) => symbol.length > 2);
   return (
     <section>
-      <Head title="News" to="/wire" />
+      <Head title="News" to="/news" />
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-white/45">No headlines yet.</p>
       ) : (
@@ -567,7 +743,7 @@ function News({ rows, tape }: { rows: Headline[]; tape: TapeRow[] }) {
             const hit = names.find((symbol) => row.title.toUpperCase().includes(symbol.toUpperCase()));
             return (
               <li key={row.link}>
-                <a href={row.link} target="_blank" rel="noreferrer" className="block py-2.5">
+                <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.link, blurb: row.blurb })} className="block w-full py-2.5 text-left">
                   <span className="flex items-center gap-2 text-[11px] text-white/40">
                     <span>{row.source}</span>
                     {hit ? (
@@ -578,7 +754,7 @@ function News({ rows, tape }: { rows: Headline[]; tape: TapeRow[] }) {
                     ) : null}
                   </span>
                   <span className="mt-1 block text-sm leading-snug">{row.title}</span>
-                </a>
+                </button>
               </li>
             );
           })}
@@ -708,12 +884,13 @@ function shown(book: Book, tape: TapeRow[], pic: Picture | null): TapeRow[] {
     const held = new Set((pic?.lines || []).filter((line) => line.ui > 0).map((line) => line.mint));
     return live.filter((row) => held.has(row.mint));
   }
-  if (book === "crypto") return live.filter((row) => row.group === "crypto" || row.group === "stake").slice(0, 24);
-  if (book === "stocks") return live.filter((row) => row.group === "listed").slice(0, 24);
-  if (book === "pre") return live.filter((row) => row.group === "company").slice(0, 24);
-  const want = ["SOL", "BTC", "ETH", "JUP", "AAPLx", "NVDAx", "TSLAx", "SPYx", "SPACEX", "OPENAI", "ANTHROPIC", "XAI"];
-  const picked = want.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
-  return picked.length ? picked : live.slice(0, 12);
+  if (book === "crypto") return live.filter((row) => row.group === "crypto" || row.group === "stake");
+  if (book === "stocks") return live.filter((row) => row.group === "listed");
+  if (book === "pre") return live.filter((row) => row.group === "company");
+  const want = ["SOL", "BTC", "ETH", "JUP", "AAPLx", "NVDAx", "TSLAx", "SPYx", "QQQx", "SPACEX", "OPENAI", "ANTHROPIC", "XAI"];
+  const pin = new Set(want);
+  const pinned = want.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
+  return [...pinned, ...live.filter((row) => !pin.has(row.symbol))];
 }
 
 function dayMove(pic: Picture | null, tape: TapeRow[]): number | null {
@@ -735,9 +912,9 @@ function dayMove(pic: Picture | null, tape: TapeRow[]): number | null {
   return any ? Math.round(sum * 100) / 100 : null;
 }
 
-async function tapeFromPhone(): Promise<TapeRow[]> {
+async function tapeFromPhone(names: typeof UNIVERSE = UNIVERSE): Promise<TapeRow[]> {
   const chunks: Array<typeof UNIVERSE> = [];
-  for (let i = 0; i < UNIVERSE.length; i += 20) chunks.push(UNIVERSE.slice(i, i + 20));
+  for (let i = 0; i < names.length; i += 20) chunks.push(names.slice(i, i + 20));
   const rows: TapeRow[] = [];
   await Promise.all(
     chunks.map(async (chunk) => {

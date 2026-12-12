@@ -1,0 +1,22 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { AppShell } from "@/components/app-shell";
+import { NewsWire } from "@/components/news-wire";
+
+export const Route = createFileRoute("/news")({
+  component: Page,
+});
+
+function Page() {
+  return (
+    <AppShell>
+      <main className="px-4 py-4 lg:px-6">
+        <p className="text-[11px] tracking-[0.18em] text-white/40 uppercase">News</p>
+        <h1 className="mt-1 text-3xl tracking-tight">The wire</h1>
+        <p className="mt-2 max-w-md text-sm text-white/45">Crypto, finance, and AI. A story opens here. It does not leave the app.</p>
+        <div className="mt-4">
+          <NewsWire limit={40} />
+        </div>
+      </main>
+    </AppShell>
+  );
+}

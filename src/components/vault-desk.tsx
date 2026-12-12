@@ -6,7 +6,7 @@ import { FilmBand } from "@/components/film-band";
 import { passkeyBlocks } from "@/lib/passkey";
 import { LiveChart } from "@/components/price-chart";
 import { TabLead } from "@/components/tab-lead";
-import { readChain, type ChainWallet } from "@/lib/phantom";
+import { liveSolAddress, readChain, type ChainWallet } from "@/lib/phantom";
 import { markHolds, SOL_MINT, type HoldMark } from "@/lib/hold-marks";
 import { listFills } from "@/lib/account-book";
 import { MarkFace } from "@/components/holding-cards";
@@ -263,7 +263,8 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
 
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5 lg:p-8">
         <p className="font-mono text-5xl tabular-nums tracking-tight lg:text-6xl">{waiting ? "—" : bookUsd(total)}</p>
-        <p className="mt-2 font-mono text-[11px] tracking-[0.16em] text-subtle uppercase">Tokens × last print</p>
+        <p className="mt-2 font-mono text-[11px] tracking-[0.16em] text-subtle uppercase">This account · tokens × last print</p>
+        <p className="mt-1 text-xs text-white/45">{owner && owner === liveSolAddress() ? "This account signs." : owner ? "Viewing. Switch that wallet to this account before it can trade." : "Connect a wallet."}</p>
         <p className="mt-2 font-mono text-xs text-subtle">
           {waiting
             ? "Reading the wallet…"
