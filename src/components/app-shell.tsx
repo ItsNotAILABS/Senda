@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ArticleHost } from "@/components/article-sheet";
+import { FundSheet } from "@/components/fund-sheet";
 import { FillPaint } from "@/components/fill-paint";
 import { WalletMark } from "@/components/wallet-mark";
 import { TransactionRecovery } from "@/components/transaction-recovery";
@@ -655,6 +656,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             document.body,
           )
         : null}
+      <FundSheet />
       <FillPaint />
       <ArticleHost />
       {notices ? <TradeNotices owner={owner} fills={fills} onClose={() => setNotices(false)} /> : null}

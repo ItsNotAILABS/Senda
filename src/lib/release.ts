@@ -1,9 +1,9 @@
 /** The build users are on. Bump this when a patch is meant to be seen. */
 
-export const RELEASE = "1.0.6";
+export const RELEASE = "1.0.7";
 
 export const RELEASE_NOTES = [
-  "The big number is the account that signs. Every other wallet is listed under it.",
-  "Phantom, Solflare, Backpack, and Coffer are separate. A sum is not a signature.",
-  "News has its own tab. The home wire stays.",
+  "Deposit on home opens again.",
+  "Add money splits the wallet that signs from the phone pocket.",
+  "USDC and SOL copy the signing address. The pocket does not pretend to be that wallet.",
 ] as const;

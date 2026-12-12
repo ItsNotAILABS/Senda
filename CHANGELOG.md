@@ -1,5 +1,11 @@
 # Senda
 
+## 1.0.7
+
+- Home Deposit opens. The listener was not mounted.
+- Add money is two lists. Into this wallet is USDC, SOL, Apple Pay, debit, and Robinhood. On this phone is the pocket.
+- A pocket credit does not change the trading wallet.
+
 ## 1.0.6
 
 - The portfolio number is the account that can sign. Other wallets are listed under it, with their own totals.
