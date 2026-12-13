@@ -1,0 +1,9 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {runMarketCycle} from "./market-cycle.mjs";
+const m={pool:"pool",mint:"mint"};
+const setup=()=>({markets:[m],store:{},health:new Map(),signal:new AbortController().signal,rpc:async()=>null,now:()=>42});
+test("history failure leaves a successful head healthy",async()=>{const a=setup();await runMarketCycle({...a,indexPage:async({lane})=>{if(lane==="history")throw Error("archive pruned");return {state:{pending:null}};}});const h=a.health.get("pool:mint");assert.equal(h.ok,true);assert.equal(h.historyOk,false);assert.equal(h.at,42);});
+test("head failure and pending catchup skip history",async()=>{const a=setup(),calls=[];await runMarketCycle({...a,indexPage:async({lane})=>{calls.push(lane);throw Error("RPC");}});assert.equal(a.health.get("pool:mint").ok,false);await runMarketCycle({...a,indexPage:async({lane})=>{calls.push(lane);return {state:{pending:{before:"x"}}};}});assert.deepEqual(calls,["head","head"]);assert.equal(a.health.get("pool:mint").catchingUp,true);assert.equal(a.health.get("pool:mint").error,undefined);});
+test("page deadline reaches transport and cancellation stops subsequent work",async()=>{const a=setup(),controller=new AbortController(),calls=[];await runMarketCycle({...a,signal:controller.signal,indexPage:async({rpc,lane})=>{calls.push(lane);await rpc("getTransaction",[]);},rpc:async(method,params,signal)=>{controller.abort();assert.equal(signal.aborted,true);signal.throwIfAborted();}});assert.deepEqual(calls,["head"]);assert.equal(a.health.size,0);});
+test("expired page cannot make another RPC request",async()=>{const a=setup();let calls=0;await runMarketCycle({...a,pageMs:5,rpc:async()=>{calls++;},indexPage:async({rpc})=>{await new Promise(r=>setTimeout(r,25));await rpc("getTransaction",[]);}});assert.equal(calls,0);assert.equal(a.health.get("pool:mint").ok,false);});
