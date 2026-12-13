@@ -18,6 +18,15 @@
           "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' data:; style-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         }
       ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
     }
   ]
 }

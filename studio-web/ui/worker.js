@@ -1,1 +1,1 @@
-import {WebWorkerMLCEngineHandler} from '@mlc-ai/web-llm'; const handler=new WebWorkerMLCEngineHandler();self.onmessage=e=>handler.onmessage(e);
+import {WebWorkerMLCEngineHandler} from '@mlc-ai/web-llm';const handler=new WebWorkerMLCEngineHandler();self.onmessage=async e=>{if(e.data?.type==='ventures-probe'){let ok=false;try{ok=!!(self.navigator.gpu&&await self.navigator.gpu.requestAdapter())}catch{}self.postMessage({type:'ventures-gpu',ok});return}handler.onmessage(e)};
