@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {CheckCircle2,LockKeyhole,Link2,RefreshCw,ShieldAlert} from "lucide-react";
 import {connectPhantom,phantomProvider} from "@/lib/phantom";
 import {useWalletCtx} from "@/lib/wallet-context";
+import {getWalletActivity} from "@/lib/wallet-activity";
 import {requestWalletOwnership,verifyWalletOwnership,myVerifiedWallets,myOwnedReceipts} from "@/lib/wallet-ownership.server";
 
 const short=(s:string)=>s.slice(0,6)+"…"+s.slice(-5);
@@ -19,13 +20,13 @@ export function WalletReceiptSync(){
  currentOwner.current=owner;
  const [available,setAvailable]=useState(false);
  const [linked,setLinked]=useState<string[]>([]);
- const [rows,setRows]=useState<Array<{signature:string;status:string;slot:string;
-   delta_usdc_raw:string|null}>>([]);
+ const [receiptPage,setReceiptPage]=useState<{wallet:string;rows:Array<{signature:string;status:string;slot:string;
+   delta_usdc_raw:string|null}>}|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  useEffect(()=>{if(localOwner)setSelectedWallet(localOwner);},[localOwner]);
- useEffect(()=>{setRows([]);setError("");setNotice("");},[owner]);
+ useEffect(()=>{setReceiptPage(null);setError("");setNotice("");},[owner]);
  useEffect(()=>{
   let active=true;
   void myVerifiedWallets({data:{}}).then(result=>{
@@ -65,12 +66,19 @@ export function WalletReceiptSync(){
     verified=true;
    }
    if(!verified)throw Error("Wallet not verified.");
+   // This RPC read also populates Senda's existing verified-chain receipt index.
+   // A failed RPC never clears independently persisted receipts or invents a transfer.
+   let fresh=true;
+   try{await getWalletActivity({data:{owner,limit:20}});}
+   catch{fresh=false;}
    const history=await myOwnedReceipts({data:{wallet:owner,limit:20}});
    if(currentOwner.current!==owner)throw Error("WALLET_CHANGED_DURING_SYNC");
-   setRows(history.rows.map(row=>({
+   setReceiptPage({wallet:owner,rows:history.rows.map(row=>({
     signature:row.signature,status:row.status,slot:row.slot,delta_usdc_raw:row.delta_usdc_raw
-   })));
-   setNotice("Wallet ownership verified. Public chain receipts are available across signed-in devices.");
+   }))});
+   setNotice(fresh?
+    "Wallet verified. Public chain activity refreshed and indexed receipts loaded.":
+    "Wallet verified. Saved public-chain receipts loaded; live RPC refresh was unavailable.");
   }catch(e){if(currentOwner.current===owner)setError(e instanceof Error?e.message:"Unable to verify wallet receipt sync.");}
   finally{setBusy(false);}
  }
@@ -102,9 +110,9 @@ export function WalletReceiptSync(){
   </button>
   {error?<p role="alert" className="flex items-start gap-2 text-xs text-amber-200"><ShieldAlert className="size-4 shrink-0"/>{error}</p>:null}
   {notice?<p role="status" className="text-xs text-emerald-200">{notice}</p>:null}
-  {rows.length?<div className="space-y-2 border-t border-white/10 pt-3">
+  {receiptPage?.wallet===owner&&receiptPage.rows.length?<div className="space-y-2 border-t border-white/10 pt-3">
    <p className="text-xs font-semibold text-white/70">Account-verified public receipts</p>
-   {rows.map(x=><a key={x.signature} className="flex items-center justify-between gap-2 text-xs text-white/60 hover:text-cyan-200" href={"https://solscan.io/tx/"+x.signature} target="_blank" rel="noopener noreferrer">
+   {receiptPage.rows.map(x=><a key={x.signature} className="flex items-center justify-between gap-2 text-xs text-white/60 hover:text-cyan-200" href={"https://solscan.io/tx/"+x.signature} target="_blank" rel="noopener noreferrer">
      <span>{short(x.signature)} · {x.status} · slot {x.slot}</span>
      <span>{x.delta_usdc_raw===null?"USDC amount unavailable":"Chain-observed USDC movement"}</span>
    </a>)}
