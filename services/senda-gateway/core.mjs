@@ -2,6 +2,7 @@
  * Senda shared read-only service core: never signs, executes, funds or pays out.
  * All adapters receive validated, bounded inputs; no caller-selectable origins.
  */
+import {fetchCyberQuote,validateCyberRequest} from "../../src/lib/cyber-dex.mjs";
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
@@ -84,6 +85,12 @@ export async function dispatchService(action,args,{env={},fetchImpl=globalThis.f
   const q=exactKeys(x,["marketId"]);
   if(typeof q.marketId!=="string"||q.marketId.length>30)throw new SendaGatewayError(400,"INVALID_REGION");
   return {kind:"research",rails:rails(q),execution:"disabled"};
+ }
+ if(action==="cyber.compare"){
+  const q=exactKeys(x,["input","output","amount","slippageBps","gasPriceWei"]);
+  let input;try{input=validateCyberRequest(q);}catch{throw new SendaGatewayError(400,"INVALID_CYBER_QUOTE_REQUEST");}
+  try{return await fetchCyberQuote(input,{env,request:fetchImpl});}
+  catch{throw new SendaGatewayError(503,"CYBER_QUOTE_UNAVAILABLE");}
  }
  if(action==="liquify.compare"){
   const q=exactKeys(x,["inputMint","outputMint","amountRaw"]);

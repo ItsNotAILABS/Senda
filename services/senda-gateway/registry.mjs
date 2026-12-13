@@ -7,6 +7,7 @@ export const ACTIONS=Object.freeze({
   "catalog.list":{scope:"catalog:read",mode:"read-only",product:"ecosystem"},
   "liquify.markets":{scope:"liquify:read",mode:"research-only",product:"liquify"},
   "liquify.rails":{scope:"liquify:read",mode:"research-only",product:"liquify"},
+  "cyber.compare":{scope:"cyber:quote",mode:"quote-only",product:"liquify"},
   "liquify.compare":{scope:"liquify:quote",mode:"quote-only",product:"liquify"},
   "events.markets":{scope:"events:read",mode:"research-only",product:"trade"},
   "events.market":{scope:"events:read",mode:"research-only",product:"trade"},
@@ -19,6 +20,7 @@ export function catalog(env={}){
  const services=[
   {id:"wallet",product:"pay",state:"wallet-signature-required",execution:"user-wallet-only"},
   {id:"liquify",product:"liquify",state:configured(env,["SENDA_LIQUIFY_ORIGIN","SENDA_ROUTER_INTERNAL_KEY"])?"configured-unverified":"not-configured",execution:"disabled"},
+  {id:"cyber",product:"liquify",state:env.SENDA_CYBER_ENABLED==="true"&&configured(env,["SENDA_CYBER_ORIGIN","SENDA_CYBER_KEY"])?"configured-unverified":"not-configured",execution:"disabled"},
   {id:"events",product:"trade",state:configured(env,["SENDA_EVENT_SERVICE_ORIGIN","SENDA_EVENT_SERVICE_KEY"])?"configured-unverified":"not-configured",execution:"disabled"},
   {id:"parralax",product:"agents",state:configured(env,["PARRALAX_FINANCE_ORIGIN","PARRALAX_FINANCE_SERVICE_TOKEN"])?"configured-unverified":"not-configured",execution:"disabled"},
   {id:"bitso",product:"liquify",state:"candidate",execution:"disabled"},

@@ -3,7 +3,7 @@
  * browser bundles. It only calls /api/services and cannot broadcast funds.
  */
 const ACTIONS=Object.freeze([
- "catalog.list","liquify.markets","liquify.rails","liquify.compare",
+ "catalog.list","liquify.markets","liquify.rails","liquify.compare","cyber.compare",
  "events.markets","events.market","parralax.research",
  "payments.usdc.request","agents.capabilities"
 ]);
@@ -46,6 +46,7 @@ export function createSendaServicesClient({
   markets:(args={})=>call("liquify.markets",args),
   rails:marketId=>call("liquify.rails",{marketId}),
   compare:(inputMint,outputMint,amountRaw)=>call("liquify.compare",{inputMint,outputMint,amountRaw}),
+  cyberCompare:args=>call("cyber.compare",args),
   events:(args={})=>call("events.markets",args),
   event:ticker=>call("events.market",{ticker}),
   research:(requestId,instrument,horizon="1d")=>call("parralax.research",{requestId,instrument,horizon}),
