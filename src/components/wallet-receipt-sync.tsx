@@ -12,7 +12,9 @@ function hex(bytes:Uint8Array){return Array.from(bytes,b=>b.toString(16).padStar
  */
 export function WalletReceiptSync(){
  const wallet=useWalletCtx();
- const owner=wallet.w.links.find(x=>x.kind==="phantom"||x.kind==="solana")?.address??"";
+ const localOwner=wallet.w.links.find(x=>x.kind==="phantom"||x.kind==="solana")?.address??"";
+ const [selectedWallet,setSelectedWallet]=useState("");
+ const owner=selectedWallet||localOwner;
  const currentOwner=useRef(owner);
  currentOwner.current=owner;
  const [available,setAvailable]=useState(false);
@@ -22,11 +24,17 @@ export function WalletReceiptSync(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ useEffect(()=>{if(localOwner)setSelectedWallet(localOwner);},[localOwner]);
  useEffect(()=>{setRows([]);setError("");setNotice("");},[owner]);
  useEffect(()=>{
   let active=true;
   void myVerifiedWallets({data:{}}).then(result=>{
-   if(active){setAvailable(result.enabled);setLinked(result.wallets.map(x=>x.wallet_address));}
+   if(active){
+    setAvailable(result.enabled);
+    const wallets=result.wallets.map(x=>x.wallet_address);
+    setLinked(wallets);
+    if(!localOwner&&wallets.length)setSelectedWallet(current=>current||wallets[0]);
+   }
   }).catch(()=>{if(active)setAvailable(false)});
   return()=>{active=false};
  },[]);
@@ -77,6 +85,16 @@ export function WalletReceiptSync(){
    {owner&&linked.includes(owner)?<span className="inline-flex items-center gap-1.5 text-xs text-emerald-300"><CheckCircle2 className="size-4"/>Wallet verified</span>:
     <span className="inline-flex items-center gap-1.5 text-xs text-white/55"><LockKeyhole className="size-4"/>Verification required</span>}
   </div>
+  {linked.length?<div className="flex flex-wrap gap-2" aria-label="Verified wallets">
+   {linked.map(address=><button key={address} type="button" onClick={()=>setSelectedWallet(address)}
+    disabled={busy} aria-pressed={owner===address}
+    className={"min-h-9 rounded-full border px-3 font-mono text-[11px] "+
+     (owner===address?"border-cyan-300/40 text-cyan-200":"border-white/15 text-white/55")}>
+    {short(address)}
+   </button>)}
+  </div>:null}
+  {localOwner&&localOwner!==owner?<button type="button" onClick={()=>setSelectedWallet(localOwner)}
+   className="text-xs text-cyan-200 underline">Use connected wallet {short(localOwner)}</button>:null}
   <button type="button" onClick={()=>void sync()} disabled={!owner||busy}
    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-cyan-300 px-4 text-xs font-semibold text-[#061521] disabled:opacity-40">
    {busy?<RefreshCw className="size-4 animate-spin"/>:<Link2 className="size-4"/>}
