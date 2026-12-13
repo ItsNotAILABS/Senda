@@ -19,6 +19,7 @@ import { WorldDesk } from "@/components/world-desk";
 import { useCoins } from "@/components/coin-ticker";
 import type { LiveCoin } from "@/lib/coin-tape";
 import type { HouseListing } from "@/lib/sol-house";
+import { openArticle } from "@/components/article-sheet";
 import type { Headline } from "@/lib/wire";
 import { loadPulse, type TapeRow } from "@/lib/universe";
 import { type TapeRow as JupRow } from "@/lib/world-book";
@@ -188,7 +189,7 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
               <ul className="mt-2 divide-y divide-white/10">
                 {headlines.map((row) => (
                   <li key={row.link} className="py-3">
-                    <a href={row.link} target="_blank" rel="noreferrer" className="text-[15px] leading-snug">{row.title}</a>
+                    <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.link, blurb: row.blurb })} className="w-full text-left text-[15px] leading-snug">{row.title}</button>
                     <p className="mt-1 text-[11px] text-white/40">{row.source}</p>
                   </li>
                 ))}

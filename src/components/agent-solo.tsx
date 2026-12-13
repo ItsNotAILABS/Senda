@@ -38,6 +38,7 @@ export function AgentSolo({
   const [payTo, setPayTo] = useState("DSZGnBFf6mEeLpzBH6x96A5SRrHFddmzQRbeS4oq1yy7");
   const [payUsd, setPayUsd] = useState("1");
   const [paying, setPaying] = useState(false);
+  const [lane, setLane] = useState<{ protocols: number; chains: number; hops: string[]; venue: string } | null>(null);
   const plan = planTrade(book, strategy, 25, cap);
 
   useEffect(() => {

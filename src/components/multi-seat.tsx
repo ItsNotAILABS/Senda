@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { listWorkers } from "@/lib/agent-workspace";
 import { mergeSeats, type Seat } from "@/lib/account-book";
-import { liveSeats } from "@/lib/wallets";
+import { armAccount, liveSeats, watchAccount } from "@/lib/wallets";
+import { phantomAccounts } from "@/lib/phantom";
 import { planLegs, readTradeSeats, writeTradeSeats, type TradeSeat } from "@/lib/seat-trade";
 import { cn } from "@/lib/utils";
 
@@ -24,18 +25,24 @@ export function SeatLine({
   const [picked, setPicked] = useState<TradeSeat[]>([]);
   const [agents, setAgents] = useState<string[]>([]);
 
+  const [pulse, setPulse] = useState(0);
+
   useEffect(() => {
     setPicked(readTradeSeats());
-    setSeats(mergeSeats(links, liveSeats()).filter((row) => row.chain === "solana"));
+    const book = phantomAccounts().map((address, index) => ({ label: `Phantom ${index + 1}`, address, kind: "phantom" }));
+    setSeats(mergeSeats([...links, ...book], liveSeats()).filter((row) => row.chain === "solana"));
     if (dense) return;
     setAgents(listWorkers().filter((row) => row.coffer?.address).map((row) => row.name));
-  }, [links, dense]);
+  }, [links, dense, pulse]);
+
+  useEffect(() => watchAccount(() => setPulse((n) => n + 1)), []);
 
   function toggle(row: Seat) {
     const has = picked.some((item) => item.address === row.address);
     const next = has
       ? picked.filter((item) => item.address !== row.address)
       : [...picked, { address: row.address, name: row.name, walletId: row.walletId }].slice(0, 8);
+    if (!has) armAccount(row.address);
     setPicked(next);
     writeTradeSeats(next);
   }
@@ -59,10 +66,11 @@ export function SeatLine({
           <div className="absolute top-5 right-6 left-6 h-px bg-white/15" />
           {split ? <span className="seat-bead absolute top-4 size-2.5 rounded-full bg-[#d6ff4a] shadow-[0_0_14px_#d6ff4a]" /> : null}
           <ul className="relative flex gap-2 overflow-x-auto pb-1">
-            {seats.slice(0, 4).map((row) => {
+            {seats.slice(0, 8).map((row) => {
               const place = picked.findIndex((item) => item.address === row.address);
               const on = place >= 0;
               const first = on && place === 0;
+              const signs = on || (picked.length === 0 && seats[0]?.address === row.address);
               return (
                 <li key={row.key} className="min-w-[5.5rem] flex-1">
                   <button
@@ -71,22 +79,22 @@ export function SeatLine({
                     aria-pressed={on}
                     className={cn(
                       "flex w-full flex-col items-center rounded-2xl border px-2 py-2 text-center",
-                      on ? "border-[#d6ff4a]/70 bg-[#d6ff4a]/10" : "border-white/10 bg-black/30",
+                      on || signs ? "border-[#d6ff4a]/70 bg-[#d6ff4a]/10" : "border-white/10 bg-black/30",
                     )}
                   >
                     <span className={cn(
                       "grid size-10 place-items-center rounded-full border font-mono text-[11px] font-semibold",
-                      on ? "border-[#d6ff4a] bg-[#d6ff4a] text-[#10140a]" : "border-white/20 bg-[#0c0f16] text-white/70",
+                      on || signs ? "border-[#d6ff4a] bg-[#d6ff4a] text-[#10140a]" : "border-white/20 bg-[#0c0f16] text-white/70",
                       first && split && "seat-live",
                     )}>
                       {mark(row.name)}
                     </span>
                     <span className={cn("mt-1.5 max-w-full truncate font-semibold", dense ? "text-[10px]" : "text-xs")}>{row.name}</span>
                     <span className={cn("font-mono tabular-nums", dense ? "text-[10px] text-[#d6ff4a]" : "text-[11px] text-[#d6ff4a]")}>
-                      {on && split ? `$${each.toFixed(2)}` : on ? "All of it" : "Off"}
+                      {on && split ? `$${each.toFixed(2)}` : signs ? "Signs" : "Not this one"}
                     </span>
-                    <span className={cn("text-[9px] tracking-wide uppercase", on ? "text-white/70" : "text-white/30")}>
-                      {on && split ? (first ? "Signs first" : `Then ${place + 1}`) : on ? "Signs" : "Tap"}
+                    <span className={cn("text-[9px] tracking-wide uppercase", signs ? "text-white/70" : "text-white/30")}>
+                      {on && split ? (first ? "Signs first" : `Then ${place + 1}`) : signs ? "This wallet" : "Tap to add"}
                     </span>
                   </button>
                 </li>

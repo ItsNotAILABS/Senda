@@ -3,6 +3,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { cachedJson } from "@/lib/net-cache";
+import { geckoGet } from "@/lib/gecko";
 import type { DerivBar } from "@/lib/deriv-book";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -118,9 +119,7 @@ async function venueBars(mint: string, span: string): Promise<DerivBar[]> {
   const id = VENUE[mint];
   if (!id) return [];
   const days = span === "1D" || span === "720" || span === "480" ? "30" : span === "240" || span === "120" || span === "60" || span === "hour" ? "7" : "1";
-  const r = await cachedJson(`https://api.coingecko.com/api/v3/coins/${id}/ohlc?vs_currency=usd&days=${days}`, 60_000, {
-    headers: { accept: "application/json" },
-  });
+  const r = await geckoGet(`/coins/${id}/ohlc?vs_currency=usd&days=${days}`, 60_000);
   if (!r.ok || !Array.isArray(r.body)) return [];
   const out: DerivBar[] = [];
   let last = -1;

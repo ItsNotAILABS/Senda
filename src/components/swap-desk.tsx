@@ -168,7 +168,7 @@ function RaceBoard() {
   return (
     <section className="rounded-2xl border border-white/10 p-3">
       <p className="text-sm font-semibold">Same move, four quotes</p>
-      <p className="mt-1 text-xs text-muted">Solana USDC to Ethereum USDC. Relay, deBridge, Mayan, and LI.FI. The figure is what that API returned just now. The order you sign is still the deBridge form under this.</p>
+      <p className="mt-1 text-xs text-muted">Solana USDC to Ethereum USDC. Relay, deBridge, Mayan, and LI.FI. The figure is what that API returned just now. The order under this is the best of Relay, LI.FI, and deBridge that actually returned a transaction. Mayan is a price here, not a signature. The other chain has not settled when you sign.</p>
       <div className="mt-2 flex gap-2">
         <input value={usd} onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-black px-3 text-white" />
         <button type="button" disabled={busy} onClick={() => void run()} className="h-11 rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">{busy ? "Quoting" : "Quote"}</button>
@@ -275,7 +275,7 @@ export function SwapDesk() {
       <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Swap</p>
       <h1 className="font-display text-3xl tracking-tight">Across chains</h1>
       <p className="text-sm text-muted">
-        deBridge builds the order under this, and that quote is the one the wallet signs. BNB Chain, Polygon, Monad, HyperEVM, and Robinhood are on the list. Robinhood here is ETH, because deBridge does not list a USDC there. Mayan has no Robinhood route. Across has no Solana route.
+        Leaving Solana races deBridge, Relay, LI.FI, and Mayan. Arriving from an Ethereum wallet races deBridge and LI.FI. The wallet signs the order that pays more. Mayan is only in that race for USDC to USDC, and only when its fee is attached. A stablecoin quote more than 5% light is refused. The other chain has not settled when the source signature lands.
       </p>
       <RaceBoard />
       <label className="block text-xs text-muted">
@@ -343,6 +343,13 @@ export function SwapDesk() {
           <p className="text-[10px] tracking-[0.14em] text-white/40 uppercase">{src.name} → {dst.name}</p>
           <p className="mt-2 text-sm">You send {quote.send} {tokenIn.symbol}.</p>
           <p className="senda-paint mt-1 font-mono text-3xl tabular-nums text-accent">≈ {quote.receive.toFixed(4)} {quote.receiveSymbol}</p>
+          {quote.hops.length ? (
+            <ol className="mt-3 space-y-1">
+              {quote.hops.map((row, index) => (
+                <li key={row} className="text-sm text-white/80">{index + 1}. {row}</li>
+              ))}
+            </ol>
+          ) : null}
           <p className="mt-1 text-xs text-muted">{quoteMs ? `${quoteMs}ms to build this order. ` : ""}{quote.cut} The other chain settles after you sign.</p>
           <button type="button" disabled={busy} onClick={() => void sign()} className="relative mt-3 min-h-11 w-full overflow-hidden rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40">
             {busy ? <span className="senda-flow absolute inset-y-0 w-16 bg-white/40" /> : null}

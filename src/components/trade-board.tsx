@@ -10,6 +10,7 @@ import { holdTrade } from "@/lib/offline-rail";
 import { placeTwap } from "@/lib/jup-recurring";
 import { connectPhantom, liveSolAddress, mintDecimals, pickOwner, readChain } from "@/lib/phantom";
 import { SOL } from "@/lib/jup-sign";
+import { priorityId, priorityPlan, setPriorityId, type PriorityId } from "@/lib/priority-pick";
 import { USDC } from "@/lib/jup-exec";
 import { placeLimit } from "@/lib/jup-limit";
 import { runPrestock } from "@/lib/prestock";
@@ -24,7 +25,7 @@ import { PERP_MARKETS, loadPerpBook } from "@/lib/jup-perps";
 import { polyShelf } from "@/lib/poly-book";
 import { watchTape } from "@/lib/live-tape";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
-import { leadName, leadWallet, connectWallet, rememberWallet, type WalletId } from "@/lib/wallets";
+import { leadName, leadWallet, connectWallet, rememberWallet, signingAddress, watchAccount, chosenAccount, type WalletId } from "@/lib/wallets";
 import { SeatLine } from "@/components/multi-seat";
 import { frozenWhy } from "@/lib/desk-freeze";
 import { ensurePasskey } from "@/lib/passkey";
@@ -104,6 +105,13 @@ const EXTRA: Name[] = [
 
 const SEEDED: Name[] = seedNames();
 
+function openedMint(find?: string): string {
+  const needle = (find || "").trim();
+  if (!needle) return SOL;
+  const hit = SEEDED.find((row) => row.mint === needle || row.symbol.toLowerCase() === needle.toLowerCase());
+  return hit?.mint || (needle.length >= 32 ? needle : SOL);
+}
+
 const ORDERS = [
   { id: "market", label: "Market Execution" },
   { id: "twap", label: "TWAP" },
@@ -181,7 +189,7 @@ function px(n: number): string {
   return n.toPrecision(4);
 }
 
-/** A menu that opens over the page. A native select inside the ticket was clipped and never kept a value. */
+/** A menu that opens over the page. It does not cover the ticket, so Buy and Sell still receive the tap. */
 function Drop({
   label,
   value,
@@ -194,9 +202,22 @@ function Drop({
   onChange: (id: string) => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState({ top: 0, left: 0, width: 160 });
   const current = options.find((row) => row.id === value)?.label || label;
+
+  useEffect(() => {
+    if (!open) return;
+    function down(event: PointerEvent) {
+      const node = event.target instanceof Node ? event.target : null;
+      if (!node) return;
+      if (btn.current?.contains(node) || menu.current?.contains(node)) return;
+      setOpen(false);
+    }
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
 
   function toggle() {
     const rect = btn.current?.getBoundingClientRect();
@@ -218,37 +239,70 @@ function Drop({
         <span className="text-[10px] text-[#787b86]">{open ? "▴" : "▾"}</span>
       </button>
       {open ? (
-        <>
-          <button type="button" aria-label="Close menu" className="fixed inset-0 z-[80] cursor-default" onClick={() => setOpen(false)} />
-          <ul className="fixed z-[81] max-h-64 overflow-auto border border-[#3d4354] bg-[#1e222d] py-1 shadow-lg" style={{ top: at.top, left: at.left, width: at.width }}>
-            {options.map((row) => (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange(row.id);
-                    setOpen(false);
-                  }}
-                  className={cn("block w-full px-2 py-1.5 text-left text-[12px] hover:bg-[#2a2e39]", row.id === value ? "text-[#2962ff]" : "text-[#d1d4dc]")}
-                >
-                  {row.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul ref={menu} className="fixed z-[81] max-h-64 overflow-auto border border-[#3d4354] bg-[#1e222d] py-1 shadow-lg" style={{ top: at.top, left: at.left, width: at.width }}>
+          {options.map((row) => (
+            <li key={row.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(row.id);
+                  setOpen(false);
+                }}
+                className={cn("block w-full px-2 py-1.5 text-left text-[12px] hover:bg-[#2a2e39]", row.id === value ? "text-[#2962ff]" : "text-[#d1d4dc]")}
+              >
+                {row.label}
+              </button>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </>
   );
 }
 
+type Bracket = {
+  id: string;
+  mint: string;
+  symbol: string;
+  side: "buy" | "sell";
+  sl: number;
+  tp: number;
+  usd: number;
+  at: number;
+};
+
+const BRACKETS = "senda.brackets.v1";
+
+function readBrackets(): Bracket[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const rows = JSON.parse(window.localStorage.getItem(BRACKETS) || "[]") as Bracket[];
+    return Array.isArray(rows) ? rows.filter((row) => row && typeof row.mint === "string" && (row.sl > 0 || row.tp > 0)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeBrackets(rows: Bracket[]) {
+  window.localStorage.setItem(BRACKETS, JSON.stringify(rows.slice(0, 24)));
+}
+
+function bracketHit(row: Bracket, price: number): "stop" | "take" | "" {
+  if (!(price > 0)) return "";
+  if (row.sl > 0 && (row.side === "buy" ? price <= row.sl : price >= row.sl)) return "stop";
+  if (row.tp > 0 && (row.side === "buy" ? price >= row.tp : price <= row.tp)) return "take";
+  return "";
+}
+
 /** The trade ticket. A name is on the chart before a wallet is connected. */
-export function TradeBoard({ focus }: { focus?: BookId }) {
+export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
   const wallet = useWallet();
-  const owner = pickOwner(wallet.w.links);
+  const [seat, setSeat] = useState("");
+  useEffect(() => watchAccount(() => setSeat(chosenAccount())), []);
+  const owner = useMemo(() => pickOwner(wallet.w.links), [wallet.w.links, seat]);
   const [names, setNames] = useState<Name[]>(SEEDED);
   const [q, setQ] = useState("");
-  const [pick, setPick] = useState(SOL);
+  const [pick, setPick] = useState(() => openedMint(find));
   const [buyUsd, setBuyUsd] = useState(25);
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [order, setOrder] = useState<OrderId>("market");
@@ -256,6 +310,13 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
   const [slices, setSlices] = useState(3);
   const [twaps, setTwaps] = useState<TwapRow[]>([]);
   const [buying, setBuying] = useState(false);
+  const [priority, setPriority] = useState<PriorityId>("off");
+  useEffect(() => {
+    const pull = () => setPriority(priorityId());
+    pull();
+    window.addEventListener("senda-priority", pull);
+    return () => window.removeEventListener("senda-priority", pull);
+  }, []);
   const [arm, setArm] = useState(false);
   const [flash, setFlash] = useState<"buy" | "sell" | "">("");
   useEffect(() => {
@@ -267,6 +328,7 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
     } catch {
       /* a bad schedule is ignored */
     }
+    setBrackets(readBrackets());
   }, []);
   const [pane, setPane] = useState<"book" | "depth">("book");
   const [usdc, setUsdc] = useState(0);
@@ -278,6 +340,7 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
   const [usdText, setUsdText] = useState("25.00");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
+  const [brackets, setBrackets] = useState<Bracket[]>([]);
   const [atPrice, setAtPrice] = useState("");
   const [actor, setActor] = useState("wallet");
   const [missions, setMissions] = useState<Mission[]>([]);
@@ -354,6 +417,34 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
     setTyped("");
     setFound([]);
   }
+
+  useEffect(() => {
+    const needle = (find || "").trim();
+    if (!needle) return;
+    const known = SEEDED.find((row) => row.mint === needle || row.symbol.toLowerCase() === needle.toLowerCase());
+    if (known) setPick(known.mint);
+    else if (needle.length >= 32) setPick(needle);
+    let live = true;
+    void fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(needle)}`, { headers: { accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows: Array<{ id?: string; symbol?: string; name?: string; usdPrice?: number; stats24h?: { priceChange?: number } }>) => {
+        if (!live || !Array.isArray(rows)) return;
+        const hit = rows.find((row) => row.id === needle) || rows.find((row) => row.symbol?.toLowerCase() === needle.toLowerCase());
+        if (!hit?.id || !hit.symbol) return;
+        chooseName({
+          symbol: hit.symbol,
+          name: hit.name || hit.symbol,
+          mint: hit.id,
+          price: Number(hit.usdPrice) || 0,
+          change: Number(hit.stats24h?.priceChange) || 0,
+          book: "Crypto",
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [find]);
 
   useEffect(() => {
     let live = true;
@@ -595,7 +686,7 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
   }, [names, q, active, watched]);
   const page = shown.slice(0, depth);
 
-  const chosen = names.find((row) => row.mint === pick) ?? shown.find((row) => row.price > 0) ?? shown[0] ?? null;
+  const chosen = names.find((row) => row.mint === pick) ?? (pick === SOL ? shown.find((row) => row.price > 0) ?? shown[0] ?? null : null);
   const market = order === "market" || order === "twap";
 
   function openMarket(id: BookId) {
@@ -634,10 +725,15 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
   }
 
   function setSize(n: number) {
-    const usd = Math.round(n * 100) / 100;
+    const usd = Math.max(0.1, Math.round(n * 100) / 100);
     setBuyUsd(usd);
     setUsdText(usd.toFixed(2));
     setArm(false);
+  }
+
+  function nudgeSize(dir: -1 | 1) {
+    const step = buyUsd < 5 ? 0.1 : 1;
+    setSize(buyUsd + dir * step);
   }
 
   function pickOrder(id: string) {
@@ -649,13 +745,45 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
     if (chosen && chosen.price > 0 && !atPrice) setAtPrice(String(chosen.price));
   }
 
+  function keepBracket(sideNow: "buy" | "sell", signature: string) {
+    const stop = Number(sl);
+    const take = Number(tp);
+    if (!(stop > 0 || take > 0) || !chosen?.mint) return;
+    const row: Bracket = {
+      id: signature || `${Date.now()}`,
+      mint: chosen.mint,
+      symbol: chosen.symbol,
+      side: sideNow,
+      sl: stop > 0 ? stop : 0,
+      tp: take > 0 ? take : 0,
+      usd: Number(usdText) || 0,
+      at: Date.now(),
+    };
+    setBrackets((cur) => {
+      const next = [row, ...cur.filter((item) => !(item.mint === row.mint && item.side === row.side))].slice(0, 24);
+      writeBrackets(next);
+      return next;
+    });
+  }
+
+  function dropBracket(id: string) {
+    setBrackets((cur) => {
+      const next = cur.filter((row) => row.id !== id);
+      writeBrackets(next);
+      return next;
+    });
+  }
+
   async function send(next?: "buy" | "sell") {
     const sideNow = next ?? side;
     if (next) {
       setSide(next);
       setFlash(next);
     }
-    if (!chosen?.mint) return;
+    if (!chosen?.mint) {
+      toast.error("Pick a symbol first.");
+      return;
+    }
     const heldDesk = frozenWhy();
     if (heldDesk) {
       toast.error(heldDesk);
@@ -672,14 +800,15 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
     }
     if (chosen.book === "Forecast") {
       const usd = Number(usdText);
-      if (!(usd >= 1)) {
-        toast.error("A trade is at least $1.");
+      if (!(usd >= 0.1)) {
+        toast.error("A trade is at least $0.10.");
         return;
       }
       setBuying(true);
+      toast.message(sideNow === "sell" ? "Opening the wallet to sell…" : "Opening the wallet to buy…");
       try {
         await ensurePasskey(usd);
-        const who = owner || (await connectPhantom());
+        const who = signingAddress() || owner || (await connectPhantom());
         const done = await signPrediction({
           owner: who,
           marketId: chosen.mint.slice(4),
@@ -699,14 +828,15 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
     }
     const total = Number(usdText);
     const usd = order === "twap" ? Math.round((total / Math.max(2, slices)) * 100) / 100 : total;
-    if (!(usd >= 1)) {
-      toast.error(order === "twap" ? "Each TWAP slice is at least $1. Raise the size or use fewer slices." : "A trade is at least $1.");
+    if (!(usd >= 0.1)) {
+      toast.error(order === "twap" ? "Each TWAP slice is at least $0.10. Raise the size or use fewer slices." : "A trade is at least $0.10.");
       return;
     }
     setBuying(true);
+    toast.message(sideNow === "sell" ? "Opening the wallet to sell…" : "Opening the wallet to buy…");
     try {
       await ensurePasskey(total);
-      const who = owner || (await connectPhantom());
+      const who = signingAddress() || owner || (await connectPhantom());
       if (!owner) {
         const lead = leadWallet();
         const linked = wallet.linkChain(who, leadName(), lead === "phantom" ? "phantom" : "solana");
@@ -730,7 +860,7 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
       if (order === "twap") {
         const totalUsd = Number(usdText);
         const n = Math.max(2, slices);
-        if (!(totalUsd / n >= 1)) throw new Error("Each TWAP slice is at least $1. Raise the size or use fewer slices.");
+        if (!(totalUsd / n >= 0.1)) throw new Error("Each TWAP slice is at least $0.10. Raise the size or use fewer slices.");
         const decimals = sideNow === "sell" ? await mintDecimals(chosen.mint) : 6;
         const inAmount = sideNow === "buy"
           ? String(Math.round(totalUsd * 1_000_000))
@@ -759,7 +889,7 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
           let previous = "";
           let signed = 0;
           for (const leg of plan.legs) {
-            const ask = nextAsk(liveSolAddress(), leg, previous);
+            const ask = nextAsk(signingAddress() || liveSolAddress(), leg, previous);
             if (ask === "switch") {
               toast.error(`Switch to ${leg.name}. ${signed} signed. The rest were not asked.`);
               return;
@@ -778,6 +908,7 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
             signed += 1;
           }
           toast.success(`${signed} wallets signed ${chosen.symbol}. One at a time.`);
+          keepBracket(sideNow, `${chosen.symbol}-${signed}`);
           return;
         }
       }
@@ -823,7 +954,9 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
         const token = window.localStorage.getItem(HARNESS) || "";
         if (token) await harness(token, "mark_signed", { id: intentId, signature: done.signature });
       }
-      toast.success(`${sideNow === "buy" ? "Bought" : "Sold"} ${chosen.symbol}. ${done.signature.slice(0, 8)}…`);
+      keepBracket(sideNow, done.signature);
+      const watched = Number(sl) > 0 || Number(tp) > 0;
+      toast.success(`${sideNow === "buy" ? "Bought" : "Sold"} ${chosen.symbol}. ${done.signature.slice(0, 8)}…${watched ? " Stop and take profit are watching this phone." : ""}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The order did not send.");
     } finally {
@@ -1034,7 +1167,7 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
           {boxOpen ? <span className="ml-auto font-mono text-[10px] text-[#787b86]">{owner ? `USDC ${usdc.toFixed(2)}` : "Not connected"}</span> : null}
         </div>
         {boxOpen ? (
-          <div className="glass-dark p-2 text-[#d1d4dc]">
+          <div className="relative z-10 bg-[#131722] p-2 text-[#d1d4dc]">
             <Row k="Symbol">
               <Drop label="Symbol" value={chosen?.mint || ""} options={symbolOptions.length ? symbolOptions : [{ id: pick, label: chosen?.symbol || "Symbol" }]} onChange={(id) => { setPick(id); setArm(false); }} />
             </Row>
@@ -1043,19 +1176,19 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
             </Row>
             <Row k="Volume">
               <div className="flex h-7 flex-1 border border-[#3d4354] bg-[#131722]">
-                <button type="button" aria-label="Smaller size" onClick={() => setSize(Math.max(1, buyUsd - 1))} className="w-7 text-[#787b86] hover:text-white">−</button>
+                <button type="button" aria-label="Smaller size" onClick={() => nudgeSize(-1)} className="w-7 text-[#787b86] hover:text-white">−</button>
                 <input
                   value={usdText}
                   inputMode="decimal"
                   aria-label="Volume in USDC"
                   onChange={(e) => { setUsdText(e.target.value.replace(/[^0-9.]/g, "")); setArm(false); }}
-                  onBlur={() => { const n = Number(usdText); if (n >= 1) setSize(n); }}
+                  onBlur={() => { const n = Number(usdText); if (n >= 0.1) setSize(n); else setSize(0.1); }}
                   className="w-full bg-transparent text-center font-mono text-[12px] outline-none"
                 />
-                <button type="button" aria-label="Larger size" onClick={() => setSize(buyUsd + 1)} className="w-7 text-[#787b86] hover:text-white">+</button>
+                <button type="button" aria-label="Larger size" onClick={() => nudgeSize(1)} className="w-7 text-[#787b86] hover:text-white">+</button>
               </div>
             </Row>
-            <p className="-mt-1 mb-1 pl-[92px] text-[10px] text-[#787b86]">USDC. Not a forex lot.</p>
+            <p className="-mt-1 mb-1 pl-[92px] text-[10px] text-[#787b86]">USDC. $0.10 and up.</p>
             {order === "twap" ? (
               <div className="mb-2 pl-[92px]">
                 <p className="text-[10px] text-[#787b86]">How long the order runs. Each slice is signed here. It is not a keeper.</p>
@@ -1076,10 +1209,10 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
               </Row>
             )}
             <Row k="Stop Loss">
-              <input value={sl} aria-label="Stop loss" onChange={(e) => setSl(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="not sent" className="h-7 flex-1 border border-[#3d4354] bg-[#131722] px-2 font-mono text-[12px] outline-none placeholder:text-[#4b5163]" />
+              <input value={sl} aria-label="Stop loss" onChange={(e) => setSl(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="price" className="h-7 flex-1 border border-[#3d4354] bg-[#131722] px-2 font-mono text-[12px] outline-none placeholder:text-[#4b5163]" />
             </Row>
             <Row k="Take Profit">
-              <input value={tp} aria-label="Take profit" onChange={(e) => setTp(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="not sent" className="h-7 flex-1 border border-[#3d4354] bg-[#131722] px-2 font-mono text-[12px] outline-none placeholder:text-[#4b5163]" />
+              <input value={tp} aria-label="Take profit" onChange={(e) => setTp(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="price" className="h-7 flex-1 border border-[#3d4354] bg-[#131722] px-2 font-mono text-[12px] outline-none placeholder:text-[#4b5163]" />
             </Row>
             <Row k="Who">
               <Drop label="Who" value={actor} options={whoOptions} onChange={(id) => { setActor(id); setArm(false); }} />
@@ -1117,14 +1250,59 @@ export function TradeBoard({ focus }: { focus?: BookId }) {
                 <span className="text-[10px] opacity-80">{buying && side === "buy" ? "Signing" : market ? "by market" : "at price"}</span>
               </button>
             </div>
+            <div className="mt-2 grid grid-cols-2 gap-1">
+              {(["off", "on"] as const).map((id) => {
+                const plan = priorityPlan(id);
+                const on = priority === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setPriorityId(id);
+                      setPriority(id);
+                    }}
+                    className={cn("h-8 rounded-full text-[11px] font-semibold", on ? "bg-[#c6a36a] text-[#101210]" : "bg-[#2a2e39] text-[#d1d4dc]")}
+                  >
+                    {id === "off" ? `Priority off · ${plan.sol}` : `Priority on · ${plan.sol}`}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 font-mono text-[10px] leading-snug text-[#c6a36a]">
+              {priority === "off"
+                ? "Senda’s router writes this. Off is 0.000045 SOL. The venue builds the swap and does not set the fee. Senda takes $0."
+                : "Senda’s router writes this. On is 0.000165 SOL when Senda’s 0.00004 fits. If the fee wallet cannot take SOL, you pay 0.000125 to the chain and Senda takes nothing. The trade is still 0%."}
+            </p>
             <p className="mt-2 text-[10px] leading-snug text-[#787b86]">
               {order === "twap"
                 ? `One signature opens the TWAP. Jupiter runs the slices. This wallet is not asked again.`
                 : market
-                ? "One print. This pool does not publish a separate bid and ask. Stop loss and take profit stay on the ticket. They are not sent with the swap."
+                ? "One print. This pool does not publish a separate bid and ask. Stop and take profit stay on this phone. When price hits, tap Close and the wallet opens. They are not a pool order."
                 : "Buy limit, sell limit, buy stop, and sell stop rest on Jupiter at the price in the box. The wallet signs that order. This page does not invent a fill."}
               {actor === "wallet" ? " This wallet signs." : " The mission queues, then this wallet signs. The aim returns if you refuse."}
             </p>
+            {brackets.filter((row) => !chosen || row.mint === chosen.mint).length ? (
+              <ul className="mt-2 space-y-1">
+                {brackets.filter((row) => !chosen || row.mint === chosen.mint).map((row) => {
+                  const hit = bracketHit(row, last);
+                  return (
+                    <li key={row.id} className="rounded-lg border border-[#3d4354] bg-[#131722] px-2 py-1.5 text-[11px]">
+                      <p>
+                        {row.symbol} {row.side} · stop {row.sl > 0 ? row.sl : "—"} · take {row.tp > 0 ? row.tp : "—"}
+                      </p>
+                      <p className="mt-0.5 text-[#787b86]">{hit === "stop" ? "Stop is hit. Close it from here. The pool is not holding this." : hit === "take" ? "Take profit is hit. Close it from here." : "Watching this phone. It is not a pool order."}</p>
+                      <div className="mt-1 flex gap-2">
+                        <button type="button" disabled={buying} onClick={() => void send(row.side === "buy" ? "sell" : "buy")} className="h-7 rounded-full bg-[#2962ff] px-2 text-[11px] font-semibold text-white disabled:opacity-40">
+                          {hit ? "Close now" : "Close"}
+                        </button>
+                        <button type="button" onClick={() => dropBracket(row.id)} className="h-7 rounded-full bg-[#2a2e39] px-2 text-[11px] text-[#d1d4dc]">Remove</button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
             <button
               type="button"
               disabled={buying || !chosen}

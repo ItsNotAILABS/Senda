@@ -73,8 +73,8 @@ export function FeedbackDesk() {
     <section className="space-y-3">
       <div className="glass-sheet rounded-[28px] p-4">
         <p className="text-[11px] tracking-[0.16em] text-[#d6ff4a] uppercase">Senda {RELEASE}</p>
-        <h2 className="mt-1 text-2xl font-semibold tracking-tight">Tell the desk.</h2>
-        <p className="mt-1 text-sm text-white/50">A line, and a picture if the screen is the point. The reply stays on this page.</p>
+        <h2 className="mt-1 text-2xl font-semibold tracking-tight">Feedback</h2>
+        <p className="mt-1 text-sm text-white/50">A line, and a picture if the screen is the point. The reply stays on this page. Your own notes are a different tab.</p>
         <textarea value={text} onChange={(event) => setText(event.target.value.slice(0, 2000))} rows={4} placeholder="What broke, or what you wanted." className="mt-3 w-full resize-none rounded-2xl border border-white/10 bg-black/30 px-3 py-3 text-sm outline-none" />
         <div className="mt-2 flex items-center gap-2">
           <label className="min-h-11 cursor-pointer rounded-full border border-white/10 px-4 py-2 text-sm">

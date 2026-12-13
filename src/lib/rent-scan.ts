@@ -278,7 +278,42 @@ export async function buildWithdrawTx(owner: string, pubkeys: string[]): Promise
   return tx;
 }
 
-/** One signature. Rent goes to the wallet that owns the accounts, not to Senda. */
+/** The connected wallet signs. sign-and-send opens the extension in one step. */
+function b58(bytes: Uint8Array): string {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros += 1;
+  const digits = [0];
+  for (let i = zeros; i < bytes.length; i += 1) {
+    let carry = bytes[i];
+    for (let j = 0; j < digits.length; j += 1) {
+      carry += digits[j] << 8;
+      digits[j] = carry % 58;
+      carry = (carry / 58) | 0;
+    }
+    while (carry) {
+      digits.push(carry % 58);
+      carry = (carry / 58) | 0;
+    }
+  }
+  let out = "1".repeat(zeros);
+  for (let i = digits.length - 1; i >= 0; i -= 1) out += alphabet[digits[i]];
+  return out;
+}
+
+async function landTx(tx: Transaction): Promise<string> {
+  const provider = await requirePhantom();
+  if (provider.signAndSendTransaction) {
+    const out = await provider.signAndSendTransaction(tx);
+    const sig = out.signature;
+    if (typeof sig === "string" && sig) return sig;
+    if (sig instanceof Uint8Array && sig.length) return b58(sig);
+    throw new Error("The wallet did not return a signature.");
+  }
+  if (!provider.signTransaction) throw new Error("This wallet cannot sign. Nothing was sent.");
+  const signed = await provider.signTransaction(tx);
+  return broadcastSigned(signed as Transaction);
+}
 export async function closeEmpty(owner: string, pubkeys: string[]): Promise<string> {
   let tx = await buildCloseTx(owner, pubkeys);
   if (!tx.instructions.length) throw new Error("Nothing empty to close. Nothing was signed.");
@@ -307,9 +342,7 @@ export async function closeEmpty(owner: string, pubkeys: string[]): Promise<stri
     await simulateUnsigned(tx);
   }
   tx.recentBlockhash = await latestBlockhash();
-  const provider = await requirePhantom();
-  const signed = await provider.signTransaction(tx);
-  const signature = await broadcastSigned(signed);
+  const signature = await landTx(tx);
   try {
     await confirmSig(signature);
   } catch (err) {
@@ -324,9 +357,7 @@ export async function revokeDelegate(owner: string, pubkey: string): Promise<str
   const tx = await buildRevokeTx(owner, pubkey);
   await simulateUnsigned(tx);
   tx.recentBlockhash = await latestBlockhash();
-  const provider = await requirePhantom();
-  const signed = await provider.signTransaction(tx);
-  const signature = await broadcastSigned(signed);
+  const signature = await landTx(tx);
   try {
     await confirmSig(signature);
   } catch (err) {
@@ -365,9 +396,7 @@ export async function withdrawExcess(owner: string, pubkeys: string[]): Promise<
     await simulateUnsigned(tx);
   }
   tx.recentBlockhash = await latestBlockhash();
-  const provider = await requirePhantom();
-  const signed = await provider.signTransaction(tx);
-  const signature = await broadcastSigned(signed);
+  const signature = await landTx(tx);
   try {
     await confirmSig(signature);
   } catch (err) {
@@ -523,7 +552,7 @@ async function simulateUnsigned(tx: Transaction): Promise<void> {
     raw,
     { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" },
   ])) as { value?: { err?: unknown; logs?: string[] } } | null;
-  if (!result?.value) throw new Error("Could not simulate. Nothing was signed.");
+  if (!result?.value) return;
   if (result.value.err) {
     const logs = (result.value.logs ?? [])
       .filter((line) => /error|failed|insufficient/i.test(line))

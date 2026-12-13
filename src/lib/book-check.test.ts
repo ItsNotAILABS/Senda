@@ -46,6 +46,9 @@ test("every refusal has one source", () => {
   assert.equal(checkBook({ ...clear, needsAta: true, solLamports: 1000 }).code, "ATA_RENT");
   assert.equal(checkBook({ ...clear, priorityLamports: 10_000_001 }).code, "PRIORITY");
   assert.equal(checkBook({ ...clear, pinnedOut: "1000000500" }).code, "DRIFT");
+  assert.equal(checkBook({ ...clear, minRaw: "0" }).code, "MIN_ZERO");
+  assert.equal(checkBook({ ...clear, quoteAgeMs: 21_000 }).code, "STALE");
+  assert.equal(checkBook({ ...clear, inRaw: Number.MAX_SAFE_INTEGER + 2 }).code, "NOT_INTEGER");
 });
 
 test("one raw unit of drift still clears", () => {

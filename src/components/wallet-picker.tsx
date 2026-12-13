@@ -14,9 +14,9 @@ export function WalletPicker({ onPicked }: { onPicked?: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const phone = isPhoneBrowser();
   useEffect(() => setLead(leadWallet()), []);
-  const installed = choices.filter((c) => c.installed);
   const missing = choices.filter((c) => !c.installed);
-  const shown = (phone ? choices.filter((c) => c.chain === "solana" || c.installed) : installed.length ? installed : choices)
+  const shown = choices
+    .filter((c) => c.chain === "solana")
     .slice()
     .sort((a, b) => Number(b.id === lead) - Number(a.id === lead));
   const leads = choices.filter((c) => c.chain === "solana" && (c.installed || c.id === "phantom" || c.id === "solflare" || c.id === "backpack"));
@@ -28,6 +28,10 @@ export function WalletPicker({ onPicked }: { onPicked?: () => void }) {
       const got = await connectWallet(c.id);
       window.clearTimeout(release);
       const kind = got.chain === "evm" ? "evm" : c.id === "phantom" ? "phantom" : "solana";
+      if (got.chain === "solana") {
+        setLeadWallet(c.id);
+        setLead(c.id);
+      }
       const r = w.linkChain(got.address, got.label, kind);
       if (!r.ok && r.error !== "Already linked.") toast.error(r.error);
       else {
@@ -45,7 +49,7 @@ export function WalletPicker({ onPicked }: { onPicked?: () => void }) {
   }
 
   return (
-    <section className="glass-ink rounded-[28px] p-4">
+    <section className="glass-dark rounded-[28px] p-4">
       <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Wallets</p>
       <h2 className="mt-1 text-lg font-semibold">Connect</h2>
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
@@ -61,7 +65,7 @@ export function WalletPicker({ onPicked }: { onPicked?: () => void }) {
             }}
             className={cn(
               "flex min-h-11 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-semibold",
-              lead === row.id ? "gloss-ink" : "glass-ink text-white",
+              lead === row.id ? "gloss-yellow" : "glass-dark text-white",
             )}
           >
             <WalletMark id={row.id} size={22} />
@@ -81,14 +85,14 @@ export function WalletPicker({ onPicked }: { onPicked?: () => void }) {
                 type="button"
                 disabled={busy !== null || !live}
                 onClick={() => void go(c)}
-                className={cn("glass-ink flex min-h-16 w-full items-center gap-3 rounded-2xl px-3 text-left", !live && "opacity-50")}
+                className={cn("flex min-h-16 w-full items-center gap-3 rounded-2xl border border-white/10 bg-[#0c0e0b] px-3 text-left", !live && "opacity-80")}
               >
                 <WalletMark id={c.id} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">{c.name}</span>
                   <span className="block text-xs text-white/45">{c.chain === "solana" ? "Solana" : "Ethereum"}{lead === c.id ? " · opens first" : ""}</span>
                 </span>
-                <span className={cn("rounded-full px-3 py-1 text-[11px] font-semibold", live && !linked ? "gloss-ink" : "text-white/55")}>{status}</span>
+                <span className={cn("rounded-full px-3 py-1 text-[11px] font-semibold", live && !linked ? "gloss-yellow" : "text-white/70")}>{status}</span>
               </button>
             </li>
           );

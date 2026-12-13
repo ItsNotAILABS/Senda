@@ -15,6 +15,8 @@ export type BookCode =
   | "MIN_ABOVE_OUT"
   | "IMPACT"
   | "SLIP_HIDDEN"
+  | "MIN_ZERO"
+  | "STALE"
   | "ROUND_FAVOR"
   | "TRANSFER_FEE"
   | "PAUSED"
@@ -51,6 +53,8 @@ export type BookTicket = {
   needsAta?: boolean;
   solLamports?: number;
   priorityLamports?: number;
+  /** Milliseconds since this quote was read. Older than 20s is not signed. */
+  quoteAgeMs?: number;
   pinnedIn?: string | number;
   pinnedOut?: string | number;
   /** Impact at or under this percent can clear. Default 5. */
@@ -88,7 +92,7 @@ const PRIORITY_CAP = 10_000_000n;
 function rawOf(value: string | number | undefined | null): bigint | null {
   if (typeof value === "bigint") return value >= 0n ? value : null;
   if (typeof value === "number") {
-    if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value)) return null;
+    if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value) || value > Number.MAX_SAFE_INTEGER) return null;
     return BigInt(value);
   }
   if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
@@ -199,6 +203,12 @@ export function checkBook(ticket: BookTicket): BookVerdict {
   if (inRaw <= 0n) return fail("EMPTY_IN", "The amount in is zero. Nothing was sent.", checks, base);
   checks += 1;
   if (outRaw <= 0n) return fail("EMPTY_OUT", "The quote pays nothing out. Nothing was sent.", checks, base);
+  checks += 1;
+  if (minRaw <= 0n) return fail("MIN_ZERO", "The floor is zero. A swap with no minimum was not sent.", checks, base);
+  checks += 1;
+  if (ticket.quoteAgeMs != null && (!Number.isFinite(ticket.quoteAgeMs) || ticket.quoteAgeMs > 20_000)) {
+    return fail("STALE", "That quote is older than 20 seconds. Nothing was sent.", checks, base);
+  }
 
   checks += 1;
   if (ticket.paused) return fail("PAUSED", "The issuer has paused this mint. A swap cannot land.", checks, base);

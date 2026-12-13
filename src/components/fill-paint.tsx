@@ -3,6 +3,7 @@ import { MarkFace } from "@/components/holding-cards";
 import { lastQuoteMs } from "@/lib/jup-sign";
 import { lastBuildMs } from "@/lib/solana-pay";
 import { laneOf } from "@/lib/slot";
+import { noticeOn } from "@/lib/notices";
 import { type TradeFill } from "@/lib/trade-log";
 
 /** Full confirmation after a signature. It stays until it is closed. */
@@ -106,6 +107,7 @@ function amount(n: number, asset: string): string {
 }
 
 function ping(fill: TradeFill) {
+  if (!noticeOn()) return;
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const verb = fill.title || (fill.side === "sell" ? `Sold ${fill.symbol}` : fill.side === "send" ? `Sent ${fill.symbol}` : `Bought ${fill.symbol}`);
   try {

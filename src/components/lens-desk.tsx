@@ -175,7 +175,7 @@ export function LensDesk() {
 
   useEffect(() => {
     if (!owner) return;
-    const ids = [SOL, ...tokens.map((token) => token.mint)].slice(0, 24);
+    const ids = [SOL, ...tokens.map((token) => token.mint)].slice(0, 48);
     let on = true;
     markHolds({ data: ids })
       .then((got) => {

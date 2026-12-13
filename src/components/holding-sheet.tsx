@@ -91,10 +91,10 @@ export function HoldingSheet({
             {mark?.poolVol ? `24h ${mark.poolDex || "pool"} ${money(mark.poolVol)}` : mark?.vol24 ? `24h ${money(mark.vol24)}` : "The tape has this holding. It does not have a 24h volume yet."}
           </p>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Link to="/invest" search={{ desk: "tape" }} className="grid min-h-12 place-items-center rounded-full bg-[#2962ff] text-sm font-semibold text-white">
+            <Link to="/invest" search={{ desk: "tape", find: row.mint }} className="grid min-h-12 place-items-center rounded-full bg-[#2962ff] text-sm font-semibold text-white">
               Buy on the terminal
             </Link>
-            <Link to="/invest" search={{ desk: "tape" }} className="grid min-h-12 place-items-center rounded-full bg-[#f23645] text-sm font-semibold text-white">
+            <Link to="/invest" search={{ desk: "tape", find: row.mint }} className="grid min-h-12 place-items-center rounded-full bg-[#f23645] text-sm font-semibold text-white">
               Sell on the terminal
             </Link>
           </div>

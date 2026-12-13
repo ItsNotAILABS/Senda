@@ -60,6 +60,50 @@ export async function quoteHeld(mints: string[], tape: TapeRow[]): Promise<TapeR
   return [...tape, ...extra];
 }
 
+/** Every mint this address holds, priced even when it is not on the house ladder. */
+export async function priceBag(mints: string[], tape: TapeRow[]): Promise<TapeRow[]> {
+  const next = await quoteHeld(mints, tape).catch(() => tape);
+  const have = new Set(next.filter((row) => row.price > 0).map((row) => row.mint));
+  const need = [...new Set(mints)].filter((mint) => mint && !have.has(mint));
+  if (!need.length) return next;
+  const extra: TapeRow[] = [];
+  for (let i = 0; i < need.length; i += 50) {
+    const chunk = need.slice(i, i + 50);
+    try {
+      const res = await fetch(`https://lite-api.jup.ag/price/v3?ids=${chunk.join(",")}`, { headers: { accept: "application/json" } });
+      if (!res.ok) continue;
+      const body = (await res.json()) as Record<string, { usdPrice?: number; priceChange24h?: number }>;
+      for (const mint of chunk) {
+        const price = Number(body[mint]?.usdPrice) || 0;
+        if (!(price > 0)) continue;
+        extra.push({
+          symbol: `${mint.slice(0, 4)}…${mint.slice(-4)}`,
+          mint,
+          group: "crypto",
+          price,
+          change: Number(body[mint]?.priceChange24h) || 0,
+        });
+      }
+    } catch {
+      /* this batch missed */
+    }
+  }
+  await Promise.all(
+    extra.slice(0, 24).map(async (row) => {
+      try {
+        const res = await fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${row.mint}`, { headers: { accept: "application/json" } });
+        if (!res.ok) return;
+        const list = (await res.json()) as Array<{ id?: string; symbol?: string }>;
+        const hit = list.find((item) => item.id === row.mint);
+        if (hit?.symbol) row.symbol = hit.symbol;
+      } catch {
+        /* the short mint stays */
+      }
+    }),
+  );
+  return [...next, ...extra];
+}
+
 export function buildPicture(input: {
   owner: string;
   sol: number;

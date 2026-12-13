@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarkFace } from "@/components/holding-cards";
 import { PrintChart } from "@/components/print-chart";
+import { openArticle } from "@/components/article-sheet";
 import { loadHeadlines, type Headline } from "@/lib/wire";
 import { cn } from "@/lib/utils";
 
@@ -109,7 +110,7 @@ export function MarketBrief({
           <li className="pb-2 text-sm font-semibold">{named.length ? `Names ${symbol}` : "Latest wires"}</li>
           {shown.map((row) => (
             <li key={row.link} className="py-3">
-              <a href={row.link} target="_blank" rel="noreferrer" className="text-sm font-medium">{row.title}</a>
+              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.link, blurb: row.blurb })} className="text-left text-sm font-medium">{row.title}</button>
               <p className="mt-1 text-[11px] tracking-wide text-white/40 uppercase">{row.source}</p>
             </li>
           ))}

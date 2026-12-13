@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Delete } from "lucide-react";
 import { getFx } from "@/lib/wallet-fx";
@@ -304,22 +305,50 @@ export function FundSheet() {
 
         {step === "methods" ? (
           <ul className="space-y-2 overflow-y-auto px-4 pb-8">
+            <li className="rounded-2xl bg-[#17171b] px-4 py-3">
+              <p className="text-sm font-semibold">Where the deposit shows up</p>
+              <p className="mt-1 text-sm text-white/55">
+                {owner
+                  ? `It lands in ${owner.slice(0, 4)}…${owner.slice(-4)}, the wallet in the bar. Senda does not hold it.`
+                  : "Connect Phantom or Solflare first. The address that connects is the account that receives it."}
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-black/40 px-2 py-2">
+                  <p className="text-[10px] tracking-wide text-white/40 uppercase">USDC</p>
+                  <p className="mt-1 text-xs font-semibold">Spendable</p>
+                  <p className="mt-1 text-[10px] text-white/45">Goes up when USDC arrives</p>
+                </div>
+                <div className="rounded-xl bg-black/40 px-2 py-2">
+                  <p className="text-[10px] tracking-wide text-white/40 uppercase">Cash</p>
+                  <p className="mt-1 text-xs font-semibold">Phantom Cash</p>
+                  <p className="mt-1 text-[10px] text-white/45">Does not move from this</p>
+                </div>
+                <div className="rounded-xl bg-black/40 px-2 py-2">
+                  <p className="text-[10px] tracking-wide text-white/40 uppercase">SOL</p>
+                  <p className="mt-1 text-xs font-semibold">The SOL line</p>
+                  <p className="mt-1 text-[10px] text-white/45">Goes up when SOL arrives</p>
+                </div>
+              </div>
+              <p className="mt-3 text-xs text-white/45">Home calls the total Buying power. A card charge through Stripe does not change those three lines. Crypto and Robinhood do, after the chain confirms.</p>
+            </li>
             <MethodRow
-              mark={<Mark letter="◎" tone="bg-white/10 text-fg" />}
-              title="Crypto"
-              badge={last === "crypto" ? "Last used" : undefined}
-              line="Transfer from any wallet or exchange"
+              mark={<Mark letter="Card" tone="bg-white/10 text-fg" />}
+              title="Debit or credit"
+              badge="Stripe"
+              line="Stripe charges the card. The dollars are a checkout, not USDC in the wallet yet."
               onClick={() => {
-                remember("crypto");
-                push("crypto");
+                setPay("debit");
+                setAsset("USDC");
+                remember("cash");
+                push("amount");
               }}
             />
             <MethodRow
               mark={<Mark letter="Pay" tone="bg-white/10 text-fg" />}
               title="Apple Pay"
-              badge={last === "apple" ? "Last used" : "Popular"}
+              badge={last === "apple" ? "Last used" : undefined}
               tone="good"
-              line="Card checkout. Apple Pay shows when this phone has a card."
+              line="Same Stripe checkout. Apple Pay shows when this phone has a card."
               onClick={() => {
                 setPay("apple");
                 setAsset("USDC");
@@ -328,22 +357,73 @@ export function FundSheet() {
               }}
             />
             <MethodRow
-              mark={<Mark letter="$" tone="bg-white/10 text-fg" />}
-              title="Cash"
-              badge={last === "cash" ? "Last used" : undefined}
-              line="Credit card, PayPal, Revolut Pay, and more"
+              mark={<Mark letter="◎" tone="bg-white/10 text-fg" />}
+              title="Crypto"
+              badge={last === "crypto" ? "Last used" : undefined}
+              line="A Solana address. Send USDC or SOL from any wallet. It is the same balance as the bar."
               onClick={() => {
+                remember("crypto");
+                push("crypto");
+              }}
+            />
+            <MethodRow
+              mark={<Mark letter="Rh" tone="bg-[#102818] text-[#7dffb0]" />}
+              title="Robinhood"
+              line="Buys USDC on Solana and sends it to this address. USDC on Home goes up."
+              onClick={useRobinhood}
+            />
+            <MethodRow
+              mark={<Mark letter="V" tone="bg-white/10 text-fg" />}
+              title="Venmo"
+              badge="Stripe"
+              line="Stripe checkout. The charge is not USDC until a crypto deposit arrives."
+              onClick={() => {
+                setPay("venmo");
+                setAsset("USDC");
                 remember("cash");
-                push("pay");
+                push("amount");
+              }}
+            />
+            <MethodRow
+              mark={<Mark letter="P" tone="bg-white/10 text-fg" />}
+              title="PayPal"
+              badge="Stripe"
+              line="Stripe checkout. Same rule. It does not drop USDC into the wallet."
+              onClick={() => {
+                setPay("paypal");
+                setAsset("USDC");
+                remember("cash");
+                push("amount");
+              }}
+            />
+            <MethodRow
+              mark={<Mark letter="R" tone="bg-white/10 text-fg" />}
+              title="Revolut Pay"
+              badge="Stripe"
+              line="Stripe checkout. The dollars stay a card charge, not a wallet balance."
+              onClick={() => {
+                setPay("revolut");
+                setAsset("USDC");
+                remember("cash");
+                push("amount");
               }}
             />
             <MethodRow
               mark={<Mark letter="::" tone="bg-white/10 text-fg" />}
-              title="Detected apps"
+              title="Connect a wallet"
               badge={last === "apps" ? "Last used" : undefined}
-              line="Fund from Phantom, Solflare, or Robinhood"
+              line="Phantom or Solflare. Connecting does not move money. It chooses the address."
               onClick={() => push("wallets")}
             />
+            <li>
+              <Link to="/payments/add" onClick={close} className="flex min-h-16 items-center justify-between rounded-2xl bg-[#17171b] px-4 text-sm">
+                <span>
+                  <span className="block font-semibold">Bank, cash, and the rest</span>
+                  <span className="mt-0.5 block text-white/45">The full add-money page.</span>
+                </span>
+                <ChevronRight className="size-4 text-white/40" />
+              </Link>
+            </li>
           </ul>
         ) : null}
 
@@ -424,7 +504,7 @@ export function FundSheet() {
                   Copy address
                 </button>
                 <p className="text-center text-sm text-muted">
-                  Send {asset} on Solana only. {asset === "USDC" ? "USDC mint ends in TDt1v." : "Native SOL, not a wrapped token from another chain."} It shows in the wallet bar when the chain sees it. Senda does not take custody.
+                  This is a deposit into {owner.slice(0, 4)}…{owner.slice(-4)}, the wallet in the bar. Send {asset} on Solana only. {asset === "USDC" ? "USDC mint ends in TDt1v." : "Native SOL, not a wrapped token from another chain."} Buying power updates when the chain sees it. Senda does not take custody.
                 </p>
               </>
             ) : (

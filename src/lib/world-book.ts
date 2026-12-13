@@ -492,9 +492,11 @@ export const searchTape = createServerFn({ method: "POST" })
           usdPrice?: unknown;
           icon?: unknown;
           liquidity?: unknown;
+          mcap?: unknown;
           stats24h?: { priceChange?: unknown; buyVolume?: unknown; sellVolume?: unknown };
         };
         if (typeof row.id !== "string" || row.id.length < 32 || typeof row.symbol !== "string") continue;
+        const mcap = num(row.mcap);
         rows.push({
           id: row.id,
           symbol: row.symbol,
@@ -504,6 +506,7 @@ export const searchTape = createServerFn({ method: "POST" })
           icon: typeof row.icon === "string" ? row.icon : undefined,
           liquidity: num(row.liquidity) ?? undefined,
           volume: dayVolume(row.stats24h),
+          mcap: mcap && mcap > 0 ? mcap : undefined,
         });
       }
       rows.sort((a, b) => (b.liquidity ?? 0) - (a.liquidity ?? 0));

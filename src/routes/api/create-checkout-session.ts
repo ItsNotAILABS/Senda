@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/create-checkout-session")({
             { status: 500 },
           );
         }
-        let body: { usd?: unknown; name?: unknown; wallet?: unknown };
+        let body: { usd?: unknown; name?: unknown; wallet?: unknown; desk?: unknown };
         try {
           body = (await request.json()) as typeof body;
         } catch {
@@ -37,8 +37,32 @@ export const Route = createFileRoute("/api/create-checkout-session")({
           }
         }
         if (!origin) return Response.json({ error: "Missing origin." }, { status: 400 });
+        const desk = body.desk === "model" ? "model" : "card";
         const stripe = new Stripe(key, { apiVersion: "2026-09-30.endive" });
         try {
+          if (desk === "model") {
+            const session = await stripe.checkout.sessions.create({
+              mode: "payment",
+              success_url: `${origin}/agents?credit={CHECKOUT_SESSION_ID}`,
+              cancel_url: `${origin}/agents?credit=cancel`,
+              line_items: [
+                {
+                  quantity: 1,
+                  price_data: {
+                    currency: "usd",
+                    unit_amount: cents,
+                    product_data: {
+                      name: "Grok credit",
+                      description: "Pays for Senda's Grok turns on this phone. It does not send USDC.",
+                    },
+                  },
+                },
+              ],
+              metadata: { desk: "model", name: "Grok credit" },
+            });
+            if (!session.url) return Response.json({ error: "Stripe did not return a checkout page." }, { status: 502 });
+            return Response.json({ url: session.url, id: session.id });
+          }
           const session = await stripe.checkout.sessions.create({
             ui_mode: "form",
             mode: "payment",

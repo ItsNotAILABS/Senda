@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/mcp")({
               protocolVersion: "2025-03-26",
               capabilities: { tools: {} },
               serverInfo: { name: "senda", version: "1" },
-              instructions: "You queue. The person signs in Senda. You do not get a key. Call desk, then list_missions, then quote, then queue_trade.",
+              instructions: "Call map once. It has every universe. Then platform with universe and op. Quote and queue_trade still wait for a signature. You do not get a key.",
             },
           });
         }

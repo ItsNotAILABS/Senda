@@ -6,7 +6,7 @@
 import { Buffer } from "buffer";
 import { Keypair, PublicKey, Transaction, TransactionInstruction, VersionedTransaction } from "@solana/web3.js";
 import { chainRpc, confirmSig } from "@/lib/phantom";
-import { ultraGasless, ultraLand, ensureFeeSol } from "@/lib/jup-sign";
+import { ultraGasless, ultraLand, ensureFeeSol, capSwapPriority, MAX_PRIORITY_LAMPORTS, SOL } from "@/lib/jup-sign";
 
 const QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
 const SWAP = "https://lite-api.jup.ag/swap/v1/swap";
@@ -68,11 +68,13 @@ export async function selfSwap(
       userPublicKey: kp.publicKey.toBase58(),
       dynamicComputeUnitLimit: true,
       wrapAndUnwrapSol: true,
+      prioritizationFeeLamports: 0,
     }),
   });
   const built = (await sres.json()) as { swapTransaction?: string; error?: string };
   if (!built.swapTransaction) throw new Error(built.error || "Jupiter did not build the swap.");
   const tx = VersionedTransaction.deserialize(Buffer.from(built.swapTransaction, "base64"));
+  capSwapPriority(tx, MAX_PRIORITY_LAMPORTS, { stripUserTips: input.inputMint !== SOL });
   tx.sign([kp]);
   const sig = (await chainRpc("sendTransaction", [b64(tx.serialize()), { encoding: "base64", skipPreflight: false, maxRetries: 2 }])) as unknown;
   if (typeof sig !== "string") throw new Error("RPC did not return a signature.");

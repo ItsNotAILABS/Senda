@@ -1,23 +1,37 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { openChat, postChat, readChat } from "@/lib/wallet-chat";
-import { connectPhantom, phantomProvider, readChain, type ChainWallet, type PhantomProvider } from "@/lib/phantom";
+import { messagingKey, publishKey, publishedKey, readMail, sendMail, type Mail } from "@/lib/chain-mail";
+import { connectPhantom, readChain, type ChainWallet } from "@/lib/phantom";
+import { askDesk } from "@/lib/agent-talk";
+import { askLocal } from "@/lib/local-model";
+import { readModel } from "@/lib/model-lane";
+import { listWorkers, type Worker } from "@/lib/agent-workspace";
+import { spendCap } from "@/lib/spend-cap";
 
 const BLOCK = "senda.chat.block";
-const OPEN = "senda.chat.open";
+const TERMS = "senda.mail.terms";
+const AGENT_BOX = "senda.msg.agent.v1";
+
+type Line = { id: string; role: "you" | "agent"; text: string; at: number };
+type Face = { id: string; name: string; purpose: string };
+
+const HOUSE: Face[] = [
+  { id: "desk", name: "Desk", purpose: "The money desk. Reads a name, queues a trade under the cap, and does not sign." },
+  { id: "forge", name: "Forge", purpose: "Builds the thing they described. Says what it will and will not do." },
+  { id: "radar", name: "Radar", purpose: "Watches the book and says what moved. Does not trade." },
+];
 
 function short(addr: string) {
   return `${addr.slice(0, 4)}…${addr.slice(-4)}`;
 }
 
-async function signBytes(message: string): Promise<string> {
-  const provider = phantomProvider() as (PhantomProvider & { signMessage?: (msg: Uint8Array) => Promise<{ signature: Uint8Array } | Uint8Array> }) | null;
-  if (!provider?.signMessage) throw new Error("This wallet cannot sign a message. Connect Phantom.");
-  const signed = await provider.signMessage(new TextEncoder().encode(message));
-  const raw = signed instanceof Uint8Array ? signed : signed.signature;
-  let bin = "";
-  for (const byte of raw) bin += String.fromCharCode(byte);
-  return btoa(bin);
+function when(at: number | null) {
+  if (!at) return "";
+  return new Date(at * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+function clock(at: number) {
+  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
 function blocked(): string[] {
@@ -27,6 +41,21 @@ function blocked(): string[] {
   } catch {
     return [];
   }
+}
+
+function agentBook(): Record<string, Line[]> {
+  try {
+    const rows = JSON.parse(window.localStorage.getItem(AGENT_BOX) || "{}") as Record<string, Line[]>;
+    return rows && typeof rows === "object" ? rows : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAgent(id: string, rows: Line[]) {
+  const book = agentBook();
+  book[id] = rows.slice(-40);
+  window.localStorage.setItem(AGENT_BOX, JSON.stringify(book));
 }
 
 export function AccountPlate({ owner }: { owner: string }) {
@@ -75,54 +104,97 @@ export function AccountPlate({ owner }: { owner: string }) {
 }
 
 export function WalletChat({ owner }: { owner: string }) {
-  const [openSig, setOpenSig] = useState("");
+  const [ready, setReady] = useState(false);
+  const [secret, setSecret] = useState<Uint8Array | null>(null);
+  const [mine, setMine] = useState<Uint8Array | null>(null);
   const [peer, setPeer] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [find, setFind] = useState("");
+  const [draft, setDraft] = useState("");
+  const [composing, setComposing] = useState(false);
   const [text, setText] = useState("");
-  const [rows, setRows] = useState<{ from: string; to: string; text: string; at: string }[]>([]);
+  const [rows, setRows] = useState<Mail[]>([]);
+  const [their, setTheir] = useState<Uint8Array | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [blocks, setBlocks] = useState<string[]>([]);
+  const [workers, setWorkers] = useState<Worker[]>([]);
+  const [talk, setTalk] = useState<Record<string, Line[]>>({});
+  const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setBlocks(blocked());
+    setWorkers(listWorkers());
+    setTalk(agentBook());
     try {
-      const saved = JSON.parse(window.sessionStorage.getItem(OPEN) || "") as { address?: string; signature?: string };
-      if (saved.address === owner && saved.signature) setOpenSig(saved.signature);
+      setReady(window.sessionStorage.getItem(TERMS) === owner);
     } catch {
-      /* no session */
+      setReady(false);
     }
   }, [owner]);
 
   useEffect(() => {
-    if (!owner || !openSig) return;
+    if (!ready || !secret || !mine) return;
     let live = true;
     const pull = () => {
-      readChat({ data: { address: owner, signature: openSig } })
+      readMail({ owner, secret, mine })
         .then((next) => live && setRows(next))
         .catch(() => undefined);
     };
     pull();
-    const id = window.setInterval(pull, 8000);
+    const id = window.setInterval(pull, 12_000);
     return () => {
       live = false;
       window.clearInterval(id);
     };
-  }, [owner, openSig]);
+  }, [owner, ready, secret, mine]);
 
-  const peers = [...new Set(rows.map((row) => (row.from === owner ? row.to : row.from)))].filter((addr) => !blocks.includes(addr));
+  useEffect(() => {
+    const who = peer.trim();
+    if (who.length < 32) {
+      setTheir(null);
+      return;
+    }
+    let live = true;
+    publishedKey(who)
+      .then((key) => live && setTheir(key))
+      .catch(() => live && setTheir(null));
+    return () => {
+      live = false;
+    };
+  }, [peer]);
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [peer, agentId, rows, talk, asking]);
+
+  const faces: Face[] = [
+    ...HOUSE,
+    ...workers.map((row) => ({ id: row.id, name: row.name, purpose: row.purpose || "An agent on this desk." })),
+  ];
+  const q = find.trim().toLowerCase();
+  const shownFaces = faces.filter((row) => !q || `${row.name} ${row.purpose}`.toLowerCase().includes(q));
+  const peers = [...new Set(rows.map((row) => (row.from === owner ? row.to : row.from)))].filter((addr) => addr && addr !== owner && !blocks.includes(addr) && (!q || addr.toLowerCase().includes(q)));
   const who = peer.trim();
   const thread = who ? rows.filter((row) => (row.from === who && row.to === owner) || (row.from === owner && row.to === who)) : [];
   const hidden = blocks.includes(who);
+  const face = faces.find((row) => row.id === agentId) ?? null;
+  const lines = face ? talk[face.id] ?? [] : [];
+  const unlocked = Boolean(ready && secret && mine);
 
-  async function enter() {
+  async function agree() {
     setBusy(true);
     try {
       if (!owner) await connectPhantom();
-      const signature = await signBytes(`Senda chat open\n${owner}`);
-      await openChat({ data: { address: owner, signature } });
-      window.sessionStorage.setItem(OPEN, JSON.stringify({ address: owner, signature }));
-      setOpenSig(signature);
+      const pair = await messagingKey();
+      const posted = await publishedKey(owner);
+      if (!posted) await publishKey(owner, pair.publicKey);
+      window.sessionStorage.setItem(TERMS, owner);
+      setSecret(pair.secretKey);
+      setMine(pair.publicKey);
+      setReady(true);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "The wallet did not sign in.");
+      toast.error(error instanceof Error ? error.message : "The wallet did not sign.");
     } finally {
       setBusy(false);
     }
@@ -130,20 +202,63 @@ export function WalletChat({ owner }: { owner: string }) {
 
   async function send() {
     const body = text.trim();
+    if (!secret || !mine) return;
     if (!who || who.length < 32) return toast.error("Enter their Solana address.");
     if (!body) return;
     if (blocks.includes(who)) return toast.error("You blocked this address.");
+    if (!their) return toast.error("That address has not opened messaging yet. They accept once, then you can seal a message to them.");
     setBusy(true);
     try {
-      const at = new Date().toISOString();
-      const signature = await signBytes(`Senda chat\n${owner}\n${who}\n${body}\n${at}`);
-      await postChat({ data: { from: owner, to: who, text: body, at, signature } });
+      const signature = await sendMail({ owner, to: who, text: body, secret, mine, theirPublic: their });
       setText("");
-      setRows(await readChat({ data: { address: owner, signature: openSig } }));
+      setRows((cur) => [...cur, { signature, from: owner, to: who, text: body, at: Math.floor(Date.now() / 1000), sealed: false }]);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "The message was not stored.");
+      toast.error(error instanceof Error ? error.message : "The message was not sent.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function tellAgent() {
+    if (!face) return;
+    const body = text.trim();
+    if (!body || asking) return;
+    const now = Date.now();
+    const prior = [...(talk[face.id] ?? []), { id: `${now}-you`, role: "you" as const, text: body, at: now }];
+    setTalk((cur) => ({ ...cur, [face.id]: prior }));
+    saveAgent(face.id, prior);
+    setText("");
+    setAsking(true);
+    try {
+      const lane = readModel();
+      if (lane.provider === "local") {
+        const words = await askLocal(lane.model, `You are ${face.name}. ${face.purpose} ${body}`);
+        const next = [...prior, { id: `${now}-agent`, role: "agent" as const, text: words, at: Date.now() }];
+        setTalk((cur) => ({ ...cur, [face.id]: next }));
+        saveAgent(face.id, next);
+        return;
+      }
+      const answer = await askDesk({
+        data: {
+          text: `You are ${face.name}. ${face.purpose} Reply as that person, in a short message. The user said: ${body}`,
+          cap: spendCap(),
+          book: [],
+          agents: faces.slice(0, 8).map((row) => ({ name: row.name, purpose: row.purpose.slice(0, 180) })),
+          history: prior.slice(-8, -1).map((row) => ({ role: row.role === "you" ? "user" as const : "assistant" as const, text: row.text.slice(0, 800) })),
+        },
+      });
+      const next = [
+        ...prior,
+        { id: `${now}-agent`, role: "agent" as const, text: answer.ok ? answer.text : answer.error, at: Date.now() },
+      ];
+      setTalk((cur) => ({ ...cur, [face.id]: next }));
+      saveAgent(face.id, next);
+    } catch (error) {
+      const next = [...prior, { id: `${now}-miss`, role: "agent" as const, text: error instanceof Error ? error.message : "I didn't get that out.", at: Date.now() }];
+      setTalk((cur) => ({ ...cur, [face.id]: next }));
+      saveAgent(face.id, next);
+    } finally {
+      setAsking(false);
     }
   }
 
@@ -154,56 +269,173 @@ export function WalletChat({ owner }: { owner: string }) {
     window.localStorage.setItem(BLOCK, JSON.stringify(next));
   }
 
-  return (
-    <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
-      <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Wallet chat</p>
-      <h2 className="mt-1 text-xl font-semibold">Address to address</h2>
-      <p className="mt-1 text-sm text-white/55">You sign each message. It is stored off-chain. There is no fee. Senda can read it. It is not end-to-end.</p>
-      {!openSig ? (
-        <button type="button" disabled={busy || !owner} onClick={() => void enter()} className="mt-4 h-11 rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">
-          {owner ? "Sign in with this wallet" : "Connect a wallet first"}
-        </button>
-      ) : (
-        <>
-          {peers.length && !who ? (
-            <ul className="mt-4 divide-y divide-white/10">
-              {peers.map((addr) => {
-                const last = [...rows].reverse().find((row) => row.from === addr || row.to === addr);
-                return (
-                  <li key={addr}>
-                    <button type="button" onClick={() => setPeer(addr)} className="flex w-full items-center justify-between gap-3 py-3 text-left">
-                      <span className="font-mono text-sm">{short(addr)}</span>
-                      <span className="truncate text-xs text-white/40">{last?.text}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-          <input value={peer} onChange={(event) => setPeer(event.target.value.trim())} placeholder="Their Solana address" className="mt-4 min-h-11 w-full rounded-2xl bg-black/40 px-3 font-mono text-sm outline-none" />
-          <div className="mt-3 flex max-h-72 flex-col gap-2 overflow-y-auto">
-            {hidden ? <p className="text-sm text-white/50">You blocked this address. Their messages stay hidden.</p> : null}
-            {!hidden && thread.length === 0 ? <p className="text-sm text-white/40">No messages with this address yet.</p> : null}
-            {!hidden
-              ? thread.map((row) => (
-                  <div key={row.at + row.text} className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${row.from === owner ? "ml-auto bg-[#d6ff4a] text-black" : "bg-white/10"}`}>
-                    <p>{row.text}</p>
-                    <p className={`mt-1 font-mono text-[10px] ${row.from === owner ? "text-black/50" : "text-white/40"}`}>{short(row.from)} · {row.at.slice(11, 16)}</p>
-                  </div>
-                ))
-              : null}
-          </div>
-          <div className="mt-3 flex gap-2">
-            <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Message" className="min-h-11 min-w-0 flex-1 rounded-full bg-black/40 px-4 text-sm outline-none" />
-            <button type="button" disabled={busy} onClick={() => void send()} className="h-11 rounded-full bg-[#d6ff4a] px-4 text-sm font-semibold text-black disabled:opacity-40">
-              Send
-            </button>
-          </div>
-          <button type="button" onClick={block} className="mt-2 text-xs text-white/40">
-            {who && blocks.includes(who) ? "Unblock this address" : "Block this address"}
+  function openAddress() {
+    const next = draft.trim();
+    if (!unlocked) {
+      toast.error("Unlock sealed messages first. Agents are already open.");
+      return;
+    }
+    if (next.length < 32) return toast.error("That is not a Solana address.");
+    setPeer(next);
+    setAgentId("");
+    setComposing(false);
+    setDraft("");
+  }
+
+  if (face) {
+    return (
+      <section className="msg-app flex min-h-[78vh] flex-col">
+        <header className="msg-bar flex items-center gap-3 px-3 py-3">
+          <button type="button" onClick={() => setAgentId("")} className="grid size-9 place-items-center rounded-full text-lg text-[#d6ff4a]" aria-label="Back">
+            ‹
           </button>
-        </>
-      )}
+          <span className="msg-face msg-face-agent">{face.name.slice(0, 1)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[17px] font-semibold">{face.name}</p>
+            <p className="text-[12px] text-[#d6ff4a]">Agent{asking ? " · writing" : ""}</p>
+          </div>
+        </header>
+        <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-4">
+          {lines.length === 0 ? <p className="mx-auto max-w-xs pt-8 text-center text-sm text-white/40">{face.purpose}</p> : null}
+          {lines.map((row) => (
+            <div key={row.id} className={`flex ${row.role === "you" ? "justify-end" : "justify-start"}`}>
+              <div className={row.role === "you" ? "msg-me" : "msg-them"}>
+                <p>{row.text}</p>
+                <p className="msg-time">{clock(row.at)}</p>
+              </div>
+            </div>
+          ))}
+          <div ref={end} />
+        </div>
+        <Composer value={text} setValue={setText} busy={asking} placeholder={`Message ${face.name}`} onSend={() => void tellAgent()} />
+      </section>
+    );
+  }
+
+  if (who) {
+    return (
+      <section className="msg-app flex min-h-[78vh] flex-col">
+        <header className="msg-bar flex items-center gap-3 px-3 py-3">
+          <button type="button" onClick={() => setPeer("")} className="grid size-9 place-items-center rounded-full text-lg text-[#d6ff4a]" aria-label="Back">
+            ‹
+          </button>
+          <span className="msg-face">{who.slice(0, 1)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-[15px]">{short(who)}</p>
+            <p className="text-[12px] text-[#d6ff4a]">{their ? "Sealed · key on Solana" : "No key yet"}</p>
+          </div>
+          <button type="button" onClick={block} className="text-[12px] text-white/40">{hidden ? "Unblock" : "Block"}</button>
+        </header>
+        <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-4">
+          {hidden ? <p className="text-center text-sm text-white/45">You blocked this address.</p> : null}
+          {!hidden && thread.length === 0 ? <p className="pt-8 text-center text-sm text-white/40">Nothing sealed to this address yet.</p> : null}
+          {!hidden
+            ? thread.map((row) => {
+                const mineRow = row.from === owner;
+                return (
+                  <div key={row.signature} className={`flex ${mineRow ? "justify-end" : "justify-start"}`}>
+                    <a href={`https://solscan.io/tx/${row.signature}`} target="_blank" rel="noreferrer" className={mineRow ? "msg-me" : "msg-them"}>
+                      <p>{row.sealed ? "Sealed. This key cannot open it." : row.text}</p>
+                      <p className="msg-time">{when(row.at)} · on Solana</p>
+                    </a>
+                  </div>
+                );
+              })
+            : null}
+          <div ref={end} />
+        </div>
+        <Composer value={text} setValue={setText} busy={busy || !their} placeholder={their ? "Sealed message" : "They have to agree first"} onSend={() => void send()} />
+      </section>
+    );
+  }
+
+  return (
+    <section className="msg-app min-h-[78vh]">
+      <header className="px-4 pt-2 pb-1">
+        <div className="flex items-end justify-between">
+          <h2 className="text-[34px] leading-none font-semibold tracking-tight">Messages</h2>
+          <button type="button" onClick={() => (unlocked ? setComposing(true) : void agree())} className="mb-1 text-[15px] font-semibold text-[#d6ff4a]">
+            {unlocked ? "New" : busy ? "Waiting" : ready ? "Unlock" : "Agree"}
+          </button>
+        </div>
+        <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Search" className="msg-search mt-3" />
+      </header>
+      <div className="mt-3 flex gap-3 overflow-x-auto px-4 pb-2">
+        {shownFaces.map((row) => (
+          <button key={row.id} type="button" onClick={() => { setAgentId(row.id); setPeer(""); }} className="w-16 shrink-0 text-center">
+            <span className="msg-face msg-face-agent mx-auto">{row.name.slice(0, 1)}</span>
+            <span className="mt-1 block truncate text-[11px]">{row.name}</span>
+            <span className="msg-chip">Agent</span>
+          </button>
+        ))}
+      </div>
+      {composing ? (
+        <div className="mx-4 mt-2 flex gap-2">
+          <input value={draft} onChange={(event) => setDraft(event.target.value.trim())} placeholder="Their Solana address" className="msg-search font-mono" />
+          <button type="button" onClick={openAddress} className="gloss-yellow min-h-11 rounded-full px-4 text-sm font-semibold">Open</button>
+        </div>
+      ) : null}
+      <ul className="mt-2">
+        {shownFaces.map((row) => {
+          const last = [...(talk[row.id] ?? [])].at(-1);
+          return (
+            <li key={row.id}>
+              <button type="button" onClick={() => setAgentId(row.id)} className="msg-row">
+                <span className="msg-face msg-face-agent">{row.name.slice(0, 1)}</span>
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-[16px] font-semibold">{row.name}</span>
+                    <span className="msg-chip">Agent</span>
+                  </span>
+                  <span className="block truncate text-[13px] text-white/45">{last?.text || row.purpose}</span>
+                </span>
+                <span className="text-[11px] text-white/30">{last ? clock(last.at) : ""}</span>
+              </button>
+            </li>
+          );
+        })}
+        {peers.map((addr) => {
+          const last = [...rows].reverse().find((row) => row.from === addr || row.to === addr);
+          return (
+            <li key={addr}>
+              <button type="button" onClick={() => setPeer(addr)} className="msg-row">
+                <span className="msg-face">{addr.slice(0, 1)}</span>
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="block font-mono text-[15px]">{short(addr)}</span>
+                  <span className="block truncate text-[13px] text-white/45">{last?.sealed ? "Sealed" : last?.text}</span>
+                </span>
+                <span className="text-[11px] text-white/30">{when(last?.at ?? null)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {!unlocked ? <p className="px-4 pt-4 text-center text-xs text-white/35">Agents are open. A wallet thread stays sealed until you agree.</p> : null}
     </section>
+  );
+}
+
+function Composer({ value, setValue, busy, placeholder, onSend }: { value: string; setValue: (v: string) => void; busy: boolean; placeholder: string; onSend: () => void }) {
+  return (
+    <div className="msg-bar px-3 py-2">
+      <div className="flex items-end gap-2">
+        <textarea
+          value={value}
+          rows={1}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              onSend();
+            }
+          }}
+          placeholder={placeholder}
+          className="msg-compose"
+        />
+        <button type="button" disabled={busy || !value.trim()} onClick={onSend} className="gloss-yellow grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold disabled:opacity-40" aria-label="Send">
+          ↑
+        </button>
+      </div>
+    </div>
   );
 }

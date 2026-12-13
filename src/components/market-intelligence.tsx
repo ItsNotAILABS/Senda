@@ -116,7 +116,7 @@ export function MarketIntelligence({house,tape,embedded=false}:{house:HouseListi
     <div><p className="font-mono text-[10px] tracking-[.24em] text-cyan-300">SENDA / MARKET INTELLIGENCE</p><h2 className="mt-1 text-2xl font-semibold sm:text-3xl">The Matrix</h2><p className="mt-2 max-w-2xl text-xs leading-relaxed text-white/55">Compare actual pool volume, trend, relative activity and volatility. Research first. Live quote, route economics and wallet signing remain separate.</p></div>
     <div className="flex flex-wrap items-center gap-2">
      <button type="button" disabled={scanning||!candidates.length} onClick={()=>void scanShortlist()} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-cyan-300/30 px-4 text-xs font-semibold text-cyan-200 disabled:opacity-40"><Activity className="size-4"/>{scanning?"Scanning up to six…":"Scan 6 markets"}</button>
-     <Link to="/invest" onClick={()=>{if(chosen)window.sessionStorage.setItem("senda.market.focus",chosen.mint);}} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-cyan-300 px-4 text-xs font-bold text-[#081522]">Open Trade<ArrowUpRight className="size-4"/></Link>
+     <Link to="/invest" search={chosen ? { desk: "tape", find: chosen.mint } : { desk: "tape" }} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-cyan-300 px-4 text-xs font-bold text-[#081522]">Open Trade<ArrowUpRight className="size-4"/></Link>
     </div>
    </div>
    <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">

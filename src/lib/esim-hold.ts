@@ -10,6 +10,9 @@ export type HeldEsim = {
   ac: string;
   status: string;
   at: number;
+  place?: string;
+  totalMb?: number;
+  usedMb?: number;
 };
 
 function isHeld(row: unknown): row is HeldEsim {

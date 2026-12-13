@@ -1,23 +1,14 @@
-import { logoFor, type HouseListing } from "@/lib/sol-house";
-import { cn } from "@/lib/utils";
+import { MarkFace } from "@/components/holding-cards";
+import type { HouseListing } from "@/lib/sol-house";
 
 export function TokenMark({
   stock,
   size = 40,
   className,
 }: {
-  stock: Pick<HouseListing, "symbol" | "image">;
+  stock: Pick<HouseListing, "symbol" | "image"> & { mint?: string };
   size?: number;
   className?: string;
 }) {
-  const src = stock.image || logoFor(stock.symbol);
-  return (
-    <img
-      src={src}
-      alt=""
-      width={size}
-      height={size}
-      className={cn("rounded-xl bg-paper object-contain p-1", className)}
-    />
-  );
+  return <MarkFace icon={stock.image} symbol={stock.symbol} mint={stock.mint} size={size} className={className} />;
 }

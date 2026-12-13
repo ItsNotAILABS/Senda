@@ -114,7 +114,7 @@ export function CheckoutForm() {
       <h2 className="text-xl font-semibold">Pay with a card</h2>
       <p className="mt-1 text-sm text-[#30313d]/70">
         {mode === "live"
-          ? "The live publishable key opens Stripe’s form. The secret key, on the server, creates the charge. Stripe collects the card. This does not send USDC."
+          ? "A debit or credit card pays through the live publishable key. Stripe’s form opens here. The charge is created on the server. This payment does not send USDC."
           : mode === "test"
             ? "The test publishable key opens Stripe’s form. The secret key creates the charge."
             : "The publishable key is not on this page."}
@@ -128,7 +128,7 @@ export function CheckoutForm() {
         <input value={usd} onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="mt-1 min-h-11 w-full rounded-xl border border-[#30313d]/15 px-3 font-mono text-sm" />
       </label>
       <button type="button" disabled={busy} onClick={() => void openForm()} className="mt-3 min-h-11 rounded-full bg-[#0570de] px-4 text-sm font-semibold text-white disabled:opacity-40">
-        {busy ? "Asking Stripe" : "Open the card form"}
+        {busy ? "Asking Stripe" : "Pay with a debit card"}
       </button>
       {fault ? <p className="mt-3 text-sm text-[#df1b41]">{fault}</p> : null}
       {paid ? <p className="mt-3 text-sm">{paid}</p> : null}
