@@ -178,7 +178,7 @@ export function MarketsDesk({ house, coins }: { house: HouseListing[]; coins: Ta
                   <p className="font-mono text-lg tabular-nums">{money(coin.price)} <span className={cn("text-xs", coin.change < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>{pct(coin.change)}</span></p>
                 </div>
               </div>
-              <Link to="/invest" search={{ desk: "tape" }} onClick={() => window.localStorage.setItem("senda.tape.pick", coin.id)} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">Open</Link>
+              <Link to="/invest" search={{ desk: "tape", find: coin.id }} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">Open</Link>
               <button type="button" onClick={() => { setPick(coin.id); setSheet("coin"); setOpen(true); }} className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-[#d7e36a] px-3 text-xs font-semibold text-black">Trade</button>
             </div>
             <LiveChart compact mint={coin.id} symbol={coin.symbol} live={coin.price} />

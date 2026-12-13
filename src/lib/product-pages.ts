@@ -149,6 +149,7 @@ export const DOCS_PAGES: ProductPage[] = [
   { href: "/docs/play", label: "Play", hint: "The felt" },
   { href: "/docs/cover", label: "Cover", hint: "The 10% line" },
   { href: "/docs/agents", label: "Agents", hint: "A model queues. You sign." },
+  { href: "/docs/connect", label: "Outside", hint: "API, MCP, and the CLI" },
   { href: "/docs/contracts", label: "Contracts", hint: "A signature, or a program this desk calls" },
   { href: "/docs/markets", label: "Terminal", hint: "Cabinets, the chart, and the trading box" },
   { href: "/docs/crew", label: "Three seats", hint: "Signer, operator, model" },

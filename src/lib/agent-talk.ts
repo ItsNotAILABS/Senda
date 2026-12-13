@@ -6,8 +6,6 @@ import { z } from "zod";
 import { parsePlay } from "@/lib/playbook";
 import { shortBook } from "@/lib/short-market";
 
-const MODEL = "grok-4.5";
-
 const BookRow = z.object({
   symbol: z.string().min(1).max(16),
   last: z.number(),
@@ -16,12 +14,23 @@ const BookRow = z.object({
   liquidity: z.number().optional(),
 });
 
+const OFFERED = new Set(["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.5", "grok-4.20-0309-reasoning", "grok-4.6", "grok-4.7"]);
+
+const Lane = z.object({
+  provider: z.enum(["senda", "own"]),
+  model: z.string().max(64).optional(),
+  base: z.string().max(180).optional(),
+  key: z.string().max(400).optional(),
+});
+
 const Ask = z.object({
   text: z.string().min(1).max(800),
   cap: z.number().min(1).max(5000),
   book: z.array(BookRow).max(24),
   agents: z.array(z.object({ name: z.string().max(40), purpose: z.string().max(180) })).max(8),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(800) })).max(10),
+  lane: Lane.optional(),
+  seat: z.object({ name: z.string().max(40), purpose: z.string().max(400), kind: z.string().max(24) }).optional(),
 });
 
 type Book = z.infer<typeof BookRow>;
@@ -92,6 +101,10 @@ function fitSize(usd: number, cap: number, liquidity?: number): { ok: true; usd:
   return { ok: true, usd, note: "" };
 }
 
+export function deskRead(text: string, book: Book[], cap: number, agents: { name: string; purpose: string }[]) {
+  return localTalk(text, book, cap, agents);
+}
+
 function localTalk(text: string, book: Book[], cap: number, agents: { name: string; purpose: string }[]): { text: string; trace: Trace[]; proposal: Proposal | null } {
   const trace: Trace[] = [];
   const name = mentioned(text, book);
@@ -142,7 +155,7 @@ function localTalk(text: string, book: Book[], cap: number, agents: { name: stri
   }
   if (/\bnigeria\b|\bnaira\b/i.test(text)) {
     trace.push({ tool: "International", detail: "No naira payout" });
-    return { text: "USDC can be sent on Solana from anywhere. A naira bank payout is not connected.", trace, proposal: null };
+    return { text: "Open World. USDC to a Solana address works now. cNGN is a swap on Solana. A naira payout into OPay, PalmPay, Kuda, or Moniepoint is not connected.", trace, proposal: null };
   }
   if (/\brent\b|empty account/i.test(text)) {
     trace.push({ tool: "Rent", detail: "Empty accounts only" });
@@ -389,48 +402,79 @@ type ApiMessage = {
   tool_call_id?: string;
 };
 
-async function complete(apiKey: string, messages: ApiMessage[]): Promise<ApiMessage> {
-  const res = await fetch("https://api.x.ai/v1/chat/completions", {
+function chatUrl(base: string): string | null {
+  try {
+    const url = new URL(base.trim());
+    if (url.protocol !== "https:") return null;
+    const path = url.pathname.replace(/\/$/, "");
+    if (path.endsWith("/chat/completions")) return url.origin + path;
+    return `${url.origin}${path || "/v1"}/chat/completions`;
+  } catch {
+    return null;
+  }
+}
+
+function sendaUsd(model: string): number {
+  if (model === "grok-4.7") return 0.08;
+  if (model === "grok-4.6") return 0.05;
+  if (model === "grok-4.20-0309-reasoning") return 0.04;
+  if (model === "grok-4.3" || model === "grok-4.20-0309-non-reasoning") return 0.01;
+  return 0.02;
+}
+
+async function complete(endpoint: string, apiKey: string, model: string, messages: ApiMessage[]): Promise<ApiMessage> {
+  const res = await fetch(endpoint, {
     method: "POST",
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(25_000),
     headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model: MODEL, temperature: 0.4, max_tokens: 280, messages, tools: TOOLS }),
+    body: JSON.stringify({ model, temperature: 0.4, max_tokens: 360, messages, tools: TOOLS }),
   });
-  if (res.status === 403) throw new Error("credits");
-  if (!res.ok) throw new Error("The model did not answer.");
+  if (res.status === 401 || res.status === 403) throw new Error(res.status === 401 ? "key" : "credits");
+  if (!res.ok) throw new Error("down");
   const body = (await res.json()) as { choices?: Array<{ message?: ApiMessage }> };
   const message = body.choices?.[0]?.message;
-  if (!message) throw new Error("The model returned nothing.");
+  if (!message) throw new Error("empty");
   return message;
 }
 
+type DeskOk = { ok: true; provider: "senda" | "own"; model: string; usd: number; text: string; trace: Trace[]; proposal: Proposal | null };
+
 export const askDesk = createServerFn({ method: "POST" })
   .validator((input: unknown) => Ask.parse(input))
-  .handler(async ({ data }): Promise<{ ok: true; model: string; text: string; trace: Trace[]; proposal: Proposal | null } | { ok: false; error: string }> => {
-    const apiKey = process.env.XAI_API_KEY;
+  .handler(async ({ data }): Promise<DeskOk | { ok: false; error: string }> => {
+    const lane = data.lane ?? { provider: "senda" as const, model: "grok-4.5" };
+    const own = lane.provider === "own";
+    const model = own ? (lane.model || "").trim() : OFFERED.has(lane.model || "") ? (lane.model as string) : "grok-4.5";
+    const endpoint = own ? chatUrl(lane.base || "") : "https://api.x.ai/v1/chat/completions";
+    const apiKey = own ? (lane.key || "").trim() : process.env.XAI_API_KEY || "";
+    if (own && !endpoint) return { ok: false, error: "Your model needs an https address, like https://api.openai.com/v1." };
+    if (own && !model) return { ok: false, error: "Name the model. Senda does not guess it." };
     if (!apiKey) {
-      const local = localTalk(data.text, data.book, data.cap, data.agents);
-      return { ok: true, model: "desk", ...local };
+      return { ok: false, error: own ? "Paste the key for your model. It is sent with this message and not saved on the server." : "Senda's Grok is not on this server. Open Models and connect yours." };
     }
     const yours = data.agents.length ? data.agents.map((row) => `${row.name}: ${row.purpose}`).join("; ") : "none yet";
+    const seat = data.seat
+      ? `You are ${data.seat.name}, a ${data.seat.kind} agent on Senda. The job they gave you: ${data.seat.purpose}. Stay inside that job.`
+      : "You are Senda, on one person's money desk.";
     const messages: ApiMessage[] = [
       {
         role: "system",
-        content: `You are Senda, on one person's money desk. Short sentences. No headers. You do not sign and you do not hold a key. Call a tool for a price, the cap, a send, or a queue. A send is propose_send with dollars and a Solana address, and only if the dollars are inside the cap. A trade is propose_trade, and the size must stay inside two percent of that pool when liquidity is known. Never invent a price or an address. After a tool, say the result in one sentence. Jobs: ${JOBS} Their agents: ${yours}. Cap is $${data.cap}.`,
+        content: `${seat} Short sentences. No headers. You do not sign and you do not hold a key. Where to send them: this chat talks. Forge writes a skill. Harness is the token an outside agent uses. Kit is the brief for Claude or Grok. Work is the paid board. Verify grades a live check, and CLEARS is not a fill. Call a tool for a price, the cap, a send, or a queue. A send is propose_send with dollars and a Solana address, and only if the dollars are inside the cap. A trade is propose_trade, and the size must stay inside two percent of that pool when liquidity is known. Never invent a price or an address. After a tool, say the result in one sentence. Jobs: ${JOBS} Their agents: ${yours}. Cap is $${data.cap}.`,
       },
       ...data.history.map((row) => ({ role: row.role, content: row.text })),
       { role: "user", content: data.text },
     ];
     const trace: Trace[] = [];
     let proposal: Proposal | null = null;
+    const usd = own ? 0 : sendaUsd(model);
     try {
       for (let turn = 0; turn < 3; turn += 1) {
-        const message = await complete(apiKey, messages);
+        const message = await complete(endpoint as string, apiKey, model, messages);
         const calls = message.tool_calls ?? [];
         if (!calls.length) {
           const text = (message.content || "").trim();
           if (!text) break;
-          return { ok: true, model: MODEL, text, trace, proposal };
+          return { ok: true, provider: own ? "own" : "senda", model, usd, text, trace, proposal };
         }
         messages.push(message);
         for (const call of calls) {
@@ -440,14 +484,14 @@ export const askDesk = createServerFn({ method: "POST" })
           messages.push({ role: "tool", tool_call_id: call.id, content: ran.content });
         }
       }
-      const local = localTalk(data.text, data.book, data.cap, data.agents);
-      return { ok: true, model: "desk", text: local.text, trace: trace.length ? trace : local.trace, proposal: proposal ?? local.proposal };
+      if (proposal) {
+        return { ok: true, provider: own ? "own" : "senda", model, usd, text: "Queued. You still sign.", trace, proposal };
+      }
+      return { ok: false, error: "The model returned nothing. Nothing was queued." };
     } catch (error) {
-      const local = localTalk(data.text, data.book, data.cap, data.agents);
-      const blocked = error instanceof Error && error.message === "credits";
-      const text = blocked
-        ? `${local.text}`
-        : local.text;
-      return { ok: true, model: blocked ? "desk" : "desk", text, trace: local.trace, proposal: local.proposal };
+      const code = error instanceof Error ? error.message : "";
+      if (code === "key") return { ok: false, error: own ? "That key was refused. Check it, or switch back to Senda's Grok." : "Senda's Grok refused the key on this server." };
+      if (code === "credits") return { ok: false, error: own ? "That account is out of credit." : "Senda's Grok is out of credit on this server. Connect your own model and the turn is yours to pay." };
+      return { ok: false, error: own ? "Your model did not answer. The address, the name, or the key is wrong." : "Grok did not answer. Try once more, or connect your own model." };
     }
   });

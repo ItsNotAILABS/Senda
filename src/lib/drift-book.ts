@@ -1,6 +1,7 @@
 /** Drift's Solana perp book. Prices are CoinGecko. SOL, ETH, and BTC are the ones this app can sign. */
 
 import { createServerFn } from "@tanstack/react-start";
+import { geckoGet } from "@/lib/gecko";
 
 type Row = { symbol: string; index: number; gecko?: string; sign?: "SOL" | "ETH" | "BTC" };
 
@@ -98,11 +99,8 @@ export const driftBook = createServerFn({ method: "GET" }).handler(async (): Pro
   const ids = [...new Set(BOOK.map((row) => row.gecko).filter((id): id is string => Boolean(id)))];
   let prices: Record<string, { usd?: number; usd_24h_change?: number }> = {};
   try {
-    const res = await fetch(
-      `https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(",")}&vs_currencies=usd&include_24hr_change=true`,
-      { signal: AbortSignal.timeout(12_000) },
-    );
-    if (res.ok) prices = (await res.json()) as typeof prices;
+    const r = await geckoGet(`/simple/price?ids=${ids.join(",")}&vs_currencies=usd&include_24hr_change=true`, 20_000);
+    if (r.ok && r.body && typeof r.body === "object") prices = r.body as typeof prices;
   } catch {
     prices = {};
   }

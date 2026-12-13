@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { TabLead } from "@/components/tab-lead";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { quoteRoute, signRoute, SOL, type RouteQuote } from "@/lib/jup-sign";
 import { USDC } from "@/lib/jup-exec";
 import { connectPhantom, mintDecimals, readChain, sendVersioned, splHolding, chainRpc, liveSolAddress, pickOwner, type ChainWallet } from "@/lib/phantom";
 import { userStopped } from "@/lib/account-book";
 import { MarkFace } from "@/components/holding-cards";
-import { readKit } from "@/lib/profile-kit";
+import { assertCanSign } from "@/lib/wallets";
 import { AccountBar } from "@/components/account-bar";
 import { type EngineWin } from "@/lib/convert-engine";
 import { dflowExact } from "@/lib/dflow";
@@ -16,8 +16,9 @@ import { SWAP_BOOK, SWAP_GROUPS, swapCoin, swapDecimals, type SwapCoin } from "@
 import { getHouse, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { spendable } from "@/lib/prestock";
 import { payUsdc } from "@/lib/solana-pay";
-import { fileFill } from "@/lib/trade-log";
+import { fileFill, holdFill, releaseFill } from "@/lib/trade-log";
 import { spendCap } from "@/lib/spend-cap";
+import { markHolds, type HoldMark } from "@/lib/hold-marks";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,18 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
   const [solPx, setSolPx] = useState(0);
   const [err, setErr] = useState("");
   const [pay, setPay] = useState<Pay>(USDC);
-  const [recv, setRecv] = useState(SOL);
+  const [recv, setRecv] = useState(() => {
+    try {
+      const mint = sessionStorage.getItem("senda.swap.recv") || "";
+      if (mint.length >= 32) {
+        sessionStorage.removeItem("senda.swap.recv");
+        return mint;
+      }
+    } catch {
+      /* private mode keeps SOL */
+    }
+    return SOL;
+  });
   const [sheet, setSheet] = useState<null | "pay" | "recv">(null);
   const [find, setFind] = useState("");
   const [raw, setRaw] = useState("0.1");
@@ -43,7 +55,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
   const [qErr, setQErr] = useState("");
   const [quoting, setQuoting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [deal, setDeal] = useState<"" | "move" | "done">("");
+  const [deal, setDeal] = useState<"" | "move" | "land">("");
   const [flip, setFlip] = useState(0);
   const [sellMint, setSellMint] = useState("");
   const [sellUsd, setSellUsd] = useState(10);
@@ -52,6 +64,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
   const [sellOut, setSellOut] = useState<number | null>(null);
   const [sellErr, setSellErr] = useState("");
   const [spot, setSpot] = useState<Map<string, number>>(() => new Map());
+  const [named, setNamed] = useState<Record<string, HoldMark>>({});
   const [jupTo, setJupTo] = useState("");
   const [jupUsd, setJupUsd] = useState(10);
   const [jupBusy, setJupBusy] = useState(false);
@@ -104,21 +117,34 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
 
   useEffect(() => {
     if (!snap) return;
-    const ids = [SOL, ...snap.tokens.map((token) => token.mint)].filter((mint, index, all) => mint !== USDC && all.indexOf(mint) === index).slice(0, 40);
+    const ids = [SOL, ...snap.tokens.map((token) => token.mint)].filter((mint, index, all) => mint !== USDC && all.indexOf(mint) === index);
     if (!ids.length) return;
     let live = true;
-    fetch(`https://lite-api.jup.ag/price/v3?ids=${ids.join(",")}`, { headers: { accept: "application/json" } })
-      .then((res) => res.json() as Promise<Record<string, { usdPrice?: number }>>)
-      .then((body) => {
-        if (!live) return;
-        const next = new Map<string, number>();
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += 40) chunks.push(ids.slice(i, i + 40));
+    void Promise.all(
+      chunks.map((chunk) =>
+        fetch(`https://lite-api.jup.ag/price/v3?ids=${chunk.join(",")}`, { headers: { accept: "application/json" } })
+          .then((res) => res.json() as Promise<Record<string, { usdPrice?: number }>>)
+          .catch(() => ({}) as Record<string, { usdPrice?: number }>),
+      ),
+    ).then((pages) => {
+      if (!live) return;
+      const next = new Map<string, number>();
+      for (const body of pages) {
         for (const id of ids) {
           const px = Number(body[id]?.usdPrice);
           if (px > 0) next.set(id, px);
         }
-        setSpot(next);
-      })
-      .catch(() => undefined);
+      }
+      setSpot(next);
+    });
+    const nameChunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += 48) nameChunks.push(ids.slice(i, i + 48));
+    void Promise.all(nameChunks.map((chunk) => markHolds({ data: chunk }).catch(() => ({}) as Record<string, HoldMark>))).then((pages) => {
+      if (!live) return;
+      setNamed(Object.assign({}, ...pages));
+    });
     return () => {
       live = false;
     };
@@ -132,22 +158,25 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
 
   const held = useMemo(() => {
     if (!snap) return [];
-    const out: Array<{ symbol: string; mint: string; ui: number; decimals: number; price: number }> = [];
-    const priceOf = (mint: string) => spot.get(mint) || marks.get(mint) || (mint === SOL ? solPx : 0);
-    if ((snap.sol ?? 0) > 0) out.push({ symbol: "SOL", mint: SOL, ui: snap.sol, decimals: 9, price: priceOf(SOL) });
+    const out: Array<{ symbol: string; name: string; icon: string; mint: string; ui: number; decimals: number; price: number }> = [];
+    const priceOf = (mint: string) => spot.get(mint) || named[mint]?.usd || marks.get(mint) || (mint === SOL ? solPx : 0);
+    if ((snap.sol ?? 0) > 0) out.push({ symbol: "SOL", name: "Solana", icon: named[SOL]?.icon || "", mint: SOL, ui: snap.sol, decimals: 9, price: priceOf(SOL) });
     for (const token of snap.tokens) {
       if (!(token.ui > 0) || token.mint === USDC) continue;
       const known = swapCoin(token.mint);
+      const mark = named[token.mint];
       out.push({
-        symbol: known?.symbol || token.symbol || `${token.mint.slice(0, 4)}…`,
+        symbol: mark?.symbol || known?.symbol || token.symbol,
+        name: mark?.name || known?.symbol || token.symbol,
+        icon: mark?.icon || "",
         mint: token.mint,
         ui: token.ui,
         decimals: token.decimals || known?.decimals || 6,
         price: priceOf(token.mint),
       });
     }
-    return out;
-  }, [snap, marks, spot, solPx]);
+    return out.sort((a, b) => b.ui * b.price - a.ui * a.price || b.ui - a.ui);
+  }, [snap, marks, spot, solPx, named]);
 
   const payMint = pay;
   const recvMint = recv;
@@ -269,6 +298,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
     if (!quote || !recvMint) return;
     setBusy(true);
     setDeal("move");
+    holdFill();
     let sent = false;
     try {
       let who = owner || (await connectPhantom());
@@ -277,10 +307,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
         if (!linked.ok && linked.error !== "Already linked.") throw new Error(linked.error || "Could not keep the address.");
         setOwner(who);
       }
-      const showing = liveSolAddress();
-      if (showing && who !== showing) {
-        throw new Error(`This swap is for ${who.slice(0, 4)}…${who.slice(-4)}. The wallet that is open is ${showing.slice(0, 4)}…${showing.slice(-4)}. Pick that account, or switch to it in the wallet. Nothing was sent.`);
-      }
+      assertCanSign(who);
       const dIn = await decimalsOf(payMint);
       const dOut = await decimalsOf(recvMint);
       let usd = payUsd;
@@ -399,9 +426,11 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
       toast.error(e instanceof Error ? e.message : "The swap did not send.");
     } finally {
       if (sent) {
-        setDeal("done");
-        await new Promise((resolve) => window.setTimeout(resolve, 1100));
-      }
+        setDeal("land");
+        await new Promise((resolve) => window.setTimeout(resolve, 2800));
+        releaseFill();
+        await new Promise((resolve) => window.setTimeout(resolve, 440));
+      } else releaseFill();
       setDeal("");
       setBusy(false);
     }
@@ -481,42 +510,74 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
   const sellRow = held.find((h) => h.mint === sellMint) ?? held[0] ?? null;
   const sellWorth = sellRow && sellRow.price > 0 ? sellRow.ui * sellRow.price : 0;
   const sellSlice = sellWorth > 0 ? Math.min(sellUsd, sellWorth) : 0;
-  const chip = (on: boolean) =>
-    cn("min-h-9 rounded-full px-3 text-xs font-semibold", on ? "bg-accent text-accent-fg" : "border border-white/10");
 
   return (
     <div className="space-y-3 px-3 py-3 lg:px-4">
-      <TabLead
-        kicker="Swap"
-        title="Swap"
-        accent=""
-        line="You pay one token. You receive the other. The wallet signs."
-        live={["Jupiter", "DFlow"]}
-        coming={["Limits"]}
-      />
-
-      <AccountBar links={wallet.w.links} onPick={setOwner} />
-      <section className="relative overflow-hidden rounded-[22px] border border-white/10 bg-[#10131c] p-4">
-        {deal ? (
-          <div className="pointer-events-none absolute inset-0 z-20 bg-black/25">
+      <style>{`
+        .swap-flip {
+          display: grid;
+          place-items: center;
+          width: 58px;
+          height: 58px;
+          border-radius: 18px;
+          border: 1px solid rgba(255,255,255,0.45);
+          background:
+            linear-gradient(165deg, rgba(255,255,255,0.55), rgba(255,255,255,0.08) 38%, rgba(0,0,0,0.55) 72%),
+            radial-gradient(circle at 28% 18%, #f7f3ea, #c6b48a 34%, #5c564c 62%, #12141a 100%);
+          box-shadow:
+            inset 0 1px 0 rgba(255,255,255,0.75),
+            inset 0 -10px 16px rgba(0,0,0,0.45),
+            0 12px 28px rgba(0,0,0,0.5);
+          color: #1c160e;
+          transition: transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .swap-flip-sheen {
+          position: absolute;
+          inset: 3px;
+          border-radius: 15px;
+          background: linear-gradient(115deg, rgba(255,255,255,0.55), transparent 42%, rgba(255,255,255,0.08) 70%);
+          pointer-events: none;
+        }
+        .swap-flip-mark {
+          position: relative;
+          font-size: 22px;
+          font-weight: 700;
+          text-shadow: 0 1px 0 rgba(255,255,255,0.45);
+        }
+      `}</style>
+      <AccountBar links={wallet.w.links} onPick={setOwner} quiet />
+      {deal === "land" && typeof document !== "undefined"
+        ? createPortal(
+            <div className="swap-land fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#050508]/88 backdrop-blur-md" aria-hidden>
+              <div className="swap-land-stage relative h-64 w-80">
+                <span className="swap-ink" />
+                <span className="swap-plume" />
+                <span className="swap-plume swap-plume-b" />
+                <span className="swap-land-ring" />
+                <span className="swap-land-pay">
+                  <MarkFace symbol={payLabel} mint={payMint} size={88} />
+                </span>
+                <span className="swap-land-recv">
+                  <MarkFace symbol={recvLabel} mint={recvMint} size={88} />
+                </span>
+                <p className="swap-land-amt font-mono tabular-nums">
+                  {quote ? quote.outUi.toLocaleString("en-US", { maximumFractionDigits: 6 }) : ""} {recvLabel}
+                </p>
+              </div>
+              <p className="swap-land-word">{payLabel} for {recvLabel}</p>
+            </div>,
+            document.body,
+          )
+        : null}
+      <section className="glass-dark relative overflow-hidden rounded-[22px] border border-white/10 p-4">
+        {deal === "move" ? (
+          <div className="pointer-events-none absolute inset-0 z-20 bg-black/20">
             <span className="senda-deal-pay">
-              <span className={deal === "done" ? "senda-deal-hit inline-grid" : "inline-grid"}>
-                <MarkFace symbol={payLabel} mint={payMint} size={64} />
-              </span>
+              <MarkFace symbol={payLabel} mint={payMint} size={64} />
             </span>
             <span className="senda-deal-recv">
-              <span className={deal === "done" ? "senda-deal-hit inline-grid" : "inline-grid"}>
-                <MarkFace symbol={recvLabel} mint={recvMint} size={64} />
-              </span>
+              <MarkFace symbol={recvLabel} mint={recvMint} size={64} />
             </span>
-            {deal === "done" ? (
-              <div className="senda-deal-title absolute inset-x-0 top-1/2 flex items-center justify-center gap-2">
-                <p className="text-sm font-semibold">{payLabel} → {recvLabel}</p>
-                {readKit().stickers.map((src) => (
-                  <img key={src} src={src} alt="" className="size-8" />
-                ))}
-              </div>
-            ) : null}
           </div>
         ) : quote ? (
           <span className="senda-flow pointer-events-none absolute top-[46%] left-0 h-[2px] w-24 rounded-full bg-[#d7e36a]/80" />
@@ -567,10 +628,11 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
             type="button"
             aria-label="Flip the pair"
             onClick={() => { setPay(recvMint); setRecv(payMint); setFlip((n) => n + 1); }}
-            className="relative z-10 grid h-11 w-11 place-items-center rounded-full bg-[#d7e36a] text-lg font-semibold text-black transition-transform duration-500"
+            className="swap-flip relative z-10"
             style={{ transform: `rotate(${flip * 180}deg)` }}
           >
-            ↕
+            <span className="swap-flip-sheen" />
+            <span className="swap-flip-mark">↕</span>
           </button>
         </div>
 
@@ -586,6 +648,9 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           <p key={quote?.outAmount || "empty"} className={cn("senda-paint mt-1 font-mono text-4xl tabular-nums tracking-tight text-[#d7e36a]", busy && "senda-land")}>
             {quote ? quote.outUi.toLocaleString("en-US", { maximumFractionDigits: 6 }) : amount > 0 && payMint !== recvMint ? "…" : "—"}
           </p>
+          {quote && amount > 0 ? (
+            <p className="mt-2 font-mono text-xs text-white/45 tabular-nums">1 {payLabel} ≈ {(quote.outUi / amount).toLocaleString("en-US", { maximumFractionDigits: 6 })} {recvLabel}</p>
+          ) : null}
           {quote ? (
             <p className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-[11px] text-white/70">
               <span className={cn("size-1.5 shrink-0 rounded-full bg-[#d7e36a]", quoting && "senda-dot")} />
@@ -666,26 +731,43 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
         ) : held.length === 0 ? (
           <p className="mt-3 text-sm text-muted">Nothing in this wallet to sell.</p>
         ) : sellRow ? (
-          <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-end">
-            <div className="flex min-w-0 flex-1 flex-wrap gap-2">
-              {held.map((h) => (
-                <button
-                  key={h.mint}
-                  type="button"
-                  onClick={() => {
-                    setSellMint(h.mint);
-                    setSellSig(null);
-                    setSellOut(null);
-                    setSellErr("");
-                  }}
-                  className={cn(chip(sellRow.mint === h.mint), "inline-flex min-h-11 items-center gap-2 whitespace-nowrap")}
-                >
-                  {h.symbol}
-                  <span className="ml-2 font-mono tabular-nums">{h.ui.toLocaleString("en-US", { maximumFractionDigits: 4 })}</span>
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="mt-3">
+            <ul className="overflow-hidden rounded-2xl border border-white/10">
+              {held.map((h) => {
+                const on = sellRow.mint === h.mint;
+                const dollars = h.price > 0 ? h.ui * h.price : 0;
+                const qty = h.ui >= 1 ? h.ui.toLocaleString("en-US", { maximumFractionDigits: 4 }) : h.ui.toLocaleString("en-US", { maximumFractionDigits: 6 });
+                return (
+                  <li key={h.mint} className="border-t border-white/8 first:border-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSellMint(h.mint);
+                        setSellSig(null);
+                        setSellOut(null);
+                        setSellErr("");
+                      }}
+                      className={cn("flex w-full items-center gap-3 px-3 py-2.5 text-left", on ? "bg-[#d7e36a] text-black" : "bg-transparent")}
+                    >
+                      {h.icon ? (
+                        <img src={h.icon} alt="" className="size-8 shrink-0 rounded-full bg-black/20 object-cover" />
+                      ) : (
+                        <span className={cn("grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold", on ? "bg-black/10" : "bg-white/10")}>{h.symbol.slice(0, 1)}</span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{h.symbol}</span>
+                        <span className={cn("block truncate text-[11px]", on ? "text-black/60" : "text-white/40")}>{h.name}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block font-mono text-sm tabular-nums">{qty}</span>
+                        <span className={cn("block font-mono text-[11px] tabular-nums", on ? "text-black/60" : "text-white/40")}>{dollars > 0 ? `$${dollars.toFixed(2)}` : "—"}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <input
                 value={sellUsd}
                 onChange={(e) => {
@@ -735,7 +817,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
               type="button"
               disabled={sellBusy || busy || !(sellSlice > 0)}
               onClick={() => void sellBack()}
-              className="min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-accent-fg disabled:opacity-60 lg:shrink-0"
+              className="mt-3 min-h-12 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-60"
             >
               {sellBusy ? "Waiting for the wallet…" : `Sell $${sellSlice.toFixed(2)}`}
             </button>

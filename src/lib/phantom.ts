@@ -1,12 +1,15 @@
-import { activeSolProvider, chosenAccount, leadMobile, leadWallet, liveSeats } from "@/lib/wallets";
+import { activeSolProvider, chosenAccount, injectedSeat, leadMobile, leadName, leadWallet, liveSeats } from "@/lib/wallets";
 import { insideWalletApp, isPhoneBrowser, mobileSession, startMobileConnect, startMobileSign, type SignJob } from "@/lib/mobile-wallet";
 import { sealOpen, unlockSeal } from "@/lib/seal";
+import { askNode, nodeHost } from "@/lib/solana-nodes";
 import { PublicKey } from "@solana/web3.js";
 
 type Pub = { toString: () => string };
 
 export type PhantomProvider = {
   isPhantom?: boolean;
+  isSolflare?: boolean;
+  isBackpack?: boolean;
   publicKey?: Pub;
   connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey?: Pub }>;
   signAndSendTransaction?: (
@@ -18,10 +21,18 @@ export type PhantomProvider = {
 
 export function phantomProvider(): PhantomProvider | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { phantom?: { solana?: PhantomProvider }; solana?: PhantomProvider };
-  const p = w.phantom?.solana ?? w.solana;
-  if (!p?.connect) return null;
-  return p;
+  const w = window as unknown as {
+    phantom?: { solana?: PhantomProvider };
+    solflare?: { connect?: unknown };
+    solana?: PhantomProvider;
+  };
+  const branded = w.phantom?.solana;
+  if (branded?.connect && !branded.isSolflare) return branded;
+  const sol = w.solana;
+  if (!sol?.connect || sol.isSolflare) return null;
+  if (typeof navigator !== "undefined" && /Solflare/i.test(navigator.userAgent)) return null;
+  if (sol.isPhantom === false) return null;
+  return sol;
 }
 
 /** Phantom injects late inside its own browser. Wait for the lead. Do not open the next wallet. */
@@ -72,12 +83,12 @@ export async function connectPhantom(opts?: { onlyIfTrusted?: boolean }): Promis
     const addr = res?.publicKey?.toString() || injected.publicKey?.toString();
     if (!addr) throw new Error("The wallet returned no account.");
     rememberPhantom(addr);
-    if (!sealOpen()) await unlockSeal(addr);
+    if (!sealOpen()) void unlockSeal(addr).catch(() => undefined);
     return addr;
   }
   const known = mobileSession();
   if (known && !insideWalletApp()) {
-    if (!sealOpen()) await unlockSeal(known.publicKey);
+    if (!sealOpen()) void unlockSeal(known.publicKey).catch(() => undefined);
     return known.publicKey;
   }
   if (isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) {
@@ -119,7 +130,9 @@ async function providerOrThrow(): Promise<PhantomProvider | null> {
 
 export function liveSolAddress(): string {
   try {
-    return phantomProvider()?.publicKey?.toString() || "";
+    const seated = injectedSeat();
+    if (seated?.address) return seated.address;
+    return activeSolProvider()?.publicKey?.toString() || phantomProvider()?.publicKey?.toString() || "";
   } catch {
     return "";
   }
@@ -161,7 +174,12 @@ export function rememberPhantom(addr: string) {
   }
 }
 
-export function pickOwner(links: Array<{ kind?: string; address?: string }>): string {
+export function pickOwner(links: Array<{ kind?: string; label?: string; address?: string }>): string {
+  const seated = injectedSeat();
+  if (seated?.address) return seated.address;
+  if (seated && seated.id !== "phantom") {
+    return links.find((l) => l.label === seated.name && l.address)?.address || "";
+  }
   const known = new Set<string>();
   for (const row of links) if (row.address) known.add(row.address);
   const live = liveSolAddress();
@@ -172,6 +190,8 @@ export function pickOwner(links: Array<{ kind?: string; address?: string }>): st
   const chosen = chosenAccount();
   if (chosen && known.has(chosen)) return chosen;
   if (live) return live;
+  const named = links.find((l) => l.label === leadName() && l.address);
+  if (named?.address) return named.address;
   return (
     links.find((l) => l.kind === "phantom" && l.address)?.address ||
     links.find((l) => l.kind === "solana" && l.address)?.address ||
@@ -258,15 +278,32 @@ export async function broadcastSigned(tx: { serialize: () => Uint8Array }): Prom
   return body;
 }
 
-async function simulateFirst(tx: { serialize: () => Uint8Array }): Promise<void> {
-  const raw = bytesToBase64(tx.serialize());
-  const result = (await rpc("simulateTransaction", [
-    raw,
-    { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" },
-  ])) as { value?: { err?: unknown; logs?: string[] } };
-  if (result?.value?.err) {
-    const logs = (result.value.logs ?? []).filter((l) => /error|failed|insufficient/i.test(l)).slice(-2).join(" ");
-    throw new Error(logs || "The chain rejected this before your wallet was asked to sign.");
+async function simulateFirst(tx: { serialize: (...args: never[]) => Uint8Array }): Promise<void> {
+  let raw = "";
+  try {
+    const serialize = tx.serialize as (config?: { requireAllSignatures?: boolean; verifySignatures?: boolean }) => Uint8Array;
+    let bytes: Uint8Array;
+    try {
+      bytes = serialize({ requireAllSignatures: false, verifySignatures: false });
+    } catch {
+      bytes = tx.serialize();
+    }
+    raw = bytesToBase64(bytes);
+  } catch {
+    return;
+  }
+  try {
+    const result = (await rpc("simulateTransaction", [
+      raw,
+      { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" },
+    ])) as { value?: { err?: unknown; logs?: string[] } };
+    if (result?.value?.err) {
+      const logs = (result.value.logs ?? []).slice(-3).join(" ");
+      const why = logs || JSON.stringify(result.value.err);
+      throw new Error(why.slice(0, 240) || "The chain rejected this before it was sent.");
+    }
+  } catch (err) {
+    if (err instanceof Error && /rejected|error|failed|insufficient/i.test(err.message)) throw err;
   }
 }
 
@@ -298,12 +335,6 @@ function bytesToBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i]);
   return btoa(s);
 }
-
-const RPCS = [
-  "https://solana-rpc.publicnode.com",
-  "https://api.mainnet-beta.solana.com",
-  "https://rpc.ankr.com/solana",
-];
 
 let via = "not asked yet";
 
@@ -339,28 +370,13 @@ export async function rpc(method: string, params: unknown[], full = false): Prom
   } catch {
     /* The phone often cannot see a public RPC. The desk route is the first try. */
   }
-  let last = "RPC failed";
-  const start = Math.max(0, RPCS.findIndex((url) => url.includes(via)));
-  for (let n = 0; n < RPCS.length; n += 1) {
-    const url = RPCS[(start + n) % RPCS.length];
-    try {
-      const r = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
-      if (j.error) {
-        last = j.error.message || last;
-        continue;
-      }
-      via = new URL(url).host;
-      return j.result;
-    } catch (e) {
-      last = e instanceof Error ? e.message : last;
-    }
+  try {
+    const row = await askNode(method, params);
+    via = row.via || nodeHost();
+    return row.result;
+  } catch (e) {
+    throw new Error(e instanceof Error ? e.message : "RPC failed");
   }
-  throw new Error(last);
 }
 
 export type ChainToken = {
@@ -535,7 +551,14 @@ export async function confirmSig(signature: string): Promise<void> {
 
 export async function requirePhantom(): Promise<PhantomProvider & { signTransaction: (tx: unknown) => Promise<{ serialize: () => Uint8Array }> }> {
   const signer = (activeSolProvider() as PhantomProvider | null) ?? phantomProvider() ?? (await waitForInjected(800));
-  if (!signer?.signTransaction) throw new Error("Connect a Solana wallet in this window. It has to sign.");
+  if (!signer?.signTransaction && !signer?.signAndSendTransaction) {
+    const saved = typeof window !== "undefined" && window.matchMedia("(display-mode: standalone)").matches;
+    throw new Error(
+      saved
+        ? "This installed window cannot see the wallet extension. Open Senda in the browser tab, connect there, and sign."
+        : "Connect a Solana wallet in this window. It has to sign.",
+    );
+  }
   return signer as PhantomProvider & { signTransaction: (tx: unknown) => Promise<{ serialize: () => Uint8Array }> };
 }
 

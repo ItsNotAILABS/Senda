@@ -23,7 +23,7 @@ export function FillCard({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/50" role="dialog">
-      <div className="senda-notice-sheet w-full animate-[senda-rise_220ms_ease-out] rounded-t-[28px] bg-[#0c0c0f] px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div className="glass-sheet senda-notice-sheet w-full animate-[senda-rise_220ms_ease-out] rounded-t-[28px] px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="fill-sheen rounded-[28px] bg-[#d6ff4a] px-4 py-4 text-[#10140a]">
           <p className="text-[11px] font-semibold tracking-[0.16em]">FILLED</p>
           <h2 className="mt-1 text-4xl font-semibold tracking-tight">{title}</h2>

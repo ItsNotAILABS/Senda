@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { PrintChart } from "@/components/print-chart";
+import { openArticle } from "@/components/article-sheet";
 import { loadHeadlines, type Headline } from "@/lib/wire";
 import type { TapeRow } from "@/lib/universe";
 import { cn } from "@/lib/utils";
@@ -124,10 +125,10 @@ export function DeskDash({
         <ul className="mt-3 min-h-0 flex-1 divide-y divide-white/10 overflow-auto">
           {shown.map((row) => (
             <li key={row.link}>
-              <a href={row.link} target="_blank" rel="noreferrer" className="block py-3">
+              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.link, blurb: row.blurb })} className="block w-full py-3 text-left">
                 <span className="block text-sm leading-snug font-medium">{row.title}</span>
                 <span className="mt-1 block font-mono text-[10px] tracking-wide text-white/40 uppercase">{row.source}</span>
-              </a>
+              </button>
             </li>
           ))}
         </ul>

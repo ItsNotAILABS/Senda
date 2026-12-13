@@ -8,13 +8,11 @@ import { cn } from "@/lib/utils";
 export function PrivateCover({ askKey = false }: { askKey?: boolean }) {
   const [on, setOn] = useState(false);
   const [open, setOpen] = useState(false);
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const sync = () => {
       setOn(privacyOn());
       setOpen(sealOpen());
-      setReady(true);
     };
     sync();
     window.addEventListener("senda-privacy", sync);
@@ -24,8 +22,6 @@ export function PrivateCover({ askKey = false }: { askKey?: boolean }) {
       window.removeEventListener("senda-seal", sync);
     };
   }, []);
-
-  if (!ready) return null;
 
   return (
     <div className="mt-3">

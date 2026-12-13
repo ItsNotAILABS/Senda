@@ -12,11 +12,16 @@ export const Route = createFileRoute("/private")({
 function Page() {
   const [hold, setHold] = useState(false);
   useEffect(() => {
-    try {
-      setHold(Boolean(readBearer(window.location.hash)));
-    } catch {
-      setHold(false);
-    }
+    const sync = () => {
+      try {
+        setHold(Boolean(readBearer(window.location.hash)));
+      } catch {
+        setHold(false);
+      }
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
   }, []);
   return <AppShell>{hold ? <BearerView /> : <SendaPrivate />}</AppShell>;
 }

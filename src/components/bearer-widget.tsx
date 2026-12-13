@@ -1,4 +1,7 @@
+import { useState } from "react";
+import { toast } from "sonner";
 import { PayQr } from "@/components/pay-qr";
+import { TicketShare, type TicketKind } from "@/components/ticket-share";
 
 export type BearerCard = {
   address: string;
@@ -8,20 +11,38 @@ export type BearerCard = {
   token: string;
   usd: number | null;
   sol: number | null;
+  holds?: string;
   signature: string;
-  state: "empty" | "checking" | "funded";
+  state: "empty" | "checking" | "funded" | "claimed";
 };
 
 const STEPS = ["Made", "Fund", "Claim", "Done"] as const;
 
 function stepOf(row: BearerCard): number {
+  if (row.state === "claimed") return 3;
   if (row.state === "funded" && row.usd === 0) return 3;
   if (row.state === "funded") return 2;
   if (row.state === "checking" || row.signature) return 1;
   return 0;
 }
 
-/** One bearer, with the buttons that belong to it. Buy puts USDC in. Sell claims it out. Destroy only forgets an empty code. */
+async function hand(href: string, token: string, carrier: BearerCard["carrier"]) {
+  const payload = carrier === "token"
+    ? { title: "Senda bearer", text: token }
+    : { title: "Senda bearer", text: "Tap to open it.", url: href };
+  if (navigator.share) {
+    try {
+      await navigator.share(payload);
+      return;
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+    }
+  }
+  await navigator.clipboard.writeText(carrier === "token" ? token : href);
+  toast.success(carrier === "token" ? "Token copied." : "Link copied.");
+}
+
+/** One bearer. QR, link, and token are three ways to hand the same key. */
 export function BearerWidget({
   row,
   busy,
@@ -29,6 +50,13 @@ export function BearerWidget({
   onRedeem,
   onRead,
   onDestroy,
+  fundLabel,
+  linkLabel,
+  secretLabel,
+  kind = "ticket",
+  piece = "single",
+  unlock = 0,
+  parts = 2,
 }: {
   row: BearerCard;
   busy: boolean;
@@ -36,12 +64,33 @@ export function BearerWidget({
   onRedeem: () => void;
   onRead: () => void;
   onDestroy: () => void;
+  fundLabel?: string;
+  linkLabel?: string;
+  secretLabel?: string;
+  kind?: TicketKind;
+  piece?: "single" | "twin";
+  unlock?: number;
+  parts?: number;
 }) {
+  const [up, setUp] = useState(false);
+  const [face, setFace] = useState(false);
   const step = stepOf(row);
-  const claim = Boolean(row.usd && row.usd > 0);
+  const claim = Boolean((row.usd && row.usd > 0) || row.holds);
   const name = row.carrier === "qr" ? "QR" : row.carrier === "link" ? "Link" : "Token";
   return (
-    <article className={`overflow-hidden rounded-[28px] border border-white/10 bg-[#07080c] ${claim ? "senda-claim" : ""}`}>
+    <article id="bearer-live" className={`overflow-hidden rounded-[28px] border border-white/10 bg-[#07080c] ${claim ? "senda-claim" : ""}`}>
+      {up ? (
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-black px-6 text-center text-white">
+          <div>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-[#d7e36a]">Hold this up</p>
+            <div className="mt-4 flex justify-center">
+              <PayQr value={row.href} className="h-[min(78vw,420px)] w-[min(78vw,420px)]" />
+            </div>
+            <p className="mt-4 text-sm text-white/55">Scan</p>
+            <button type="button" onClick={() => setUp(false)} className="mt-5 h-12 rounded-full bg-white px-6 text-sm font-semibold text-black">Done</button>
+          </div>
+        </div>
+      ) : null}
       <div className="grid grid-cols-4 gap-1 bg-white/5 p-1">
         {STEPS.map((label, index) => (
           <div key={label} className={`rounded-full px-2 py-1 text-center text-[10px] font-semibold ${index <= step ? "bg-[#d7e36a] text-black" : "text-white/35"}`}>
@@ -52,27 +101,60 @@ export function BearerWidget({
       <div className="relative h-1 bg-white/10">
         <div className="senda-fill h-full bg-[#d7e36a]" style={{ width: `${((step + 1) / 4) * 100}%` }} />
       </div>
-      <div className="grid gap-4 p-4 sm:grid-cols-[9rem_1fr]">
-        <div className={`grid place-items-center rounded-2xl bg-black ${claim ? "senda-pop" : ""}`}>
-          {row.carrier === "qr" ? <PayQr value={row.href} /> : <p className="px-3 text-center font-mono text-[10px] text-white/50">{name}</p>}
-        </div>
+      <div className="flex items-end justify-between gap-3 px-4 pt-4">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">{claim ? "Ready to claim" : row.state === "checking" ? "Waiting on Solana" : "Empty"}</p>
-          <h3 className="mt-1 text-xl font-semibold">{row.label || "Bearer"} · {name}</h3>
-          <p className="mt-1 font-mono text-2xl tabular-nums">{row.usd == null ? "—" : `$${row.usd.toFixed(2)}`}</p>
-          <p className="font-mono text-xs text-white/45">{row.sol == null ? "—" : `${row.sol.toFixed(4)} SOL for the fee`}</p>
-          <p className="mt-2 break-all font-mono text-[11px] text-white/40">{row.address}</p>
-          <p className="mt-2 text-sm text-white/55">{claim ? "Claim sends this USDC to the wallet that signs. The code does not keep it." : "Buy is the funding signature. Nothing is inside until that signature confirms on this address."}</p>
+          <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">{name}</p>
+          <h3 className="mt-1 text-lg font-semibold tracking-tight">{row.label || "Bearer"}</h3>
+          <p className="mt-1 font-mono text-4xl tabular-nums">{row.holds || (row.usd == null ? "—" : `$${row.usd.toFixed(2)}`)}</p>
+          {row.state === "claimed" ? <p className="mt-1 text-xs text-[#d7e36a]">Claimed. It left this code. The record stays on this wallet.</p> : null}
+        </div>
+        <div className="rounded-2xl bg-[#d7e36a] px-3 py-2 text-right text-black">
+          <p className="font-mono text-sm font-semibold">+ {row.sol == null ? "—" : row.sol.toFixed(4)}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em]">SOL</p>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-white/10 p-3">
-        <button type="button" disabled={busy} onClick={onFund} className="h-11 rounded-full bg-[#d7e36a] px-4 text-sm font-semibold text-black disabled:opacity-40">Buy · put USDC in</button>
-        <button type="button" disabled={busy || !claim} onClick={onRedeem} className="h-11 rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">Sell · claim</button>
-        <button type="button" disabled={busy} onClick={onRead} className="h-11 rounded-full border border-white/15 px-4 text-sm">Read the address</button>
-        <button type="button" onClick={() => void navigator.clipboard.writeText(row.carrier === "token" ? row.token : row.href)} className="h-11 rounded-full border border-white/15 px-4 text-sm">Copy</button>
-        <button type="button" disabled={busy || claim} onClick={onDestroy} className="h-11 rounded-full border border-red-400/40 px-4 text-sm text-red-200 disabled:opacity-40">{claim ? "Claim before destroy" : "Destroy"}</button>
+      {row.carrier === "qr" ? (
+        <div className="px-4 pb-4">
+          <div className="flex justify-center rounded-[28px] border border-white/10 bg-black py-6">
+            <PayQr value={row.href} className="h-[240px] w-[240px]" />
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setUp(true)} className="h-12 rounded-full bg-[#d7e36a] text-sm font-semibold text-black">Hold it up</button>
+            <button type="button" onClick={() => void hand(row.href, row.token, "link")} className="h-12 rounded-full border border-white/15 text-sm font-semibold">Share the link</button>
+          </div>
+        </div>
+      ) : null}
+      {row.carrier === "link" ? (
+        <div className="px-4 pb-4">
+          <a href={row.href} className="block rounded-[28px] border border-white/10 bg-[#10131c] p-4">
+            <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">Tap the full link</p>
+            <p className="mt-2 break-all font-mono text-sm leading-relaxed text-white">{row.href}</p>
+          </a>
+          <button type="button" onClick={() => void hand(row.href, row.token, "link")} className="mt-3 h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black">Share the link</button>
+        </div>
+      ) : null}
+      {row.carrier === "token" ? (
+        <div className="px-4 pb-4">
+          <textarea readOnly value={row.token} aria-label="Bearer token" className="h-28 w-full resize-none rounded-[28px] border border-white/10 bg-[#10131c] p-4 font-mono text-xs leading-relaxed text-white outline-none" />
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => void hand(row.href, row.token, "token")} className="h-12 rounded-full bg-[#d7e36a] text-sm font-semibold text-black">Copy the token</button>
+            <a href={row.href} className="grid h-12 place-items-center rounded-full border border-white/15 text-sm font-semibold">Open the claim</a>
+          </div>
+        </div>
+      ) : null}
+      <div className="grid grid-cols-2 gap-2 border-t border-white/10 p-3">
+        <button type="button" disabled={busy} onClick={onFund} className="h-11 rounded-full bg-[#d6ff4a] px-3 text-sm font-semibold text-[#101210] disabled:opacity-40">{fundLabel || (claim ? "Put more in" : "Fund")}</button>
+        <button type="button" disabled={busy} onClick={() => void hand(row.href, row.token, row.carrier === "token" ? "token" : "link")} className="h-11 rounded-full border border-white/15 px-3 text-sm font-semibold">Send to a phone</button>
+        <button type="button" disabled={busy} onClick={() => void navigator.clipboard.writeText(row.href).then(() => toast.success("Copied."))} className="h-11 rounded-full border border-white/15 px-3 text-sm">{linkLabel || "Copy claim link"}</button>
+        <button type="button" disabled={busy} onClick={() => void navigator.clipboard.writeText(row.token).then(() => toast.success("Copied. Whoever holds this holds the value."))} className="h-11 rounded-full border border-white/15 px-3 text-sm">{secretLabel || "Copy secret"}</button>
+        <button type="button" disabled={busy || !claim} onClick={onRedeem} className="h-11 rounded-full bg-[#c6a36a] px-3 text-sm font-semibold text-[#101210] disabled:opacity-40">Take it out</button>
+        <button type="button" disabled={busy} onClick={onRead} className="h-11 rounded-full border border-white/15 px-3 text-sm">Read the address</button>
+        <button type="button" disabled={busy} onClick={() => setFace(true)} className="col-span-2 h-11 rounded-full border border-[#d6ff4a]/50 px-3 text-sm font-semibold text-[#d6ff4a]">Share the face</button>
+        <button type="button" disabled={busy || claim} onClick={onDestroy} className="col-span-2 h-11 rounded-full border border-red-400/40 px-3 text-sm text-red-200 disabled:opacity-40">{claim ? "Claim before destroy" : "Destroy"}</button>
       </div>
-      {row.signature ? <p className="px-4 pb-3 break-all font-mono text-[11px] text-white/35">{row.signature}</p> : null}
+      {face ? <TicketShare face={{ kind, piece, usd: row.usd ?? 0, code: row.address, memo: row.label, unlock, parts, claim: row.href.includes("/c/") ? row.href : undefined }} onClose={() => setFace(false)} /> : null}
+      <p className="px-4 pb-3 text-[11px] leading-snug text-[#c6a36a]">Whoever holds this link, QR, or secret holds the value. There is no undo.</p>
+      <p className="px-4 pb-3 break-all font-mono text-[11px] text-white/35">{row.address}{row.signature ? ` · ${row.signature}` : ""}</p>
     </article>
   );
 }

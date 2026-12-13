@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { askNode } from "@/lib/solana-nodes";
 import { loadTape } from "@/lib/world-book";
 
 const METHODS = new Set([
@@ -18,9 +19,6 @@ const METHODS = new Set([
   "sendTransaction",
 ]);
 
-const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://rpc.ankr.com/solana"];
-let via = "";
-
 function tokenUi(amount: { uiAmount?: number | null; uiAmountString?: string; amount?: string; decimals?: number } | undefined): number {
   if (!amount) return 0;
   if (typeof amount.uiAmount === "number" && amount.uiAmount > 0) return amount.uiAmount;
@@ -33,14 +31,15 @@ function tokenUi(amount: { uiAmount?: number | null; uiAmountString?: string; am
 /** Drop rent, owners, and zero balances. The phone only needs mint and amount. */
 function slimTokenAccounts(result: unknown): unknown {
   if (!result || typeof result !== "object" || !Array.isArray((result as { value?: unknown }).value)) return result;
-  const value = (result as { value: Array<{ account?: { data?: { parsed?: { info?: { mint?: string; tokenAmount?: { uiAmount?: number | null; uiAmountString?: string; amount?: string; decimals?: number } } } } } }> }).value;
+  const value = (result as { value: Array<{ pubkey?: string; account?: { data?: { parsed?: { info?: { mint?: string; tokenAmount?: { uiAmount?: number | null; uiAmountString?: string; amount?: string; decimals?: number } } } } } }> }).value;
   const slim = [];
   for (const row of value) {
     const info = row?.account?.data?.parsed?.info;
     const amount = info?.tokenAmount;
     const ui = tokenUi(amount);
-    if (!info?.mint || !(ui > 0)) continue;
+    if (!info?.mint || !(ui > 0) || !row.pubkey) continue;
     slim.push({
+      pubkey: row.pubkey,
       account: {
         data: {
           parsed: {
@@ -83,27 +82,13 @@ export const Route = createFileRoute("/api/chain")({
           return Response.json({ error: "That call is not allowed." }, { status: 400 });
         }
         let last = "The chain did not answer.";
-        const start = Math.max(0, RPCS.findIndex((url) => url.includes(via)));
-        for (let n = 0; n < RPCS.length; n += 1) {
-          const url = RPCS[(start + n) % RPCS.length];
-          try {
-            const r = await fetch(url, {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: body.method, params: body.params }),
-            });
-            const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
-            if (j.error) {
-              last = j.error.message || last;
-              continue;
-            }
-            via = new URL(url).host;
-            const full = request.headers.get("x-senda-full") === "1";
-            const result = body.method === "getTokenAccountsByOwner" && !full ? slimTokenAccounts(j.result ?? null) : (j.result ?? null);
-            return Response.json({ result, via });
-          } catch (e) {
-            last = e instanceof Error ? e.message : last;
-          }
+        try {
+          const row = await askNode(body.method, body.params);
+          const full = request.headers.get("x-senda-full") === "1";
+          const result = body.method === "getTokenAccountsByOwner" && !full ? slimTokenAccounts(row.result) : row.result;
+          return Response.json({ result, via: row.via });
+        } catch (e) {
+          last = e instanceof Error ? e.message : last;
         }
         return Response.json({ error: last }, { status: 502 });
       },

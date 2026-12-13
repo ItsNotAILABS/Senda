@@ -7,6 +7,7 @@ import { MarkFace } from "@/components/holding-cards";
 import { HoldingSheet } from "@/components/holding-sheet";
 import { MarketMap } from "@/components/market-map";
 import { WalletMark } from "@/components/wallet-mark";
+import type { LiveCoin } from "@/lib/coin-tape";
 import { WalletPicker } from "@/components/wallet-picker";
 import { openDeposit } from "@/components/fund-sheet";
 import { PrivateCover, useCover } from "@/components/private-cover";
@@ -15,10 +16,11 @@ import { loadHoldTape, type HoldMove } from "@/lib/hold-tape";
 import { DeskAccounts } from "@/components/desk-accounts";
 import { buildPicture, priceBag, type Picture } from "@/lib/money-picture";
 import { liveSolAddress, phantomAccounts, pickOwner, readChain } from "@/lib/phantom";
-import { chooseAccount, chosenAccount, liveSeats, watchAccount } from "@/lib/wallets";
+import { chooseAccount, chosenAccount, injectedSeat, liveSeats, liveStamp, watchAccount } from "@/lib/wallets";
 import { keepPrivateHolds } from "@/lib/privacy";
 import { loadMarks, type TokenMark } from "@/lib/token-mark";
 import { loadPulse, UNIVERSE, type TapeRow } from "@/lib/universe";
+import { geckoMajors } from "@/lib/gecko";
 import { loadHeadlines, type Headline } from "@/lib/headlines";
 import { readEvmWallet } from "@/lib/lifi";
 import { EVM_MARKETS } from "@/lib/trade-book.mjs";
@@ -180,7 +182,11 @@ export function PhoneHome() {
         const next = paint(priced);
         setPic(next);
         const named = new Map<string, string>();
-        phantomAccounts().forEach((addr, index) => named.set(addr, `Phantom ${index + 1}`));
+        const seated = injectedSeat();
+        if (seated?.address) named.set(seated.address, seated.name);
+        phantomAccounts().forEach((addr, index) => {
+          if (!named.has(addr)) named.set(addr, `Phantom ${index + 1}`);
+        });
         for (const row of liveSeats()) {
           if (row.id === "phantom" && named.has(row.address)) continue;
           named.set(row.address, row.name);
@@ -312,9 +318,21 @@ export function PhoneHome() {
   const combined = books.reduce((sum, row) => sum + row.total, 0);
 
   return (
-    <div className="px-4 pt-[max(3.25rem,env(safe-area-inset-top))] pb-4">
+    <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4">
+      <section className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#101210]">
+        <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+          <defs>
+            <pattern id="home-mesh" width="26" height="26" patternUnits="userSpaceOnUse">
+              <path d="M26 0H0v26" fill="none" stroke="#e7e2d6" strokeOpacity="0.07" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#home-mesh)" />
+          <circle cx="100%" cy="0" r="140" fill="#3d7cff" fillOpacity="0.28" />
+          <circle cx="0" cy="100%" r="120" fill="#d6ff4a" fillOpacity="0.1" />
+        </svg>
+        <div className="relative px-4 pt-4 pb-4">
       <div className="flex items-center justify-between">
-        <p className="text-[13px] text-white/50">{owner ? "Portfolio" : "Senda"}</p>
+        <p className="text-[11px] tracking-[0.18em] text-[#c6a36a] uppercase">{owner ? "This wallet" : "Senda"}</p>
         {owner ? (
           <div className="flex items-center gap-2">
             {seats.length > 1 || books.length > 1 ? (
@@ -328,7 +346,8 @@ export function PhoneHome() {
                 setSeat(addr);
               }}
               onLive={(addr) => {
-                wallet.linkChain(addr, "Phantom", "phantom");
+                const stamp = liveStamp();
+                wallet.linkChain(addr, stamp.label, stamp.kind);
               }}
             />
           </div>
@@ -385,12 +404,14 @@ export function PhoneHome() {
           )
         : null}
 
-      <div className="mt-5 grid grid-cols-4 gap-2">
+      <div className="mt-4 grid grid-cols-4 gap-2">
         <Action icon={Plus} label="Deposit" onClick={openDeposit} />
         <ActionLink icon={TrendingUp} label="Trade" to="/invest" />
         <ActionLink icon={Send} label="Send" to="/payments" />
         <ActionLink icon={ArrowUpRight} label="Predict" to="/invest" search={{ desk: "kalshi" }} />
       </div>
+        </div>
+      </section>
 
       <div className="mt-5">
         <MarketMap />
@@ -416,7 +437,7 @@ export function PhoneHome() {
       </div>
 
       <Markets tape={tape} marks={marks} moves={moves} />
-      <Trending />
+      <Trending tape={tape} />
       <Positions pic={pic} tape={tape} owner={owner} marks={marks} moves={moves} cover={cover} holdNote={holdNote} onOpen={setOpenHold} />
       <Movers tape={tape} marks={marks} />
       <Activity txs={wallet.w.txs} cover={cover} />
@@ -469,7 +490,7 @@ export function PhoneHome() {
         {book === "evm" ? (
           evm.map((row) => (
             <li key={row.tape}>
-              <Link to="/invest" search={{ desk: "spot" }} className="flex min-h-14 items-center gap-3 py-2 active:bg-white/5">
+              <Link to="/invest" search={{ desk: "tape", find: row.symbol }} className="flex min-h-14 items-center gap-3 py-2 active:bg-white/5">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
                   <span className="block truncate text-[12px] text-white/40">{row.name} · {row.chain}{bags[row.tape] ? ` · ${bags[row.tape]}` : ""}</span>
@@ -542,7 +563,7 @@ function NameRow({ row }: { row: TapeRow }) {
       </li>
     );
   }
-  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : row.group === "crypto" ? ({ desk: "tape" } as const) : ({ desk: "spot" } as const);
+  const search = { desk: row.group === "listed" ? "xstock" : row.group === "crypto" ? "tape" : "spot", find: row.mint } as const;
   return (
     <li>
       <Link to="/invest" search={search} className={cls}>{body}</Link>
@@ -590,32 +611,25 @@ function Head({ title, to, label }: { title: string; to?: "/invest" | "/payments
 
 const INDEXES = ["SPYx", "QQQx", "SOL", "BTC", "ETH"];
 
-type Trend = { id: string; symbol: string; name: string; price: number; change: number; mcap: number; icon: string };
-
-function Trending() {
-  const [rows, setRows] = useState<Trend[]>([]);
+function Trending({ tape }: { tape: TapeRow[] }) {
+  const [rows, setRows] = useState<LiveCoin[]>([]);
+  const [miss, setMiss] = useState("");
   useEffect(() => {
     let live = true;
     const pull = () => {
-      void fetch("https://lite-api.jup.ag/tokens/v2/toptrending/24h?limit=40", { headers: { accept: "application/json" } })
-        .then((res) => (res.ok ? res.json() : []))
-        .then((body: Array<{ id?: string; symbol?: string; name?: string; icon?: string; usdPrice?: number; mcap?: number; stats24h?: { priceChange?: number } }>) => {
-          if (!live || !Array.isArray(body)) return;
-          const next = body
-            .filter((row) => row.id && row.symbol && (Number(row.usdPrice) || 0) > 0)
-            .slice(0, 16)
-            .map((row) => ({
-              id: row.id || "",
-              symbol: row.symbol || "",
-              name: row.name || row.symbol || "",
-              price: Number(row.usdPrice) || 0,
-              change: Number(row.stats24h?.priceChange) || 0,
-              mcap: Number(row.mcap) || 0,
-              icon: row.icon || "",
-            }));
-          if (next.length) setRows(next);
+      void fetch("/api/desk?op=trending")
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("desk"))))
+        .then((body: { rows?: LiveCoin[] }) => {
+          if (!live) return;
+          const next = Array.isArray(body.rows) ? body.rows.filter((row) => row.id && row.symbol && row.price > 0) : [];
+          if (next.length) {
+            setRows(next.slice(0, 16));
+            setMiss("");
+          } else setMiss("The trending book did not come back.");
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (live) setMiss("The trending book did not come back.");
+        });
     };
     pull();
     const id = window.setInterval(pull, 60_000);
@@ -624,29 +638,36 @@ function Trending() {
       window.clearInterval(id);
     };
   }, []);
-  if (rows.length === 0) return null;
+  const shown = rows.length
+    ? rows
+    : tape
+        .filter((row) => row.price > 0)
+        .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+        .slice(0, 8)
+        .map((row) => ({ id: row.mint, symbol: row.symbol, name: row.symbol, price: row.price, change: row.change, icon: "", decimals: 6 }));
   return (
     <section>
       <Head title="Trending" to="/invest" />
+      {shown.length === 0 ? <p className="mt-2 text-sm text-white/45">{miss || "Reading the trending list."}</p> : null}
       <ul className="mt-1">
-          {rows.map((row) => (
-            <li key={row.id} className="border-b border-white/10">
-              <Link to="/invest" search={{ desk: "tape", find: row.id }} className="flex items-center gap-3 py-2.5">
-                <MarkFace icon={row.icon} symbol={row.symbol} mint={row.id} size={36} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
-                  <span className="block text-[11px] text-white/40">{row.mcap > 0 ? `${compact(row.mcap)} MC` : row.name}</span>
+        {shown.map((row) => (
+          <li key={row.id} className="border-b border-white/10">
+            <Link to="/invest" search={{ desk: "tape", find: row.id }} className="flex items-center gap-3 py-2.5">
+              <MarkFace icon={row.icon} symbol={row.symbol} mint={row.id} size={36} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
+                <span className="block text-[11px] text-white/40">{"liq" in row && row.liq ? `${compact(row.liq)} MC` : row.name}</span>
+              </span>
+              <span className="text-right">
+                <span className="block font-mono text-sm tabular-nums">{px(row.price)}</span>
+                <span className={cn("block font-mono text-[12px] tabular-nums", row.change < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
+                  {row.change >= 0 ? "+" : ""}{row.change.toFixed(2)}%
                 </span>
-                <span className="text-right">
-                  <span className="block font-mono text-sm tabular-nums">{px(row.price)}</span>
-                  <span className={cn("block font-mono text-[12px] tabular-nums", row.change < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
-                    {row.change >= 0 ? "+" : ""}{row.change.toFixed(2)}%
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -844,8 +865,8 @@ function News({ rows }: { rows: Headline[] }) {
         <ul className="mt-1">
           {rows.map((row) => (
             <li key={row.url || row.title} className="border-b border-white/10">
-              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.url, blurb: row.blurb })} className="flex w-full min-w-0 gap-3 py-3 text-left">
-                <span className="block w-16 shrink-0 truncate pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#d6ff4a]">{row.source}</span>
+              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.url, blurb: row.copy || row.blurb, image: row.image })} className="flex w-full min-w-0 gap-3 py-3 text-left">
+                {row.image ? <img src={row.image} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : <span className="block w-14 shrink-0 pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#d6ff4a]">{row.source}</span>}
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] leading-snug">{row.title}</span>
                   <span className="mt-1 block text-[11px] text-white/35">{row.desk}{row.at > 0 ? ` · ${ago(row.at)}` : ""}</span>
@@ -865,7 +886,7 @@ function Open({ row, className, children }: { row: TapeRow; className: string; c
       <Link to="/invest/name/$symbol" params={{ symbol: row.symbol }} className={className}>{children}</Link>
     );
   }
-  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : row.group === "crypto" ? ({ desk: "tape" } as const) : ({ desk: "spot" } as const);
+  const search = { desk: row.group === "listed" ? "xstock" : row.group === "crypto" ? "tape" : "spot", find: row.mint } as const;
   return (
     <Link to="/invest" search={search} className={className}>{children}</Link>
   );
@@ -1011,12 +1032,20 @@ function dayMove(pic: Picture | null, tape: TapeRow[]): number | null {
 async function majorsFromCoinGecko(have: Set<string>): Promise<TapeRow[]> {
   const need = MAJOR_CG.filter((row) => !have.has(row.symbol));
   if (!need.length) return [];
-  const response = await fetch(
-    "https://api.coingecko.com/api/v3/simple/price?ids=solana,bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true",
-    { headers: { accept: "application/json" } },
-  );
-  if (!response.ok) return [];
-  const body = (await response.json()) as Record<string, { usd?: number; usd_24h_change?: number }>;
+  let body: Record<string, { usd?: number; usd_24h_change?: number }> | null = null;
+  try {
+    body = await geckoMajors();
+  } catch {
+    body = null;
+  }
+  if (!body) {
+    const response = await fetch(
+      "https://api.coingecko.com/api/v3/simple/price?ids=solana,bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true",
+      { headers: { accept: "application/json" } },
+    );
+    if (!response.ok) return [];
+    body = (await response.json()) as Record<string, { usd?: number; usd_24h_change?: number }>;
+  }
   const out: TapeRow[] = [];
   for (const row of need) {
     const name = UNIVERSE.find((item) => item.symbol === row.symbol);

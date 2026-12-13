@@ -231,7 +231,12 @@ export const esimBalance = createServerFn({ method: "GET" }).handler(async () =>
   }
 });
 
-export type EsimInstall = { orderNo: string; iccid: string; qr: string; ac: string; status: string };
+export type EsimInstall = { orderNo: string; iccid: string; qr: string; ac: string; status: string; totalMb: number; usedMb: number };
+
+function mbOf(n: number): number {
+  if (!(n > 0)) return 0;
+  return Math.round((n / 1_048_576) * 10) / 10;
+}
 
 function installOf(text: string, orderNo: string): EsimInstall | null {
   let body: { success?: boolean; errorMsg?: string; obj?: { esimList?: unknown[] } } = {};
@@ -251,6 +256,8 @@ function installOf(text: string, orderNo: string): EsimInstall | null {
     qr: qr.startsWith("https://") ? qr : "",
     ac: typeof rec.ac === "string" ? rec.ac : "",
     status: typeof rec.esimStatus === "string" ? rec.esimStatus : "",
+    totalMb: mbOf(Number(rec.totalVolume) || 0),
+    usedMb: mbOf(Number(rec.orderUsage) || Number(rec.usage) || 0),
   };
 }
 
@@ -292,6 +299,30 @@ export const esimLookup = createServerFn({ method: "POST" })
     if (!res.ok) return { ok: false as const, error: `ESIMaccess ${res.status}`, profile: null as EsimInstall | null };
     const profile = installOf(text, data.orderNo);
     return { ok: true as const, profile };
+  });
+
+/** Adds data to a line this browser already holds. Same merchant balance as a new order. The wallet does not sign. */
+export const esimTopup = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ iccid: z.string().min(8).max(32), packageCode: z.string().min(2).max(80) }).parse(input))
+  .handler(async ({ data }) => {
+    const code = key("ESIM_ACCESS_CODE");
+    if (!code) return { ok: false as const, error: "ESIM_ACCESS_CODE is not set." };
+    const transactionId = `senda-${crypto.randomUUID()}`;
+    const res = await fetch("https://api.esimaccess.com/api/v1/open/esim/topup", {
+      method: "POST",
+      headers: { "content-type": "application/json", "RT-AccessCode": code },
+      body: JSON.stringify({ iccid: data.iccid, packageCode: data.packageCode, transactionId }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const text = await res.text();
+    if (!res.ok) return { ok: false as const, error: `ESIMaccess ${res.status}` };
+    try {
+      const body = JSON.parse(text) as { success?: boolean; errorMsg?: string };
+      if (body.success === false) return { ok: false as const, error: body.errorMsg || "ESIMaccess did not add data." };
+      return { ok: true as const };
+    } catch {
+      return { ok: false as const, error: "ESIMaccess did not add data." };
+    }
   });
 
 export const yellowRates = createServerFn({ method: "GET" }).handler(async () => {

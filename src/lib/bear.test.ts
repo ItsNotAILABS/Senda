@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bearerLink, bearerToken, makeBearer, openBearer, readBearer } from "./bear-link.ts";
 
-test("a SENDAPrivate bearer round-trips through the hash only", () => {
+test("a SENDAPrivate bearer round-trips through the path", () => {
   const bearer = makeBearer();
   const link = bearerLink(bearer.secret, "North desk");
-  assert.ok(link.startsWith("/private#"));
+  assert.ok(link.startsWith("/c/"));
+  assert.equal(link.includes("#"), false);
   assert.equal(link.includes("?"), false);
-  const opened = readBearer(link.slice("/private".length));
+  const opened = openBearer(link);
   assert.equal(opened?.address, bearer.address);
   assert.equal(opened?.label, "North desk");
 });

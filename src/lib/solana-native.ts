@@ -5,7 +5,7 @@ import { cliBalance, cliDeploy, cliDesk, cliProgramAddress, cliRent, cliSend, cl
 import { planMove } from "@/lib/move-service";
 import { explainPayment } from "@/lib/payment-error";
 import { admit, defaultPolicy, type SignPolicy } from "@/lib/sign-policy";
-import { ultraGasless, ultraLand, ensureFeeSol } from "@/lib/jup-sign";
+import { ultraGasless, ultraLand, ensureFeeSol, capSwapPriority, MAX_PRIORITY_LAMPORTS } from "@/lib/jup-sign";
 import { release, take } from "@/lib/grant-service";
 
 export { fileGrant, grantStatus } from "@/lib/grant-service";
@@ -426,7 +426,12 @@ export const agentTrade = createServerFn({ method: "POST" })
     const swapRes = await fetch("https://lite-api.jup.ag/swap/v1/swap", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ quoteResponse: quote, userPublicKey: body.address, dynamicComputeUnitLimit: true }),
+      body: JSON.stringify({
+        quoteResponse: quote,
+        userPublicKey: body.address,
+        dynamicComputeUnitLimit: true,
+        prioritizationFeeLamports: 0,
+      }),
     });
     const swap = (await swapRes.json()) as { swapTransaction?: string; error?: string };
     if (!swap.swapTransaction) {
@@ -435,6 +440,7 @@ export const agentTrade = createServerFn({ method: "POST" })
       throw new Error(swap.error || "Jupiter did not build the trade. Nothing was traded.");
     }
     const tx = VersionedTransaction.deserialize(Buffer.from(swap.swapTransaction, "base64"));
+    capSwapPriority(tx, MAX_PRIORITY_LAMPORTS, { stripUserTips: true });
     tx.sign([pair]);
     const raw = Buffer.from(tx.serialize()).toString("base64");
     const sent = await fetch("https://api.mainnet-beta.solana.com", {

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { FilmBand } from "@/components/film-band";
 import { MoneyBar } from "@/components/money-bar";
@@ -8,7 +9,7 @@ import { shortPk } from "@/lib/senda-keys";
 import { OfferingBook } from "@/components/offering-book";
 import { WalletPicker } from "@/components/wallet-picker";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
-import { RELEASE, RELEASE_NOTES } from "@/lib/release";
+import { askNotices, noticeOn, noticeSupport, postNotice, setNoticeOn } from "@/lib/notices";
 
 const CASH: { to: string; label: string; hint: string }[] = [
   { to: "/payments/add", label: "Add money", hint: "Card, bank, Apple Pay, USDC, SOL" },
@@ -21,8 +22,10 @@ const CASH: { to: string; label: string; hint: string }[] = [
 
 const SETTINGS: { to: string; label: string; hint: string }[] = [
   { to: "/pro", label: "Pro", hint: "Armed on this phone. The agent clip follows your cap." },
-  { to: "/feedback", label: "Notes", hint: "A line and a picture. The desk replies." },
-  { to: "/profile", label: "Profile", hint: "Name, badge, and the travel eSIM" },
+  { to: "/notes", label: "Notes", hint: "Yours. They stay on this phone." },
+  { to: "/feedback", label: "Feedback", hint: "A line and a picture. The desk replies." },
+  { to: "/profile", label: "Profile", hint: "Name and badge" },
+  { to: "/esim", label: "eSIM", hint: "Travel data. Install, refresh, add more." },
   { to: "/wallets", label: "Wallets", hint: "Phantom, Coffer, and the addresses that hold money" },
   { to: "/legal", label: "Privacy", hint: "What stays on this device, and what a signature puts on Solana" },
   { to: "/docs", label: "Docs", hint: "How the desk, the wallets, and the caps work" },
@@ -42,6 +45,47 @@ const ALSO: { to: string; label: string; hint: string }[] = [
   { to: "/pre", label: "PreStocks", hint: "Buy, cover, spend, or see where a name stands" },
 ];
 
+function PhoneNotices() {
+  const [on, setOn] = useState(false);
+  const [line, setLine] = useState("Off. Nothing asks on launch.");
+  useEffect(() => {
+    const live = noticeOn();
+    setOn(live);
+    if (live) setLine("On. A fill, a deposit, or an agent reply can raise one banner.");
+  }, []);
+  async function toggle() {
+    if (on) {
+      setNoticeOn(false);
+      setOn(false);
+      setLine("Off. Nothing asks on launch.");
+      return;
+    }
+    if (noticeSupport() === "ios-install") {
+      setLine("On iPhone, add Senda to the home screen first. Then turn this on.");
+      return;
+    }
+    const answer = await askNotices();
+    if (answer !== "granted") {
+      setOn(false);
+      setLine(answer === "unsupported" ? "This browser cannot raise a banner." : "The phone said no. You can allow it in the phone’s own settings.");
+      return;
+    }
+    setNoticeOn(true);
+    setOn(true);
+    setLine("On. A fill, a deposit, or an agent reply can raise one banner.");
+    postNotice({ kind: "fill", title: "Notices are on", body: "Only a fill, a deposit, or an agent reply." });
+  }
+  return (
+    <button type="button" onClick={() => void toggle()} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-white/10 px-4 py-3 text-left">
+      <span>
+        <span className="block text-sm font-semibold">Notifications</span>
+        <span className="block text-xs text-white/45">{line}</span>
+      </span>
+      <span className={`grid h-7 w-12 place-items-center rounded-full text-[10px] font-semibold ${on ? "bg-[#d6ff4a] text-black" : "bg-white/10 text-white/60"}`}>{on ? "On" : "Off"}</span>
+    </button>
+  );
+}
+
 export function MoreDesk() {
   const { w, usd } = useWallet();
   const ach = sendaDeposit(w.tag);
@@ -57,6 +101,20 @@ export function MoreDesk() {
         coming={["A login that follows you to another computer."]}
       />
       <MoneyBar />
+      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+        <p className="text-[11px] tracking-[0.16em] text-accent uppercase">This phone</p>
+        <h2 className="mt-1 text-lg font-semibold">Notifications and verification.</h2>
+        <div className="mt-3 space-y-2">
+          <PhoneNotices />
+          <Link to="/agents" className="flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-white/10 px-4 py-3">
+            <span>
+              <span className="block text-sm font-semibold">Verification</span>
+              <span className="block text-xs text-white/45">A quote is graded before the wallet is asked. Say verify on an agent. CLEARS is not a fill. This does not turn off.</span>
+            </span>
+            <span className="text-accent">→</span>
+          </Link>
+        </div>
+      </section>
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] px-5 py-4">
         <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Senda {RELEASE}</p>
         <ul className="mt-2 space-y-1 text-sm text-white/60">
@@ -69,7 +127,7 @@ export function MoreDesk() {
         <span>
           <span className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</span>
           <span className="mt-1 block text-xl font-semibold">{w.tag}</span>
-          <span className="mt-1 block text-sm text-muted">This is the profile inside settings. Badges and the travel eSIM are on the next page.</span>
+          <span className="mt-1 block text-sm text-muted">This is the profile inside settings. The travel line is its own tab.</span>
         </span>
         <span className="text-accent">→</span>
       </Link>

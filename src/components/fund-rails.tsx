@@ -214,6 +214,28 @@ export function FundRails() {
     window.open(robinhoodBuyingPowerUrl({ wallet: chosen, usd: n, origin: window.location.origin }), "_blank", "noopener,noreferrer");
   }
 
+  async function debit() {
+    if (!chosen) {
+      toast.error("Pick a wallet. That address is what the payment is for.");
+      return;
+    }
+    setBusy("debit");
+    try {
+      const res = await fetch("/api/fund-checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ usd: Math.max(1, Number(rampUsd) || 25), method: "debit", receive: onBase ? "USDC" : "USDC", wallet: chosen }),
+      });
+      const json = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !json.url) throw new Error(json.error || "The debit page did not open.");
+      window.location.assign(json.url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The debit page did not open.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function stripe() {
     if (!chosen || onBase) {
       toast.error(onBase ? "This Stripe buy is Solana USDC. Pick a Solana address." : "Pick a wallet. That address receives the USDC.");
@@ -295,10 +317,11 @@ export function FundRails() {
         <article className="rounded-2xl border border-white/10 p-3">
           <p className="text-sm font-semibold">Stripe</p>
           <p className="mt-1 text-xs text-muted">
-            The live publishable key mounts Stripe’s onramp on this page. The secret key creates the session. Stripe delivers the USDC to the address above. An agent can ask for the same address. It cannot charge the card.
+            The live publishable key mounts Stripe’s onramp on this page. The secret key creates the session. The card buys USDC and Stripe delivers it to the address above. The same Stripe account can also sell Grok credit from Models. That charge stays on this phone and does not send USDC.
           </p>
           <div id="stripe-onramp" className="mt-2 min-h-4" />
           <button type="button" disabled={busy !== ""} onClick={() => void stripe()} className="mt-2 min-h-10 rounded-full bg-white px-3 text-xs font-semibold text-black disabled:opacity-40">{busy === "stripe" ? "Opening" : "Buy with a card"}</button>
+          <button type="button" disabled={busy !== ""} onClick={() => void debit()} className="mt-2 ml-2 min-h-10 rounded-full border border-white/20 px-3 text-xs font-semibold disabled:opacity-40">{busy === "debit" ? "Opening" : "Debit card"}</button>
         </article>
         <article className="rounded-2xl border border-white/10 p-3">
           <p className="text-sm font-semibold">From Solana</p>

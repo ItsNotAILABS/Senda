@@ -38,6 +38,7 @@ export type DeskMode =
   | "offers"
   | "slabs"
   | "private"
+  | "nft"
   | "stack"
   | "vow";
 

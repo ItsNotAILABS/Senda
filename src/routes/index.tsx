@@ -7,6 +7,8 @@ import { getHouse } from "@/lib/sol-house";
 
 export const Route = createFileRoute("/")({
   loader: () => getHouse(),
+  staleTime: 5 * 60 * 1000,
+  pendingMs: 30_000,
   component: Home,
   errorComponent: HomeError,
 });

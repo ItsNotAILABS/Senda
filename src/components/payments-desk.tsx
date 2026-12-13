@@ -53,14 +53,15 @@ const field =
 
 const SEND_PRESETS = [1, 5, 10, 25, 50] as const;
 
-const DOORS: { to: "/private" | "/payments/house" | "/payments/rails" | "/payments/shop" | "/wallet" | "/payments/mexico" | "/feedback"; label: string }[] = [
+const DOORS: { to: "/private" | "/tickets" | "/payments/house" | "/payments/rails" | "/payments/shop" | "/wallet" | "/payments/mexico" | "/feedback"; label: string }[] = [
   { to: "/private", label: "Private" },
+  { to: "/tickets", label: "Tickets" },
   { to: "/payments/house", label: "House" },
   { to: "/payments/rails", label: "Cash" },
   { to: "/payments/shop", label: "Shop" },
   { to: "/payments/mexico", label: "Mexico" },
   { to: "/wallet", label: "Swap" },
-  { to: "/feedback", label: "Notes" },
+  { to: "/feedback", label: "Feedback" },
 ];
 
 const PERSON_TX = new Set<Tx["kind"]>(["send", "receive", "request", "nearby", "split"]);
@@ -102,6 +103,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
         ? (initialAct as PayAct)
         : "send";
   const [act, setAct] = useState<PayAct>(start);
+  const [sendLane, setSendLane] = useState<"wallet" | "bearer">("wallet");
   const [also, setAlso] = useState<"fund" | "rails" | "">("");
   const [pocket, setPocket] = useState<Ccy | null>(null);
   const w = useWallet();
@@ -121,7 +123,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
         kicker="Send"
         title="To a wallet"
         accent="or a QR."
-        line="USDC to an address. Another token if you hold it. A QR bearer next. Venmo after that."
+        line="A wallet address and a bearer are different. Pick one."
         live={["Send", "On-chain USDC", "Request", "Nearby", "Exchange", "Add"]}
         coming={["Bank wires", "A handle that exists outside this browser"]}
       />
@@ -185,20 +187,31 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
         </div>
         {act === "send" ? (
           <div className="mt-4 space-y-6">
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setSendLane("wallet")} className={cn("h-12 rounded-full text-sm font-semibold", sendLane === "wallet" ? "bg-white text-black" : "border border-white/15 text-white/70")}>
+                To a wallet
+              </button>
+              <button type="button" onClick={() => setSendLane("bearer")} className={cn("h-12 rounded-full text-sm font-semibold", sendLane === "bearer" ? "bg-[#d7e36a] text-black" : "border border-white/15 text-white/70")}>
+                Bearer
+              </button>
+            </div>
+            {sendLane === "wallet" ? (
             <div>
               <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">Wallet</p>
               <h2 className="mt-1 text-2xl font-semibold tracking-tight">Send to a wallet.</h2>
-              <p className="mt-1 text-sm text-white/55">Their Solana address. USDC leaves unless you pick another token you already hold. That token is what they receive.</p>
+              <p className="mt-1 text-sm text-white/55">Their Solana address. USDC leaves unless you pick another token you already hold. That token is what they receive. This does not make a bearer.</p>
               <ChainPay w={w} cashOut={false} />
             </div>
-            <div className="border-t border-white/10 pt-4">
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">QR bearer</p>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight">The QR is the money.</h2>
-              <p className="mt-1 text-sm text-white/55">You sign once to put USDC in the code. They scan it, or open the picture, and redeem it into their wallet. Senda does not keep the key.</p>
+            ) : (
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">Bearer</h2>
               <div className="mt-3">
                 <BearMake />
               </div>
             </div>
+            )}
+            {sendLane === "wallet" ? (
+            <>
             <div className="border-t border-white/10 pt-4">
               <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">No Solana wallet</p>
               <h2 className="mt-1 text-xl font-semibold tracking-tight">Venmo, Cash App, and the rest.</h2>
@@ -260,6 +273,8 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
                 <BitsoDesk owner={w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? ""} />
                 <SendForm w={w} />
               </>
+            ) : null}
+            </>
             ) : null}
           </div>
         ) : null}
