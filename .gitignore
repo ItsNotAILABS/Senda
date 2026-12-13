@@ -1,16 +1,4 @@
-# Senda. PreStocks desk.
 node_modules/
-.vercel/
-.tanstack/
-artifacts/
-*.log
-.DS_Store
-pglite.data
-.pglite/
-dist/
-routeTree.gen.ts
-.cursor/
-chain/senda-chain/target/
-chain/senda-program/target/
-**/__pycache__/
-*.pyc
+.env*
+*.keypair.json
+receipts/
