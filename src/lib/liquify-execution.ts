@@ -17,6 +17,9 @@ const intent=z.object({owner:mint,inputMint:mint,outputMint:mint,amount:raw,
 const execution=z.object({ticket:z.string().min(20).max(4000),
  signedTransaction:z.string().min(100).max(150000)});
 const receiptInput=z.object({ticket:z.string().min(20).max(4000)});
+const receiptHistoryInput=z.object({limit:z.number().int().min(1).max(25).default(12)});
+const receiptByIdInput=z.object({requestId:z.string().regex(/^[A-Za-z0-9_.:-]{8,150}$/)});
+
 type Receipt={status:"pending"|"confirmed"|"finalized"|"failed";signature:string;slot:number|null;
  router:string;providerState:string;inputMint:string;outputMint:string;inputRaw:string;
  quotedOutputRaw:string;providerOutputRaw:string|null;network:"mainnet-beta";observedAt:string;
@@ -204,4 +207,40 @@ export const getLiquifyExecutionReceipt=createServerFn({method:"POST"})
   if(!receiptEnabled())throw Error("Receipt recovery is not configured");
   const bound=readTicket(data.ticket,secret(),context.userId,{lookup:true});
   return observeReceipt(context.userId,bound.requestId);
+ });
+
+/**
+ * Durable receipt recovery independent of the short-lived executable ticket.
+ * Only records previously submitted under the authenticated account are visible.
+ * This endpoint NEVER prepares, signs or resubmits transactions.
+ */
+export const listLiquifyExecutionHistory=createServerFn({method:"POST"})
+ .middleware([authMiddleware])
+ .validator((input:unknown)=>receiptHistoryInput.parse(input))
+ .handler(async({data,context})=>{
+  if(!receiptEnabled())return {available:false as const,network:"mainnet-beta" as const,rows:[]};
+  const sql=await getSql();
+  const rows=await sql.query<{
+   request_id:string;owner:string;signature:string;status:Receipt["status"];
+   router:string;provider_state:string;input_mint:string;output_mint:string;
+   input_raw:string;quoted_output_raw:string;slot:number|string|null;created_at:string|Date;
+  }>("SELECT request_id,owner,signature,status,router,provider_state,input_mint,output_mint,input_raw,quoted_output_raw,slot,created_at FROM liquify_execution WHERE user_id=$1 ORDER BY created_at DESC, request_id DESC LIMIT $2",
+   [context.userId,data.limit]);
+  return {available:true as const,network:"mainnet-beta" as const,
+   rows:rows.map(row=>({
+    requestId:row.request_id,owner:row.owner,signature:row.signature,status:row.status,
+    router:row.router,providerState:row.provider_state,
+    inputMint:row.input_mint,outputMint:row.output_mint,
+    inputRaw:row.input_raw,quotedOutputRaw:row.quoted_output_raw,
+    slot:row.slot==null?null:Number(row.slot),createdAt:new Date(row.created_at).toISOString(),
+    explorer:"https://solscan.io/tx/"+row.signature
+   }))};
+ });
+/** Recheck an already account-scoped submitted request after tab reload or ticket expiry. */
+export const refreshLiquifyExecutionReceiptById=createServerFn({method:"POST"})
+ .middleware([authMiddleware])
+ .validator((input:unknown)=>receiptByIdInput.parse(input))
+ .handler(async({data,context}):Promise<Receipt>=>{
+  if(!receiptEnabled())throw Error("Receipt recovery is not configured");
+  return observeReceipt(context.userId,data.requestId);
  });
