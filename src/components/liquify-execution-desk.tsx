@@ -2,10 +2,68 @@ import {useEffect,useState} from "react";
 import {Buffer} from "buffer";
 import {VersionedTransaction} from "@solana/web3.js";
 import {connectPhantom,requirePhantom} from "@/lib/phantom";
-import {getLiquifyExecutionAvailability,prepareLiquifyExecution,executeLiquifyExecution,getLiquifyExecutionReceipt} from "@/lib/liquify-execution";
+import {getLiquifyExecutionAvailability,prepareLiquifyExecution,executeLiquifyExecution,getLiquifyExecutionReceipt,listLiquifyExecutionHistory,refreshLiquifyExecutionReceiptById} from "@/lib/liquify-execution";
 
 type Draft=Awaited<ReturnType<typeof prepareLiquifyExecution>>;
 type Receipt=Awaited<ReturnType<typeof getLiquifyExecutionReceipt>>;
+
+type HistoryResponse=Awaited<ReturnType<typeof listLiquifyExecutionHistory>>;
+type HistoryRow=HistoryResponse["rows"][number];
+
+/** Recovery is read-only: no wallet signature or Jupiter /execute request is sent here. */
+function LiquifyReceiptHistory(){
+ const [rows,setRows]=useState<HistoryRow[]>([]);
+ const [opened,setOpened]=useState(false);
+ const [pending,setPending]=useState("");
+ const [notice,setNotice]=useState("");
+ const [detail,setDetail]=useState<Receipt|null>(null);
+ async function fetchHistory(){
+  setPending("list");setNotice("");
+  try{
+   const result=await listLiquifyExecutionHistory({data:{limit:12}});
+   setOpened(true);
+   setRows(result.rows);
+   if(!result.available)setNotice("Receipt storage is not configured for this deployment.");
+  }catch(e){
+   setNotice(e instanceof Error?e.message:"Receipt history is unavailable.");
+  }finally{setPending("")}
+ }
+ async function refresh(row:HistoryRow){
+  setPending(row.requestId);setNotice("");
+  try{
+   const result=await refreshLiquifyExecutionReceiptById({data:{requestId:row.requestId}});
+   setDetail(result);
+   setRows(list=>list.map(item=>item.requestId===row.requestId?{
+    ...item,status:result.status,slot:result.slot,providerState:result.providerState
+   }:item));
+  }catch(e){
+   setNotice(e instanceof Error?e.message:"Unable to reconcile; do not repeat the order.");
+  }finally{setPending("")}
+ }
+ return <section className="mt-5 space-y-3 rounded-xl border border-white/10 bg-black/20 p-3">
+  <div className="flex flex-wrap items-center justify-between gap-2">
+   <div>
+    <p className="text-sm font-semibold text-cyan-100">Recover recent Liquify transactions</p>
+    <p className="mt-1 text-xs text-white/55">Authenticated account history. Check pending signatures after reload without signing or sending again.</p>
+   </div>
+   <button type="button" disabled={Boolean(pending)} onClick={()=>void fetchHistory()}
+    className="rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-40">{pending==="list"?"Loading…":opened?"Refresh history":"View my history"}</button>
+  </div>
+  {opened&&rows.length===0?<p className="text-xs text-white/50">No recorded Liquify submissions for this signed-in account.</p>:null}
+  {opened?rows.map(row=><div key={row.requestId} className="rounded-lg border border-white/10 p-3 text-xs">
+   <p className="font-semibold text-white">{row.status.toUpperCase()} · {row.router} · {new Date(row.createdAt).toLocaleString()}</p>
+   <p className="mt-1 break-all font-mono text-white/55">{row.signature}</p>
+   <p className="mt-1 text-white/55">Quoted output {row.quotedOutputRaw} raw · slot {row.slot??"pending"}</p>
+   <div className="mt-2 flex flex-wrap gap-3">
+    <button type="button" disabled={Boolean(pending)} onClick={()=>void refresh(row)}
+     className="text-cyan-200 underline disabled:opacity-40">{pending===row.requestId?"Checking…":"Recheck on Solana"}</button>
+    <a href={row.explorer} target="_blank" rel="noreferrer" className="text-cyan-200 underline">Open Solscan</a>
+   </div>
+  </div>):null}
+  {detail?<p role="status" className="text-xs text-amber-200">Last checked: {detail.status} · slot {detail.slot??"unknown"}. {detail.warning}</p>:null}
+  {notice?<p role="alert" className="text-xs text-amber-200">{notice}</p>:null}
+ </section>
+}
 
 export function LiquifyExecutionDesk({inputMint,outputMint,amount}:{
  inputMint:string;outputMint:string;amount:string
@@ -109,5 +167,6 @@ export function LiquifyExecutionDesk({inputMint,outputMint,amount}:{
       <a href={receipt.explorer} target="_blank" rel="noreferrer" className="mt-2 inline-block underline text-cyan-200">View transaction on Solscan</a>
     </div>:null}
    {message?<p role="status" className="mt-3 text-xs text-amber-200">{message}</p>:null}
+   <LiquifyReceiptHistory/>
  </section>
 }
