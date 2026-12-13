@@ -13,3 +13,7 @@ description: Inspect, harden and ship verified Jupiter Swap V2 order-to-execute 
 
 Official docs: https://dev.jup.ag/docs/swap/order-and-execute
 Internal code: src/lib/liquify-execution.ts, src/lib/liquify-execution-core.mjs, migrations/0012_liquify_execution.sql.
+
+## Live read-only Jupiter research probe
+
+Run `JUPITER_API_KEY=<server-only-key> node skills/jupiter-execution-forge/scripts/jupiter_quote_agent.mjs <input-mint> <output-mint> <integer-raw-amount>` against the official no-taker Swap V2 order API. The probe cannot sign, prepare an executable order, broadcast, or execute. Its result is labelled LIVE_INDICATIVE_PROVIDER_QUOTE, never a completed fill. Do not paste API keys into issues or logs. Run `node --test skills/jupiter-execution-forge/scripts/jupiter_quote_agent.test.mjs` for deterministic offline tests. The repo inspection utility is `python skills/jupiter-execution-forge/scripts/probe_jupiter.py /path/to/repo`.
