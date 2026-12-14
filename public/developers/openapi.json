@@ -969,6 +969,62 @@
                       "args"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "const": "payments.events.list"
+                      },
+                      "args": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "after": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9][0-9]{0,18})$"
+                          },
+                          "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "const": "payments.invoice.list"
+                      },
+                      "args": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "after": {
+                            "type": "string",
+                            "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$"
+                          },
+                          "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          }
+                        }
+                      }
+                    }
                   }
                 ]
               },

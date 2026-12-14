@@ -48,10 +48,12 @@ before(async () => {
   await aq(await readFile(new URL("../migrations/0013_senda_gateway_admission.sql", import.meta.url), "utf8"));
   await aq(await readFile(new URL("../migrations/0023_senda_commercial_api.sql", import.meta.url), "utf8"));
   await aq(await readFile(new URL("../migrations/0024_senda_merchant_invoices.sql", import.meta.url), "utf8"));
+  await aq(await readFile(new URL("../migrations/0025_senda_merchant_events.sql", import.meta.url), "utf8"));
   await aq("CREATE ROLE gateway_it_runtime LOGIN PASSWORD 'integration-only-runtime'");
   await aq("GRANT USAGE ON SCHEMA public TO gateway_it_runtime");
   await aq("GRANT EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer), public.senda_gateway_usage(text) TO gateway_it_runtime");
   await aq("GRANT EXECUTE ON FUNCTION public.senda_merchant_invoice(text,text,text,text,integer,text,text,bigint) TO gateway_it_runtime");
+  await aq("GRANT EXECUTE ON FUNCTION public.senda_merchant_history(text,text,text,integer) TO gateway_it_runtime");
   await aq("GRANT INSERT ON senda_service_audit TO gateway_it_runtime");
   await aq("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO gateway_it_runtime");
   a = runtime(); b = runtime();
@@ -238,4 +240,39 @@ test("merchant invoices: concurrent idempotency, immutable terms, tenant isolati
  assert.equal((await call(b,loser,"payments.invoice.get",{invoiceId:args.invoiceId})).body.data.status,"awaiting-payment");
  await revokeServiceCredential(aq,hash(winner));
  await assert.rejects(rows(a)(sql,bind(winner,winner===one?ref:other.body.data.reference)),e=>e.code==="42501");
+});
+
+
+test("merchant event publication is atomic, replayable and tenant-isolated",async()=>{
+ const scopes=["invoices:write","invoices:read","invoices:reconcile","invoices:events"];
+ await setCommercialPlan(aq,{tenantId:"events-alpha",monthlyLimit:100,active:true});
+ await setCommercialPlan(aq,{tenantId:"events-beta",monthlyLimit:100,active:true});
+ const one=await issue("events-alpha",scopes),two=await issue("events-beta",scopes);
+ const recipient="11111111111111111111111111111111";
+ const ids=["order-event01","order-event02","order-event03"];
+ const created=await Promise.all(ids.map((invoiceId,i)=>call(i%2?a:b,one,"payments.invoice.create",{invoiceId,recipient,cents:100})));
+ created.forEach(assertOk);
+ const sql="SELECT public.senda_merchant_invoice($1,$2,$3,$4,$5,$6,$7,$8) AS invoice";
+ const args=(i)=>[hash(one),"reconcile",ids[i],recipient,100,created[i].body.data.reference,String(i+2).repeat(64),"42"];
+ // Synthetic trusted-runtime SQL claims: database atomicity only, not blockchain proof.
+ await Promise.all(ids.map((_,i)=>rows(i%2?a:b)(sql,args(i))));
+ await rows(a)(sql,args(0)); // same claim must not create another event
+ const first=await call(a,one,"payments.events.list",{after:"0",limit:2});assertOk(first);
+ assert.deepEqual(first.body.data.items.map(x=>x.eventId),["1","2"]);
+ const replay=await call(b,one,"payments.events.list",{after:"0",limit:2});assertOk(replay);
+ assert.deepEqual(first.body.data,replay.body.data);
+ const last=await call(b,one,"payments.events.list",{after:first.body.data.nextCursor,limit:2});assertOk(last);
+ assert.deepEqual(last.body.data.items.map(x=>x.eventId),["3"]);
+ assert.equal(new Set([...first.body.data.items,...last.body.data.items].map(x=>x.invoiceId)).size,3);
+ const empty=await call(a,one,"payments.events.list",{after:"3"});assertOk(empty);
+ assert.equal(empty.body.data.nextCursor,"3");assert.deepEqual(empty.body.data.items,[]);
+ assert.deepEqual((await call(b,two,"payments.events.list")).body.data.items,[]);
+ const list=await call(a,one,"payments.invoice.list",{limit:2});assertOk(list);
+ assert.deepEqual(list.body.data.items.map(x=>x.invoiceId),ids.slice(0,2));
+ const tail=await call(b,one,"payments.invoice.list",{after:list.body.data.nextCursor});assertOk(tail);
+ assert.deepEqual(tail.body.data.items.map(x=>x.invoiceId),ids.slice(2));
+ await assert.rejects(rows(a)("SELECT * FROM public.senda_merchant_events"),e=>e.code==="42501");
+ await assert.rejects(rows(a)("UPDATE public.senda_merchant_event_counters SET last_seq=0"),e=>e.code==="42501");
+ await revokeServiceCredential(aq,hash(one));
+ assertError(await call(a,one,"payments.events.list"),401,"UNAUTHORIZED");
 });
