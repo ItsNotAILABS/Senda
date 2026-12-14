@@ -4,7 +4,7 @@ let pipe=null,busy=false;
 self.onmessage=async e=>{const {id,action,messages,maxTokens,cacheOnly,modelId}=e.data;if(busy){self.postMessage({id,error:'CPU engine busy'});return}busy=true;try{
  if(action==='load'){const model=modelId==='qwen2.5-0.5b-onnx-q8-cpu'?'onnx-community/Qwen2.5-0.5B-Instruct':'onnx-community/SmolLM2-135M-Instruct-ONNX-MHA';pipe=await pipeline('text-generation',model,{device:'wasm',dtype:'q8',local_files_only:!!cacheOnly,progress_callback:p=>self.postMessage({id,progress:{status:p.status,file:p.file,progress:p.progress}})});self.postMessage({id,done:true});return}
  if(action!=='generate'||!pipe)throw Error('CPU model not loaded');
- const prompt=pipe.tokenizer.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true});
+ const prompt=pipe.tokenizer.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true});const tokens=pipe.tokenizer(prompt,{add_special_tokens:false});if(tokens.input_ids.size>1536)throw Error('Prompt exceeds the conservative CPU context budget; start a new conversation or use a shorter task');
  const out=await pipe(prompt,{max_new_tokens:Math.min(384,maxTokens||256),do_sample:false,return_full_text:false});
  const text=out[0]?.generated_text;if(typeof text!=='string'||!text.trim())throw Error('CPU inference produced no text');
  self.postMessage({id,text});

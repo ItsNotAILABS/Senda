@@ -20,3 +20,6 @@ GPU context capped at 2048 to reduce allocation pressure; an actual short infere
 
 ## 0.6.3 Mobile crash containment
 No automatic model allocation on any startup. Mobile detected via user agent or desktop-mode iPad; only explicit compact CPU lane enabled on mobile until real device certification. Desktop GPU/CPU retained. In-flight marker persists across renderer death; saved selection and cache preserved. Load timeout and recovery entry outside old service-worker root interception. New shell navigations network-first with cached offline fallback. Actual iOS execution remains unverified.
+
+## 0.6.4 Model storage and execution separation
+Compact CPU files are downloaded separately into the Transformers.js 3.7.2 browser cache with existing upstream URL keys. Checks inspect presence and HTTP status, not cryptographic content hashes. No full model allocation during download, no automatic startup. Compact CPU startup is cache-only and requires readiness inference. Missing/evicted files can be downloaded individually; existing cache and projects remain untouched. CPU prompt token cap and inference timeout contain excessive work. Browser cache durability is not guaranteed. Test fixtures validate downloader policy, not actual model inference or Safari compatibility. Desktop Qwen and GPU lanes preserved.
