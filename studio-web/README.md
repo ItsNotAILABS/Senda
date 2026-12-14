@@ -14,3 +14,6 @@ Bounded four-step JSON tool loop, user-selected permissions, project reads, dete
 
 ## 0.6.1 Model continuity
 Persist selected model independently from engine memory. Migrate latest successful MODEL_LOADED receipt for previous releases. On startup only restore cached GPU weights or cache-only CPU model; absent cache requires manual download. Explicit unload clears auto-restore choice. Initial chat prompt persisted before inference. Offline service-worker setup does not block startup. Browser caches are origin-specific; use the same canonical URL and browser/storage context. No promise of persistence after OS/browser eviction. Device restart and actual inference remain certification gates.
+
+## 0.6.2 Runtime recovery
+GPU context capped at 2048 to reduce allocation pressure; an actual short inference is required before marking either engine ready. GPU incompatibility can route to separately downloaded Qwen 0.5B or SmolLM2 CPU ONNX. Retain selection and diagnostic on failure. Model picker in Intelligence and explicit update control. No device inference certified by build alone.

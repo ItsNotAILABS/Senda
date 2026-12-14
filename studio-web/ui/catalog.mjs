@@ -15,4 +15,4 @@ export function resolveCatalog(config){
  return curated.map(([id,name,tier,purpose])=>{const m=map.get(id);if(!m||!Number.isFinite(m.vram_required_MB)||!m.model||!m.model_lib)throw Error("Missing compatible runtime entry: "+id);return {...m,name,tier,purpose}});
 }
 export function capability(model,adapter){if(!adapter)return "WebGPU unavailable";for(const f of model.required_features||[])if(!adapter.features.has(f))return "Missing "+f;if(model.buffer_size_required_bytes&&adapter.limits.maxStorageBufferBindingSize<model.buffer_size_required_bytes)return "GPU buffer limit too small";return "GPU prerequisites detected; memory not guaranteed"}
-export function budgetFor(model){const context=Math.min(4096,model?.overrides?.context_window_size||4096);return {maxTokens:Math.min(768,Math.floor(context/4)),historyChars:Math.min(7000,Math.floor(context*1.4))}}
+export function budgetFor(model){const context=Math.min(2048,model?.overrides?.context_window_size||2048);return {maxTokens:Math.min(768,Math.floor(context/4)),historyChars:Math.min(7000,Math.floor(context*1.4))}}
