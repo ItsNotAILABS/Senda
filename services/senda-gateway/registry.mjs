@@ -4,6 +4,13 @@
  */
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS} from "../../src/lib/liquify-global.mjs";
 export const ACTIONS=Object.freeze({
+  "wallet.balance":{"scope":"wallet:read","mode":"chain-read","product":"wallet"},
+  "payments.usdc.verify":{"scope":"payments:verify","mode":"chain-evidence","product":"pay"},
+  "global.corridors":{"scope":"global:read","mode":"research-only","product":"global"},
+  "markets.paths":{"scope":"paths:read","mode":"devnet-read","product":"trade"},
+  "treasury.allocate":{"scope":"treasury:calculate","mode":"calculation-only","product":"treasury"},
+  "compute.releases":{"scope":"compute:read","mode":"manifest-read","product":"compute"},
+  "risk.exposure":{"scope":"risk:calculate","mode":"calculation-only","product":"risk"},
   "finance.calculate":{scope:"finance:calculate",mode:"calculation-only",product:"developer"},
   "usage.current":{scope:"usage:read",mode:"read-only",product:"developer"},
   "markets.quote":{scope:"markets:quote",mode:"quote-only",product:"liquify"},
@@ -35,6 +42,7 @@ export function catalog(env={}){
  return {schema:"senda.services.catalog.v1",
   products:[{id:"trade",path:"/invest"},{id:"pay",path:"/payments"},{id:"agents",path:"/agents"},{id:"liquify",path:"/liquify"}],
   actions:Object.entries(ACTIONS).map(([name,contract])=>({name,...contract})),
+  families:["liquidity","wallet","payments","global-money","markets","treasury","compute","risk"],
   services,regions:LIQUIFY_MARKETS.length,rails:LIQUIFY_RAILS.length,
   fiatPayout:"disabled",agentSigning:"disabled",
   note:"Provider configuration and source code are not proof of production access, settlement, or eligibility."};

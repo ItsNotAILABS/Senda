@@ -6,6 +6,7 @@ import {fetchCyberQuote,validateCyberRequest} from "../../src/lib/cyber-dex.mjs"
 import {readCommercialUsage} from "./commercial.mjs";
 import {calculate} from "./finance-contract.mjs";
 import {financeService} from "./finance-provider.mjs";
+import {walletBalance,paymentVerify,validateWallet,validatePayment,riskExposure,releaseCatalog,pathCatalog,treasuryAllocation} from "./fintech.mjs";
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
@@ -77,6 +78,23 @@ export async function authorizeService({query,token,scope,limit=60}){
 }
 export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch,query,principal}={}){
  const x=object(args);
+ if(action==="wallet.balance"||action==="payments.usdc.verify"){
+  try{action==="wallet.balance"?validateWallet(args):validatePayment(args);}catch{throw new SendaGatewayError(400,"INVALID_FINTECH_INPUT");}
+  try{return await (action==="wallet.balance"?walletBalance:paymentVerify)(args,{env,request:fetchImpl});}
+  catch{throw new SendaGatewayError(503,"CHAIN_EVIDENCE_UNAVAILABLE");}
+ }
+ if(action==="risk.exposure"||action==="treasury.allocate"){
+  try{return (action==="risk.exposure"?riskExposure:treasuryAllocation)(args);}catch{throw new SendaGatewayError(400,"INVALID_FINTECH_INPUT");}
+ }
+ if(action==="compute.releases"||action==="markets.paths"){
+  exactKeys(x,[]);
+  try{return await (action==="compute.releases"?releaseCatalog:pathCatalog)({env,request:fetchImpl});}
+  catch{throw new SendaGatewayError(503,"REGISTRY_UNAVAILABLE");}
+ }
+ if(action==="global.corridors"){
+  const q=exactKeys(x,["marketId"]);if(typeof q.marketId!=="string"||!markets().some(m=>m.id===q.marketId))throw new SendaGatewayError(400,"UNKNOWN_MARKET");
+  return {market:markets().find(m=>m.id===q.marketId),rails:rails(q),payoutEnabled:false,kind:"research-only"};
+ }
  if(action==="finance.calculate"){
   const q=exactKeys(x,["calculation","input"]);
   try{calculate(q.calculation,q.input);}catch{throw new SendaGatewayError(400,"INVALID_FINANCE_INPUT");}
