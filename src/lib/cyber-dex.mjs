@@ -31,7 +31,11 @@ export function validateCyberQuote(raw,request,now=Math.floor(Date.now()/1000)){
   return {legs,amountOut:p.amountOut,minOut:p.minOut,estimatedGasUnits:gas,estimatedGasCostWei:p.estimatedGasCostWei,...(x.output==="WETH"?{estimatedNetWeth:net.toString()}:{})};
  });
  plans.sort((a,b)=>{const left=BigInt(a.estimatedNetWeth??a.amountOut),right=BigInt(b.estimatedNetWeth??b.amountOut);return left>right?-1:left<right?1:0;});
- return {schema:"senda.cyber.quote.v1",chainId:1,input:x.input,output:x.output,amountIn:x.amount,block:q.block,blockHash:q.blockHash,observedAt:q.observedAt,expiresAt:q.expiresAt,latencyMs:raw.latencyMs,gasPriceWei:gasPrice.toString(),gasSource,ranking:x.output==="WETH"?"estimated net WETH":"gross output; gas separate",plans,executionEnabled:false};
+ const best=(rows,field)=>rows.reduce((a,p)=>{const v=p[field];return v===undefined?a:a===null||BigInt(v)>a?BigInt(v):a;},null);
+ const singles=plans.filter(p=>p.legs.length===1),splits=plans.filter(p=>p.legs.length===2);
+ const a=best(singles,"amountOut"),b=best(splits,"amountOut"),an=best(singles,"estimatedNetWeth"),bn=best(splits,"estimatedNetWeth");
+ const analytics={singlePlans:singles.length,splitPlans:splits.length,bestSingleGross:a?.toString()??null,bestSplitGross:b?.toString()??null,grossDelta:a!==null&&b!==null?(b-a).toString():null,grossDeltaBps:a!==null&&b!==null?((b-a)*10000n/a).toString():null,netDeltaWeth:an!==null&&bn!==null?(bn-an).toString():null};
+ return {analytics,schema:"senda.cyber.quote.v1",chainId:1,input:x.input,output:x.output,amountIn:x.amount,block:q.block,blockHash:q.blockHash,observedAt:q.observedAt,expiresAt:q.expiresAt,latencyMs:raw.latencyMs,gasPriceWei:gasPrice.toString(),gasSource,ranking:x.output==="WETH"?"estimated net WETH":"gross output; gas separate",plans,executionEnabled:false};
 }
 export async function fetchCyberQuote(input,{env=process.env,request=fetch,now=()=>Math.floor(Date.now()/1000)}={}){
  const x=validateCyberRequest(input);

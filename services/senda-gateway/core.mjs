@@ -4,6 +4,8 @@
  */
 import {fetchCyberQuote,validateCyberRequest} from "../../src/lib/cyber-dex.mjs";
 import {readCommercialUsage} from "./commercial.mjs";
+import {calculate} from "./finance-contract.mjs";
+import {financeService} from "./finance-provider.mjs";
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
@@ -75,6 +77,12 @@ export async function authorizeService({query,token,scope,limit=60}){
 }
 export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch,query,principal}={}){
  const x=object(args);
+ if(action==="finance.calculate"){
+  const q=exactKeys(x,["calculation","input"]);
+  try{calculate(q.calculation,q.input);}catch{throw new SendaGatewayError(400,"INVALID_FINANCE_INPUT");}
+  try{return await financeService(q.calculation,q.input,{env,request:fetchImpl});}
+  catch{throw new SendaGatewayError(503,"FINANCE_UNAVAILABLE");}
+ }
  if(action==="usage.current"){
   exactKeys(x,[]);
   if(principal?.scope!=="usage:read")throw new SendaGatewayError(403,"SCOPE_DENIED");

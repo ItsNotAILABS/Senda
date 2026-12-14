@@ -4,6 +4,7 @@
  */
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS} from "../../src/lib/liquify-global.mjs";
 export const ACTIONS=Object.freeze({
+  "finance.calculate":{scope:"finance:calculate",mode:"calculation-only",product:"developer"},
   "usage.current":{scope:"usage:read",mode:"read-only",product:"developer"},
   "markets.quote":{scope:"markets:quote",mode:"quote-only",product:"liquify"},
   "catalog.list":{scope:"catalog:read",mode:"read-only",product:"ecosystem"},
@@ -22,6 +23,7 @@ export function catalog(env={}){
  const services=[
   {id:"wallet",product:"pay",state:"wallet-signature-required",execution:"user-wallet-only"},
   {id:"liquify",product:"liquify",state:configured(env,["SENDA_LIQUIFY_ORIGIN","SENDA_ROUTER_INTERNAL_KEY"])?"configured-unverified":"not-configured",execution:"disabled"},
+  {id:"services-on-solana",product:"developer",state:env.SENDA_FINANCE_ENABLED==="true"&&configured(env,["SENDA_FINANCE_ORIGIN"])?"configured-unverified":"not-configured",execution:"disabled"},
   {id:"cyber",product:"liquify",state:env.SENDA_CYBER_ENABLED==="true"&&configured(env,["SENDA_CYBER_ORIGIN","SENDA_CYBER_KEY"])?"configured-unverified":"not-configured",execution:"disabled"},
   {id:"events",product:"trade",state:configured(env,["SENDA_EVENT_SERVICE_ORIGIN","SENDA_EVENT_SERVICE_KEY"])?"configured-unverified":"not-configured",execution:"disabled"},
   {id:"parralax",product:"agents",state:configured(env,["PARRALAX_FINANCE_ORIGIN","PARRALAX_FINANCE_SERVICE_TOKEN"])?"configured-unverified":"not-configured",execution:"disabled"},

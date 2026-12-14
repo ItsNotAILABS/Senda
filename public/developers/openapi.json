@@ -471,6 +471,140 @@
                       "args"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "finance.calculate"
+                      },
+                      "args": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "calculation": {
+                                "const": "fee"
+                              },
+                              "input": {
+                                "type": "object",
+                                "properties": {
+                                  "amountCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000
+                                  },
+                                  "feeBps": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "fixedCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000
+                                  }
+                                },
+                                "required": [
+                                  "amountCents",
+                                  "feeBps",
+                                  "fixedCents"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "calculation",
+                              "input"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "calculation": {
+                                "const": "fx"
+                              },
+                              "input": {
+                                "type": "object",
+                                "properties": {
+                                  "amountCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000
+                                  },
+                                  "rateMicros": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 1000000000000
+                                  },
+                                  "feeBps": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  }
+                                },
+                                "required": [
+                                  "amountCents",
+                                  "rateMicros",
+                                  "feeBps"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "calculation",
+                              "input"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "calculation": {
+                                "const": "allocation"
+                              },
+                              "input": {
+                                "type": "object",
+                                "properties": {
+                                  "amountCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000
+                                  },
+                                  "reserveBps": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "operatingBps": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  }
+                                },
+                                "required": [
+                                  "amountCents",
+                                  "reserveBps",
+                                  "operatingBps"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "calculation",
+                              "input"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               },
