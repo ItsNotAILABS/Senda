@@ -19,7 +19,7 @@ const runtime = () => new pg.Pool({ ...config, user: "gateway_it_runtime", passw
 const rows = pool => async (sql, params) => (await pool.query(sql, params)).rows;
 const aq = rows(admin);
 const env = Object.freeze({ SENDA_SERVICES_ENABLED: "true",
-  DATABASE_URL: "postgres://127.0.0.1:55432/senda_gateway_integration" });
+  SENDA_MERCHANT_ENABLED: "true", DATABASE_URL: "postgres://127.0.0.1:55432/senda_gateway_integration" });
 let a, b;
 const issue = (tenantId, scopes = ["catalog:read"]) =>
   createServiceCredential(aq, { tenantId, label: "integration", scopes });
@@ -47,9 +47,11 @@ before(async () => {
   await aq(await readFile(new URL("../migrations/0012_senda_service_gateway.sql", import.meta.url), "utf8"));
   await aq(await readFile(new URL("../migrations/0013_senda_gateway_admission.sql", import.meta.url), "utf8"));
   await aq(await readFile(new URL("../migrations/0023_senda_commercial_api.sql", import.meta.url), "utf8"));
+  await aq(await readFile(new URL("../migrations/0024_senda_merchant_invoices.sql", import.meta.url), "utf8"));
   await aq("CREATE ROLE gateway_it_runtime LOGIN PASSWORD 'integration-only-runtime'");
   await aq("GRANT USAGE ON SCHEMA public TO gateway_it_runtime");
   await aq("GRANT EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer), public.senda_gateway_usage(text) TO gateway_it_runtime");
+  await aq("GRANT EXECUTE ON FUNCTION public.senda_merchant_invoice(text,text,text,text,integer,text,text,bigint) TO gateway_it_runtime");
   await aq("GRANT INSERT ON senda_service_audit TO gateway_it_runtime");
   await aq("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO gateway_it_runtime");
   a = runtime(); b = runtime();
@@ -206,4 +208,34 @@ test("commercial quota shared across keys, usage isolated, suspension and downgr
  assertOk(await call(a,two));
  assert.equal((await call(b,one,"usage.current")).body.data.admitted,13);
  console.log("Commercial receipt: 24 concurrent requests, 12 admitted across two keys; isolated usage and suspension verified");
+});
+
+
+test("merchant invoices: concurrent idempotency, immutable terms, tenant isolation and unique claims",async()=>{
+ const scopes=["invoices:write","invoices:read","invoices:reconcile"];
+ await setCommercialPlan(aq,{tenantId:"merchant-alpha",monthlyLimit:100,active:true});
+ await setCommercialPlan(aq,{tenantId:"merchant-beta",monthlyLimit:100,active:true});
+ const one=await issue("merchant-alpha",scopes),two=await issue("merchant-beta",scopes);
+ const args={invoiceId:"order-12345",recipient:"11111111111111111111111111111111",cents:100};
+ const out=await Promise.all(Array.from({length:12},(_,i)=>call(i%2?a:b,one,"payments.invoice.create",args)));
+ out.forEach(assertOk);
+ const ref=out[0].body.data.reference;
+ assert.ok(out.every(x=>x.body.data.reference===ref));
+ assertError(await call(a,one,"payments.invoice.create",{...args,cents:101}),409,"INVOICE_CONFLICT");
+ assertError(await call(a,two,"payments.invoice.get",{invoiceId:args.invoiceId}),404,"INVOICE_NOT_FOUND");
+ const other=await call(b,two,"payments.invoice.create",args);assertOk(other);assert.notEqual(other.body.data.reference,ref);
+ await assert.rejects(rows(a)("SELECT * FROM public.senda_merchant_invoices"),e=>e.code==="42501");
+ // Explicit synthetic SQL evidence tests uniqueness, not chain verification.
+ const claim="1".repeat(64),sql="SELECT public.senda_merchant_invoice($1,$2,$3,$4,$5,$6,$7,$8) AS invoice";
+ const bind=(key,reference)=>[hash(key),"reconcile",args.invoiceId,args.recipient,args.cents,reference,claim,"42"];
+ const attempts=await Promise.allSettled([rows(a)(sql,bind(one,ref)),rows(b)(sql,bind(two,other.body.data.reference))]);
+ assert.equal(attempts.filter(x=>x.status==="fulfilled").length,1);
+ assert.equal(attempts.filter(x=>x.status==="rejected"&&x.reason.code==="23505").length,1);
+ const winner=attempts[0].status==="fulfilled"?one:two;
+ const loser=winner===one?two:one;
+ const paid=await call(a,winner,"payments.invoice.reconcile",{invoiceId:args.invoiceId,signature:claim});assertOk(paid);
+ assert.equal(paid.body.data.status,"reconciled");
+ assert.equal((await call(b,loser,"payments.invoice.get",{invoiceId:args.invoiceId})).body.data.status,"awaiting-payment");
+ await revokeServiceCredential(aq,hash(winner));
+ await assert.rejects(rows(a)(sql,bind(winner,winner===one?ref:other.body.data.reference)),e=>e.code==="42501");
 });
