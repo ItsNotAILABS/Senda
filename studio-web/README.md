@@ -17,3 +17,6 @@ Persist selected model independently from engine memory. Migrate latest successf
 
 ## 0.6.2 Runtime recovery
 GPU context capped at 2048 to reduce allocation pressure; an actual short inference is required before marking either engine ready. GPU incompatibility can route to separately downloaded Qwen 0.5B or SmolLM2 CPU ONNX. Retain selection and diagnostic on failure. Model picker in Intelligence and explicit update control. No device inference certified by build alone.
+
+## 0.6.3 Mobile crash containment
+No automatic model allocation on any startup. Mobile detected via user agent or desktop-mode iPad; only explicit compact CPU lane enabled on mobile until real device certification. Desktop GPU/CPU retained. In-flight marker persists across renderer death; saved selection and cache preserved. Load timeout and recovery entry outside old service-worker root interception. New shell navigations network-first with cached offline fallback. Actual iOS execution remains unverified.
