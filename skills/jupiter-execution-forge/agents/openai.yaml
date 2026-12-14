@@ -1,0 +1,4 @@
+interface:
+  display_name: "Jupiter Execution Forge"
+  short_description: "Verified Jupiter swaps, liquidity, wallet signatures and execution receipts"
+  default_prompt: "Inspect the SENDA GitHub repository, validate Jupiter Swap V2 APIs, harden the quote-to-wallet-signature-to-chain-receipt lifecycle, run risk tests, and deliver a reviewable PR."
