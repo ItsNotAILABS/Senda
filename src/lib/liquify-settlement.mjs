@@ -45,3 +45,12 @@ export function reconcileLiquifySettlement(context,tx){
  return {state:"observed",reason:"NET_WALLET_SPL_TOKEN_DELTAS",
  inputSpentRaw:spent.toString(),outputReceivedRaw:received.toString(),slot:tx.slot};
 }
+
+/** A posted quote is not proof a user's minimum was met.
+ * Only compare after an independently observed SPL output amount exists.
+ */
+export function assessObservedMinimum(actualOutputRaw,minimumOutputRaw){
+ if(actualOutputRaw==null || minimumOutputRaw==null)return "not-assessable";
+ if(!validRaw(actualOutputRaw)||!validRaw(minimumOutputRaw))return "not-assessable";
+ return BigInt(actualOutputRaw)<BigInt(minimumOutputRaw)?"below-minimum":"met";
+}
