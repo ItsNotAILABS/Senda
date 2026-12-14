@@ -5,7 +5,7 @@
 const ACTIONS=Object.freeze([
  "catalog.list","liquify.markets","liquify.rails","liquify.compare",
  "events.markets","events.market","parralax.research",
- "payments.usdc.request","agents.capabilities"
+ "payments.usdc.request","payments.usdc.verify","agents.capabilities"
 ]);
 export function createSendaServicesClient({
  origin,serviceToken,fetchImpl=globalThis.fetch,timeoutMs=10000,allowLocal=false
@@ -50,6 +50,7 @@ export function createSendaServicesClient({
   event:ticker=>call("events.market",{ticker}),
   research:(requestId,instrument,horizon="1d")=>call("parralax.research",{requestId,instrument,horizon}),
   prepareUsdc:(to,cents,memo="")=>call("payments.usdc.request",{to,cents,memo}),
+  verifyUsdc:(to,cents,reference,signature)=>call("payments.usdc.verify",{to,cents,reference,signature}),
   agentCapabilities:()=>call("agents.capabilities")
  });
 }
