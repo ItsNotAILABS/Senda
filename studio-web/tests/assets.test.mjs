@@ -8,3 +8,6 @@ test('cache-only worker settings match Transformers.js local loading contract',(
 
 import {cpuPack} from '../ui/model-assets.mjs';
 test('larger model caches are separate and unknown packages rejected',async()=>{const c=fixture(),id='smollm2-360m-onnx-q8-cpu';await downloadAssets(c,{id,fetcher:async()=>new Response('fixture')});assert.equal((await inspectAssets(c,id)).complete,true);assert.equal((await inspectAssets(c)).complete,false);assert.equal(cpuPack('qwen2.5-0.5b-onnx-q8-cpu').mb,512);assert.throws(()=>cpuPack('unknown'))});
+
+import {filesFor} from '../ui/model-assets.mjs';
+test('Q4 uses its exact model asset',()=>{assert.ok(filesFor('smollm2-1.7b-onnx-q4-cpu').includes('onnx/model_q4.onnx'));assert.ok(filesFor('qwen2.5-1.5b-onnx-q8-cpu').includes('onnx/model_quantized.onnx'))});

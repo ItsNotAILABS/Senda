@@ -1,0 +1,35 @@
+{
+  "name": "ventures-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test runtime.test.cjs",
+    "dist": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "39.2.7",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "app.ventures.desktop",
+    "productName": "Ventures Desktop",
+    "files": [
+      "*.cjs",
+      "index.html",
+      "renderer.js",
+      "style.css",
+      "profile.json"
+    ],
+    "mac": {
+      "target": "dmg"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}

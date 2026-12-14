@@ -29,3 +29,6 @@ Set allowLocalModels=true and allowRemoteModels=false for cache-only sessions, a
 
 ## 0.6.6 Mobile capacity tiers
 Explicit 135M, 360M and Qwen 0.5B CPU options using actual q8 ONNX packages. Separate per-repository cache checks and manual activation. Larger models use a conservative 768 prompt token cap and retain crash recovery. No automatic allocations. Real device memory and inference remain unverified; published model weight sizes are not runtime RAM estimates.
+
+## 0.7 desktop and mobile capacity
+Experimental 1.7B Q4 SmolLM2 and 1.5B Q8 Qwen browser CPU packages; manual activation, separate cache, conservative prompt limit, no automatic reload. Desktop Electron source bundles use a separately installed Ollama local runtime, selected model profile, persistent disk storage, streaming chat, model pull and stop. No compiled installers or target-device inference certified.

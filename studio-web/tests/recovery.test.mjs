@@ -3,3 +3,5 @@ test('mobile guard catches iPhone and desktop-mode iPad and blocks heavy models'
 test('crash marker survives runtime restart until cleared explicitly',()=>{const m=new Map(),s={getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};markRuntime(s,'a','load');assert.equal(readInterrupted(s).id,'a');clearRuntime(s,'b');assert.equal(readInterrupted(s).id,'a');clearRuntime(s,'a');assert.equal(readInterrupted(s),null)});
 
 test('mobile accepts explicit larger CPU lanes but keeps GPU guard',()=>{for(const modelId of ['smollm2-360m-onnx-q8-cpu','qwen2.5-0.5b-onnx-q8-cpu'])assert.equal(loadPolicy({mobile:true,backend:'cpu',modelId}),'allow');assert.equal(loadPolicy({mobile:true,backend:'cpu',modelId:'unknown'}),'desktop-only')});
+
+test('large mobile CPU remains explicit',()=>{assert.equal(loadPolicy({mobile:true,backend:'cpu',modelId:'smollm2-1.7b-onnx-q4-cpu'}),'allow')});

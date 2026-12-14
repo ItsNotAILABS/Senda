@@ -10,3 +10,5 @@ const manifest={id:'/',name:'Ventures Intelligence Studio',short_name:'Ventures'
 const assets=['/','/index.html','/manifest.webmanifest','/icon-192.png','/icon-512.png',...['studio.js','worker.js','cpu-worker.js','studio.css'].map(p=>web+'/'+p)];await writeFile('public/sw.js',(await readFile('ui/sw.js','utf8')).replace('__CACHE_VERSION__',JSON.stringify('ventures-shell-'+version)).replace('__ASSETS__',JSON.stringify(assets)));
 
 await copyFile('media/runner.py','public/media-runner.py');await copyFile('media/setup.txt','public/media-setup.txt');
+
+await copyFile('desktop/download.html','public/desktop.html');await copyFile('desktop/download.css','public/desktop.css');await import('./desktop/package-bundles.mjs');
