@@ -2,7 +2,7 @@
 /** Private Senda developer CLI. Never signs a transaction or stores secrets. */
 import {createSendaServicesClient} from "../sdk/client.mjs";
 const [command,sub,...args]=process.argv.slice(2);
-const usage="Usage: senda catalog | markets [search] | rails <marketId> | compare <inMint> <outMint> <rawAmount> | cyber <input> <output> <rawAmount> <gasWei> [bps] | events [query] | event <ticker> | agent | pay-request <recipient> <cents> [memo]";
+const usage="Usage: senda catalog | markets [search] | rails <marketId> | compare <inMint> <outMint> <rawAmount> | cyber <input> <output> <rawAmount> <auto|gasWei> [bps] | events [query] | event <ticker> | agent | pay-request <recipient> <cents> [memo]";
 async function main(){
  if(!command||["-h","--help","help"].includes(command)){process.stdout.write(usage+"\n");return;}
  const client=createSendaServicesClient({

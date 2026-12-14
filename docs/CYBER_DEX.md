@@ -6,3 +6,5 @@ Run node --test scripts/cyber-dex.test.mjs for local fixtures; fixture tests are
 
 ## Agent service gateway
 `cyber.compare` is a quote-only action with independent `cyber:quote` scope, subject to the existing PostgreSQL admission, quota and audit path. Existing credentials do not automatically gain this new scope. CLI: `node services/senda-gateway/bin/senda.mjs cyber USDC WETH 100000000 10000000000 50`. No signing or execution authority. The output uses the same validation as the Liquify panel.
+
+Automatic gas estimates: enter `auto` (default) in the panel or use `cyber USDC WETH 100000000 auto 50` in the CLI. The upstream must identify `eth_gasPrice` as its source; explicit wei assumptions remain supported. The response still excludes approval gas and is not executable.

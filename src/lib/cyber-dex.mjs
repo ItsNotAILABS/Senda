@@ -4,12 +4,15 @@ const u=(v,bits=256)=>{if(typeof v!=="string"||!/^[1-9][0-9]{0,77}$/.test(v)||Bi
 const count=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
 export function validateCyberRequest(x){
  if(!x||!Object.hasOwn(TOKENS,x.input)||!Object.hasOwn(TOKENS,x.output)||x.input===x.output||!Number.isInteger(x.slippageBps)||x.slippageBps<1||x.slippageBps>100)throw Error("Invalid Ethereum quote request");
- u(x.amount);u(x.gasPriceWei,64);
+ u(x.amount);if(x.gasPriceWei!=="auto")u(x.gasPriceWei,64);
  return {input:x.input,output:x.output,amount:x.amount,slippageBps:x.slippageBps,gasPriceWei:x.gasPriceWei};
 }
 export function validateCyberQuote(raw,request,now=Math.floor(Date.now()/1000)){
  const x=validateCyberRequest(request),q=raw?.baseline;
- if(!q||q.chainId!==1||q.input!==x.input||q.output!==x.output||q.amountIn!==x.amount||q.slippageBps!==x.slippageBps||raw.executable!==false||raw.assumedGasPriceWei!==x.gasPriceWei||!/^0x[0-9a-f]+$/i.test(q.block)||!/^0x[0-9a-f]{64}$/i.test(q.blockHash)||!Number.isSafeInteger(q.observedAt)||q.observedAt>now+5||q.observedAt<now-20||q.expiresAt!==q.observedAt+20||q.expiresAt<=now||!count(raw.latencyMs,20000)||!Array.isArray(raw.plans)||!raw.plans.length||raw.plans.length>7||!count(q.attempted,4)||!count(q.failed,4)||q.failed>q.attempted)throw Error("Invalid or expired Ethereum quote");
+ if(!q||q.chainId!==1||q.input!==x.input||q.output!==x.output||q.amountIn!==x.amount||q.slippageBps!==x.slippageBps||raw.executable!==false||(x.gasPriceWei!=="auto"&&raw.assumedGasPriceWei!==x.gasPriceWei)||!/^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i.test(q.block)||!/^0x[0-9a-f]{64}$/i.test(q.blockHash)||!Number.isSafeInteger(q.observedAt)||q.observedAt>now+5||q.observedAt<now-20||q.expiresAt!==q.observedAt+20||q.expiresAt<=now||!count(raw.latencyMs,20000)||!Array.isArray(raw.plans)||!raw.plans.length||raw.plans.length>7||!count(q.attempted,4)||!count(q.failed,4)||q.failed>q.attempted)throw Error("Invalid or expired Ethereum quote");
+ const gasPrice=u(raw.assumedGasPriceWei,64);
+ const gasSource=raw.gasSource??"caller-assumption";
+ if(gasSource!==(x.gasPriceWei==="auto"?"eth_gasPrice":"caller-assumption"))throw Error("Gas source mismatch");
  const plans=raw.plans.map(p=>{
   if(!Array.isArray(p.legs)||p.legs.length<1||p.legs.length>2)throw Error("Invalid route legs");
   let input=0n,out=0n,min=0n;const seen=new Set();
@@ -22,13 +25,13 @@ export function validateCyberQuote(raw,request,now=Math.floor(Date.now()/1000)){
   });
   if(input!==u(x.amount)||out!==u(p.amountOut)||min!==u(p.minOut))throw Error("Route conservation failed");
   const gas=p.legs.length===2?340000:150000+(p.legs[0].path.length-2)*65000;
-  if(p.estimatedGasUnits!==gas||u(p.estimatedGasCostWei)!==BigInt(gas)*u(x.gasPriceWei,64))throw Error("Gas estimate mismatch");
+  if(p.estimatedGasUnits!==gas||u(p.estimatedGasCostWei)!==BigInt(gas)*gasPrice)throw Error("Gas estimate mismatch");
   const net=out-BigInt(p.estimatedGasCostWei);
   if(x.output==="WETH"&&p.estimatedNetWeth!==net.toString())throw Error("Net output mismatch");
   return {legs,amountOut:p.amountOut,minOut:p.minOut,estimatedGasUnits:gas,estimatedGasCostWei:p.estimatedGasCostWei,...(x.output==="WETH"?{estimatedNetWeth:net.toString()}:{})};
  });
  plans.sort((a,b)=>{const left=BigInt(a.estimatedNetWeth??a.amountOut),right=BigInt(b.estimatedNetWeth??b.amountOut);return left>right?-1:left<right?1:0;});
- return {schema:"senda.cyber.quote.v1",chainId:1,input:x.input,output:x.output,amountIn:x.amount,block:q.block,blockHash:q.blockHash,observedAt:q.observedAt,expiresAt:q.expiresAt,latencyMs:raw.latencyMs,ranking:x.output==="WETH"?"estimated net WETH":"gross output; gas separate",plans,executionEnabled:false};
+ return {schema:"senda.cyber.quote.v1",chainId:1,input:x.input,output:x.output,amountIn:x.amount,block:q.block,blockHash:q.blockHash,observedAt:q.observedAt,expiresAt:q.expiresAt,latencyMs:raw.latencyMs,gasPriceWei:gasPrice.toString(),gasSource,ranking:x.output==="WETH"?"estimated net WETH":"gross output; gas separate",plans,executionEnabled:false};
 }
 export async function fetchCyberQuote(input,{env=process.env,request=fetch,now=()=>Math.floor(Date.now()/1000)}={}){
  const x=validateCyberRequest(input);
