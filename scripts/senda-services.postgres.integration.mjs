@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import pg from "pg";
 import { handleService } from "../services/senda-gateway/handler.mjs";
+import { setCommercialPlan } from "../services/senda-gateway/commercial.mjs";
 import { hashServiceKey } from "../services/senda-gateway/core.mjs";
 import { createServiceCredential, revokeServiceCredential } from "../services/senda-gateway/provision.mjs";
 
@@ -44,10 +45,11 @@ before(async () => {
   const [{ n }] = await aq("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='public'");
   assert.equal(n, 0, "Require a fresh disposable database, never reset an existing database");
   await aq(await readFile(new URL("../migrations/0012_senda_service_gateway.sql", import.meta.url), "utf8"));
+  await aq(await readFile(new URL("../migrations/0013_senda_gateway_admission.sql", import.meta.url), "utf8"));
+  await aq(await readFile(new URL("../migrations/0023_senda_commercial_api.sql", import.meta.url), "utf8"));
   await aq("CREATE ROLE gateway_it_runtime LOGIN PASSWORD 'integration-only-runtime'");
   await aq("GRANT USAGE ON SCHEMA public TO gateway_it_runtime");
-  await aq("GRANT SELECT ON senda_service_credentials TO gateway_it_runtime");
-  await aq("GRANT SELECT,INSERT,UPDATE ON senda_service_quota TO gateway_it_runtime");
+  await aq("GRANT EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer), public.senda_gateway_usage(text) TO gateway_it_runtime");
   await aq("GRANT INSERT ON senda_service_audit TO gateway_it_runtime");
   await aq("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO gateway_it_runtime");
   a = runtime(); b = runtime();
@@ -136,11 +138,11 @@ test("expiry enforced by PostgreSQL clock across pools", async () => {
 
 test("database permission failures fail closed; restore and reconnect", async () => {
   const key = await issue("tenant-recovery");
-  await aq("REVOKE SELECT ON senda_service_credentials FROM gateway_it_runtime");
+  await aq("REVOKE EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer) FROM gateway_it_runtime");
   try {
     assertError(await call(a,key),503,"AUTH_STORE_UNAVAILABLE");
     assert.equal((await quota(key)).length,0);
-  } finally { await aq("GRANT SELECT ON senda_service_credentials TO gateway_it_runtime"); }
+  } finally { await aq("GRANT EXECUTE ON FUNCTION public.senda_gateway_admit(text,text,integer) TO gateway_it_runtime"); }
   await aq("REVOKE INSERT ON senda_service_audit FROM gateway_it_runtime");
   try {
     assertError(await call(b,key),503,"AUDIT_UNAVAILABLE");
@@ -175,4 +177,33 @@ test("gateway remains disabled without explicit test-local enablement", async ()
   const response = await handleService(new Request("http://127.0.0.1/api/services",{method:"POST"}), {env:{}});
   assert.equal(response.status,503);
   assert.equal((await response.json()).code,"SERVICE_DISABLED");
+});
+
+test("commercial quota shared across keys, usage isolated, suspension and downgrade",async()=>{
+ await setCommercialPlan(aq,{tenantId:"commercial-alpha",monthlyLimit:12,active:true});
+ await setCommercialPlan(aq,{tenantId:"commercial-beta",monthlyLimit:5,active:true});
+ const one=await issue("commercial-alpha",["catalog:read","usage:read"]);
+ const two=await issue("commercial-alpha",["catalog:read","usage:read"]);
+ const other=await issue("commercial-beta",["catalog:read","usage:read"]);
+ const result=await Promise.all(Array.from({length:24},(_,i)=>call(i%2?a:b,i%2?one:two)));
+ assert.equal(result.filter(x=>x.status===200).length,12);
+ assert.equal(result.filter(x=>x.status===429&&x.body.code==="MONTHLY_QUOTA_EXCEEDED").length,12);
+ assertOk(await call(a,other));
+ for(const key of [one,two]){
+  const u=await call(b,key,"usage.current");assertOk(u);
+  assert.equal(u.body.data.admitted,12);assert.equal(u.body.data.remaining,0);
+ }
+ const u=await call(a,other,"usage.current");assertOk(u);
+ assert.equal(u.body.data.admitted,1);assert.equal(u.body.data.remaining,4);
+ assertError(await call(a,other,"usage.current",{tenantId:"commercial-alpha"}),400,"UNSUPPORTED_INPUT");
+ await assert.rejects(rows(a)("SELECT * FROM public.senda_api_monthly_usage"),e=>e.code==="42501");
+ await setCommercialPlan(aq,{tenantId:"commercial-alpha",monthlyLimit:5,active:true});
+ assertError(await call(a,one),429,"MONTHLY_QUOTA_EXCEEDED");
+ await setCommercialPlan(aq,{tenantId:"commercial-alpha",monthlyLimit:20,active:false});
+ assertError(await call(a,two),403,"PLAN_SUSPENDED");
+ assert.equal((await call(b,one,"usage.current")).body.data.active,false);
+ await setCommercialPlan(aq,{tenantId:"commercial-alpha",monthlyLimit:20,active:true});
+ assertOk(await call(a,two));
+ assert.equal((await call(b,one,"usage.current")).body.data.admitted,13);
+ console.log("Commercial receipt: 24 concurrent requests, 12 admitted across two keys; isolated usage and suspension verified");
 });

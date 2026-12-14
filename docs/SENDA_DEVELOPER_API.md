@@ -19,3 +19,5 @@ Quota semantics: each admitted non-usage request counts once, including provider
 Errors: 401 invalid/expired/revoked credential, 403 scope or plan suspension, 429 minute/monthly cap, 503 unavailable provider/store/audit. No automatic retry on ambiguous outcomes; callers should back off and use requestId for support.
 
 Source release only until real PostgreSQL migration/concurrency tests, full application build, provider smoke tests, ingress controls and production configuration pass. No live customer onboarding or fees have been enabled.
+
+External developers can use the static developer quickstart at /developers/index.html and the OpenAPI 3.1 contract at /developers/openapi.json after deployment. The existing PostgreSQL integration suite now applies both the admission and commercial migrations, uses function-only grants, and checks cross-key quotas, suspension and tenant isolation.

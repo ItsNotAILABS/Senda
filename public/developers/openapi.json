@@ -1,0 +1,806 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SENDA Developer API",
+    "version": "1.0.0",
+    "description": "Source candidate; deployment, provider availability and commercial access are not certified. Server-only bearer keys. Read, quote and unsigned payment preparation; no custody, execution or settlement."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/services": {
+      "post": {
+        "operationId": "callService",
+        "security": [
+          {
+            "serviceKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "catalog.list"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {},
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "usage.current"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {},
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "liquify.markets"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "region": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "liquify.rails"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "marketId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 30
+                          }
+                        },
+                        "required": [
+                          "marketId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "liquify.compare"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "inputMint": {
+                            "type": "string",
+                            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                          },
+                          "outputMint": {
+                            "type": "string",
+                            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                          },
+                          "amountRaw": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,12}$"
+                          }
+                        },
+                        "required": [
+                          "inputMint",
+                          "outputMint",
+                          "amountRaw"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "cyber.compare"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "input": {
+                            "enum": [
+                              "WETH",
+                              "USDC",
+                              "DAI"
+                            ]
+                          },
+                          "output": {
+                            "enum": [
+                              "WETH",
+                              "USDC",
+                              "DAI"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,77}$",
+                            "description": "Integer token base units, never a decimal number."
+                          },
+                          "slippageBps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                          },
+                          "gasPriceWei": {
+                            "type": "string",
+                            "pattern": "^(auto|[1-9][0-9]{0,19})$"
+                          }
+                        },
+                        "required": [
+                          "input",
+                          "output",
+                          "amount",
+                          "slippageBps",
+                          "gasPriceWei"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "events.markets"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "events.market"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "ticker": {
+                            "type": "string",
+                            "pattern": "^[A-Z0-9][A-Z0-9._-]{2,119}$"
+                          }
+                        },
+                        "required": [
+                          "ticker"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "parralax.research"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "requestId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "instrument": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "horizon": {
+                            "enum": [
+                              "1h",
+                              "1d",
+                              "7d",
+                              "30d"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "requestId",
+                          "instrument",
+                          "horizon"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "payments.usdc.request"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "to": {
+                            "type": "string",
+                            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                          },
+                          "cents": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000000
+                          },
+                          "reference": {
+                            "type": "string",
+                            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                          },
+                          "memo": {
+                            "type": "string",
+                            "maxLength": 80
+                          }
+                        },
+                        "required": [
+                          "to",
+                          "cents"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "agents.capabilities"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {},
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "markets.quote"
+                      },
+                      "args": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "network": {
+                                "const": "solana-mainnet"
+                              },
+                              "quote": {
+                                "type": "object",
+                                "properties": {
+                                  "inputMint": {
+                                    "type": "string",
+                                    "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                                  },
+                                  "outputMint": {
+                                    "type": "string",
+                                    "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                                  },
+                                  "amountRaw": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{0,12}$"
+                                  }
+                                },
+                                "required": [
+                                  "inputMint",
+                                  "outputMint",
+                                  "amountRaw"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "network",
+                              "quote"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "network": {
+                                "const": "ethereum-mainnet"
+                              },
+                              "quote": {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "enum": [
+                                      "WETH",
+                                      "USDC",
+                                      "DAI"
+                                    ]
+                                  },
+                                  "output": {
+                                    "enum": [
+                                      "WETH",
+                                      "USDC",
+                                      "DAI"
+                                    ]
+                                  },
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^[1-9][0-9]{0,77}$",
+                                    "description": "Integer token base units, never a decimal number."
+                                  },
+                                  "slippageBps": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100
+                                  },
+                                  "gasPriceWei": {
+                                    "type": "string",
+                                    "pattern": "^(auto|[1-9][0-9]{0,19})$"
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "output",
+                                  "amount",
+                                  "slippageBps",
+                                  "gasPriceWei"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "network",
+                              "quote"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "examples": {
+                "ethereumQuote": {
+                  "value": {
+                    "action": "markets.quote",
+                    "args": {
+                      "network": "ethereum-mainnet",
+                      "quote": {
+                        "input": "USDC",
+                        "output": "WETH",
+                        "amount": "100000000",
+                        "slippageBps": 50,
+                        "gasPriceWei": "auto"
+                      }
+                    }
+                  }
+                },
+                "usage": {
+                  "value": {
+                    "action": "usage.current",
+                    "args": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Audited response; no financial execution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "schema": {
+                      "const": "senda.services.response.v1"
+                    },
+                    "action": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "data": {},
+                    "financialExecution": {
+                      "const": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "schema",
+                    "action",
+                    "requestId",
+                    "data",
+                    "financialExecution"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or revoked key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope denied or plan suspended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown action or usage not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate or monthly quota exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Invalid upstream response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceKey": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
