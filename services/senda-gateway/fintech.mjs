@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {calculate} from './finance-contract.mjs';
 const ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 export const USDC='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -116,3 +116,29 @@ export async function pathCatalog({env={},request=fetch}={}){
  return {network:'devnet',program,slot:slot(data.slot),markets,source:'configured-path-registry',independentlyVerified:false,executionEnabled:false};
 }
 export const treasuryAllocation=x=>calculate('allocation',x);
+
+export async function verifyArtifact(x,{env={},request=fetch}={}){
+ shape(x,['service','sha256']);const service=address(x.service);
+ if(typeof x.sha256!=='string'||!/^[a-f0-9]{64}$/.test(x.sha256))throw Error('Invalid artifact digest');
+ const catalog=await releaseCatalog({env,request});
+ const release=catalog.releases.find(v=>v.service===service&&v.sha256===x.sha256);
+ if(!release)throw Error('Release not found or digest mismatch');
+ const origin=https(env.SENDA_COMPUTE_ORIGIN,true);
+ const r=await request(new URL('/v1/services/'+service+'/artifact',origin),{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(7000)});
+ if(!r.ok||!r.body)throw Error('Artifact unavailable');
+ const reader=r.body.getReader(),chunks=[];let size=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>262144)throw Error('Artifact too large');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
+ const bytes=Buffer.concat(chunks),digest=createHash('sha256').update(bytes).digest('hex');
+ if(digest!==release.sha256||!WebAssembly.validate(bytes))throw Error('Artifact integrity mismatch');
+ return {service,program:release.program,sha256:digest,bytes:size,artifactVerified:true,chainVerified:false,executionEnabled:false};
+}
+export async function perpDepth(x,{env={},request=fetch,now=Date.now()}={}){
+ shape(x,['coin']);if(!['BTC','ETH','SOL'].includes(x.coin))throw Error('Unsupported symbol');
+ if(env.SENDA_CYBER_ENABLED!=='true'||!env.SENDA_CYBER_KEY)throw Error('CYBER not configured');
+ const url=new URL('/v1/book',https(env.SENDA_CYBER_ORIGIN,true));url.searchParams.set('coin',x.coin);
+ const b=await boundedJson(url,{headers:{'X-Cyber-Key':env.SENDA_CYBER_KEY,accept:'application/json'}},request,32768);
+ if(b?.coin!==x.coin||!Number.isSafeInteger(b.time)||b.time<now-30000||b.time>now+5000||!Array.isArray(b.levels)||b.levels.length!==2)throw Error('Invalid or stale book');
+ const decimal=v=>{if(typeof v!=='string'||!/^[0-9]{1,24}(\.[0-9]{1,18})?$/.test(v)||!/[1-9]/.test(v))throw Error('Invalid decimal');return v;};
+ const levels=b.levels.map(rows=>{if(!Array.isArray(rows)||rows.length>20)throw Error('Invalid depth');return rows.map(v=>{if(!Number.isSafeInteger(v.n)||v.n<1)throw Error('Invalid count');return {price:decimal(v.px),size:decimal(v.sz),orders:v.n};});});
+ return {coin:x.coin,venue:'Hyperliquid',observedAt:b.time,bids:levels[0],asks:levels[1],kind:'reference-perpetual-depth',executionEnabled:false};
+}

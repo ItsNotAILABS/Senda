@@ -4,6 +4,8 @@
  */
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS} from "../../src/lib/liquify-global.mjs";
 export const ACTIONS=Object.freeze({
+  "compute.verify":{scope:"compute:read",mode:"artifact-verification",product:"compute"},
+  "markets.perps":{scope:"perps:read",mode:"reference-depth",product:"trade"},
   "wallet.balance":{"scope":"wallet:read","mode":"chain-read","product":"wallet"},
   "payments.usdc.verify":{"scope":"payments:verify","mode":"chain-evidence","product":"pay"},
   "global.corridors":{"scope":"global:read","mode":"research-only","product":"global"},

@@ -6,7 +6,7 @@ import {fetchCyberQuote,validateCyberRequest} from "../../src/lib/cyber-dex.mjs"
 import {readCommercialUsage} from "./commercial.mjs";
 import {calculate} from "./finance-contract.mjs";
 import {financeService} from "./finance-provider.mjs";
-import {walletBalance,paymentVerify,validateWallet,validatePayment,riskExposure,releaseCatalog,pathCatalog,treasuryAllocation} from "./fintech.mjs";
+import {walletBalance,paymentVerify,validateWallet,validatePayment,riskExposure,releaseCatalog,pathCatalog,treasuryAllocation,verifyArtifact,perpDepth} from "./fintech.mjs";
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
@@ -78,6 +78,11 @@ export async function authorizeService({query,token,scope,limit=60}){
 }
 export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch,query,principal}={}){
  const x=object(args);
+ if(action==="compute.verify"||action==="markets.perps"){
+  const q=exactKeys(x,action==="compute.verify"?["service","sha256"]:["coin"]);
+  try{return await (action==="compute.verify"?verifyArtifact:perpDepth)(q,{env,request:fetchImpl});}
+  catch{throw new SendaGatewayError(503,"PROVIDER_EVIDENCE_UNAVAILABLE");}
+ }
  if(action==="wallet.balance"||action==="payments.usdc.verify"){
   try{action==="wallet.balance"?validateWallet(args):validatePayment(args);}catch{throw new SendaGatewayError(400,"INVALID_FINTECH_INPUT");}
   try{return await (action==="wallet.balance"?walletBalance:paymentVerify)(args,{env,request:fetchImpl});}

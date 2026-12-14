@@ -815,6 +815,66 @@
                       "args"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "compute.verify"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "service": {
+                            "type": "string",
+                            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          }
+                        },
+                        "required": [
+                          "service",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "markets.perps"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "coin": {
+                            "enum": [
+                              "BTC",
+                              "ETH",
+                              "SOL"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "coin"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               },
