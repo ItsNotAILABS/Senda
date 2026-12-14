@@ -5,6 +5,7 @@
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
+import {verifySolanaPayReference} from "./solana-pay-proof.mjs";
 import {createSendaEventClient} from "../event-intelligence/sdk/client.mjs";
 import {createFinanceClient} from "../../integrations/parralax-finance/client.mjs";
 
@@ -148,6 +149,21 @@ export async function dispatchService(action,args,{env={},fetchImpl=globalThis.f
    cents:q.cents,recipient:to,
    uri:buildUsdcPayLink({to,cents:q.cents,mint:USDC,memo:q.memo??"",reference:q.reference}),
    signed:false,submitted:false,settled:false};
+ }
+ if(action==="payments.usdc.verify"){
+  const q=exactKeys(x,["to","cents","reference","signature"]);
+  const to=address(q.to),reference=address(q.reference);
+  if(typeof q.signature!=="string"||!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(q.signature))
+   throw new SendaGatewayError(400,"INVALID_TRANSACTION_SIGNATURE");
+  if(!Number.isSafeInteger(q.cents)||q.cents<1||q.cents>1000000)
+   throw new SendaGatewayError(400,"INVALID_PAYMENT_AMOUNT");
+  if(env.SENDA_PAYMENT_PROOF_ENABLED!=="true"||!env.SENDA_SOLANA_RPC_URL)
+   throw new SendaGatewayError(503,"PAYMENT_PROOF_NOT_CONFIGURED");
+  // Merchant invoice settlement and USDC credit are deliberately OUT of scope.
+  // Credentials must be server-controlled; callers cannot supply arbitrary RPC hosts.
+  return verifySolanaPayReference({reference,recipient:to,cents:q.cents,signature:q.signature},{
+   endpoint:env.SENDA_SOLANA_RPC_URL,fetchImpl
+  });
  }
  if(action==="agents.capabilities"){
   exactKeys(x,[]);
