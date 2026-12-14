@@ -21,7 +21,7 @@ test("Liquify real PostgreSQL: concurrency, account isolation, signature uniquen
  const {Pool,Client}=await import("pg");
  const parsed=new URL(databaseUrl);
  const dbName=decodeURIComponent(parsed.pathname.slice(1));
- if(!/(test|sandbox|ci)/i.test(dbName))throw Error("Refusing to run against a non-test database");
+ if(!/(^|[_-])(test|sandbox|ci)([_-]|$)/i.test(dbName))throw Error("Refusing to run against a database without an explicit isolated test/ci/sandbox name");
  const namespace="liq_test_"+randomBytes(6).toString("hex");
  const admin=new Client({connectionString:databaseUrl});
  await admin.connect();
