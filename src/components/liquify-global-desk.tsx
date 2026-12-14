@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {Link} from "@tanstack/react-router";
 import {ArrowRight,Globe2,Search,ShieldCheck,ExternalLink} from "lucide-react";
+import {CyberDexDesk} from "@/components/cyber-dex-desk";
 import {CorridorCard} from "@/components/corridor-card";
 import {LiquifyCurve} from "@/components/liquify-curve";
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS,LIQUIFY_PRODUCTS,listMarkets,railsForMarket,classifyPath} from "@/lib/liquify-global.mjs";
@@ -27,6 +28,7 @@ export function LiquifyGlobalDesk(){
    <div className="mt-6 grid gap-2 md:grid-cols-4">{LIQUIFY_PRODUCTS.map(x=><Link key={x.id} to={x.path as "/invest"} className={`rounded-xl border p-3 transition hover:border-cyan-300/50 ${x.id==="liquify"?"border-cyan-300/35 bg-cyan-300/10":"border-white/10 bg-white/[.03]"}`}><p className="text-sm font-semibold">{x.name}</p><p className="mt-1 text-[11px] text-white/45">{x.promise}</p></Link>)}</div>
   </section>
   <CorridorCard />
+  <CyberDexDesk />
   <section className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,.9fr)]">
    <div className="rounded-[22px] border border-white/10 bg-[#0c1523] p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-mono text-[11px] text-cyan-300">INTERNATIONAL DISCOVERY</p><h2 className="mt-1 text-xl font-semibold">{LIQUIFY_MARKETS.length} researched market groups</h2></div><Globe2 className="size-6 text-cyan-300"/></div>

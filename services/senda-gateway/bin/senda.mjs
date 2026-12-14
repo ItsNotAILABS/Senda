@@ -2,7 +2,7 @@
 /** Private Senda developer CLI. Never signs a transaction or stores secrets. */
 import {createSendaServicesClient} from "../sdk/client.mjs";
 const [command,sub,...args]=process.argv.slice(2);
-const usage="Usage: senda catalog | markets [search] | rails <marketId> | compare <inMint> <outMint> <rawAmount> | events [query] | event <ticker> | agent | pay-request <recipient> <cents> [memo]";
+const usage="Usage: senda usage | catalog | markets [search] | rails <marketId> | compare <inMint> <outMint> <rawAmount> | cyber <input> <output> <rawAmount> <auto|gasWei> [bps] | events [query] | event <ticker> | agent | pay-request <recipient> <cents> [memo]";
 async function main(){
  if(!command||["-h","--help","help"].includes(command)){process.stdout.write(usage+"\n");return;}
  const client=createSendaServicesClient({
@@ -11,10 +11,12 @@ async function main(){
   allowLocal:process.env.SENDA_ALLOW_LOCAL==="true"
  });
  let result;
- if(command==="catalog")result=await client.catalog();
+ if(command==="usage")result=await client.usage();
+ else if(command==="catalog")result=await client.catalog();
  else if(command==="markets")result=await client.markets({query:sub??""});
  else if(command==="rails")result=await client.rails(sub);
  else if(command==="compare")result=await client.compare(sub,args[0],args[1]);
+ else if(command==="cyber")result=await client.cyberCompare({input:sub,output:args[0],amount:args[1],gasPriceWei:args[2],slippageBps:Number(args[3]??50)});
  else if(command==="events")result=await client.events({query:sub??""});
  else if(command==="event")result=await client.event(sub);
  else if(command==="agent")result=await client.agentCapabilities();

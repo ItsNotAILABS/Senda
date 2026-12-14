@@ -3,7 +3,10 @@
  * browser bundles. It only calls /api/services and cannot broadcast funds.
  */
 const ACTIONS=Object.freeze([
- "catalog.list","liquify.markets","liquify.rails","liquify.compare",
+ "payments.invoice.create","payments.invoice.get","payments.invoice.reconcile",
+ "compute.verify","markets.perps",
+ "wallet.balance","payments.usdc.verify","global.corridors","markets.paths","treasury.allocate","compute.releases","risk.exposure",
+ "finance.calculate","usage.current","markets.quote","catalog.list","liquify.markets","liquify.rails","liquify.compare","cyber.compare",
  "events.markets","events.market","parralax.research",
  "payments.usdc.request","agents.capabilities"
 ]);
@@ -42,10 +45,26 @@ export function createSendaServicesClient({
  }
  return Object.freeze({
   call,
+  createInvoice:args=>call('payments.invoice.create',args),
+  invoice:invoiceId=>call('payments.invoice.get',{invoiceId}),
+  reconcileInvoice:(invoiceId,signature)=>call('payments.invoice.reconcile',{invoiceId,signature}),
+  verifyArtifact:args=>call('compute.verify',args),
+  perpDepth:coin=>call('markets.perps',{coin}),
+  walletBalance:address=>call('wallet.balance',{address}),
+  verifyUsdc:args=>call('payments.usdc.verify',args),
+  corridors:marketId=>call('global.corridors',{marketId}),
+  paths:()=>call('markets.paths'),
+  allocate:args=>call('treasury.allocate',args),
+  releases:()=>call('compute.releases'),
+  exposure:args=>call('risk.exposure',args),
+  calculate:(calculation,input)=>call("finance.calculate",{calculation,input}),
+  usage:()=>call("usage.current"),
+  quote:(network,quote)=>call("markets.quote",{network,quote}),
   catalog:()=>call("catalog.list"),
   markets:(args={})=>call("liquify.markets",args),
   rails:marketId=>call("liquify.rails",{marketId}),
   compare:(inputMint,outputMint,amountRaw)=>call("liquify.compare",{inputMint,outputMint,amountRaw}),
+  cyberCompare:args=>call("cyber.compare",args),
   events:(args={})=>call("events.markets",args),
   event:ticker=>call("events.market",{ticker}),
   research:(requestId,instrument,horizon="1d")=>call("parralax.research",{requestId,instrument,horizon}),

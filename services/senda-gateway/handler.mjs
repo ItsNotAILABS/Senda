@@ -35,7 +35,7 @@ export async function handleService(request,{env=process.env,queryFactory,dispat
  }catch(e){return json(e instanceof SendaGatewayError?e.status:503,
   {ok:false,code:e instanceof SendaGatewayError?e.code:"AUTH_STORE_UNAVAILABLE",requestId});}
  const start=now();let data,status=200,code="OK";
- try{data=await dispatch(body.action,body.args,{env,tenantId:principal.tenantId});}
+ try{data=await dispatch(body.action,body.args,{env,tenantId:principal.tenantId,query,principal});}
  catch(e){status=e instanceof SendaGatewayError?e.status:503;code=e instanceof SendaGatewayError?e.code:"UPSTREAM_UNAVAILABLE";}
  try{await query("INSERT INTO senda_service_audit (tenant_id,key_suffix,action,request_id,result_code,elapsed_ms) VALUES ($1,$2,$3,$4,$5,$6)",
   [principal.tenantId,principal.keyHash.slice(-12),body.action,requestId,code,Math.min(120000,Math.max(0,Math.trunc(now()-start)))]);}
