@@ -20,12 +20,16 @@ test("nonce allocation uses atomic upsert, hashes API key and returns decimal va
 test("worker never performs lookup without durable approved intent link",async()=>{
  const executed=[];
  const pool={async connect(){
-  return {query:async(sql)=>{
+  return {query:async(sql,args)=>{
    if(sql==="BEGIN"||sql==="COMMIT")return {rows:[]};
-   if(sql.includes("WITH picked"))return {rows:[{
+   if(sql.includes("WITH picked")){
+    assert.deepEqual(args,[10,"authorized-account","withdrawal"]);
+    assert.match(sql,/WHERE account_id=\$2 AND event_type=\$3/);
+    assert.match(sql,/FOR UPDATE SKIP LOCKED/);
+    return {rows:[{
     id:"23",inbox_id:"event",account_id:"authorized-account",
     provider_id:"wid-1",event_type:"withdrawal",attempts:1
-   }]};
+   }]};}
    if(sql.includes("UPDATE bitso_business.reconciliation_outbox")){
     return {rowCount:1,rows:[{id:"23"}]};
    }
