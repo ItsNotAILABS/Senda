@@ -10,7 +10,7 @@ import {createHash} from "node:crypto";
 import {authMiddleware} from "@/lib/auth/middleware";
 import {getSql} from "@/lib/db";
 import {assertIntent,assertOrder,hashBytes,makeTicket,readTicket,chainOutcome,providerOutcome} from "@/lib/liquify-execution-core.mjs";
-import {reconcileLiquifySettlement} from "@/lib/liquify-settlement.mjs";
+import {reconcileLiquifySettlement,assessObservedMinimum} from "@/lib/liquify-settlement.mjs";
 const mint=z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
 const raw=z.string().regex(/^[1-9][0-9]{0,19}$/);
 const intent=z.object({owner:mint,inputMint:mint,outputMint:mint,amount:raw,
@@ -142,22 +142,23 @@ async function observeReceipt(userId:string,requestId:string):Promise<Receipt>{
    }else if(evidence.state==="observed")reason="TRANSACTION_SLOT_MISMATCH";
   }catch{/* A missing RPC or incomplete transaction must not become an invented fill. */}
  }
- const belowMinimum=actualOutput!=null&&entry.minimum_output_raw!=null&&
-  BigInt(actualOutput)<BigInt(entry.minimum_output_raw);
- const settlementState:Receipt["settlement"]["state"] = source?
+ const settlementVerified=Boolean(source)&&actualInput!=null&&actualOutput!=null&&
+  evidenceSlot!=null&&slot===evidenceSlot&&status==="finalized";
+ const belowMinimum=settlementVerified&&assessObservedMinimum(actualOutput,entry.minimum_output_raw)==="below-minimum";
+ const settlementState:Receipt["settlement"]["state"] = settlementVerified?
   (belowMinimum?"below-minimum":"observed"):"unavailable";
  const warning=belowMinimum?"Observed net wallet output is below the user minimum. Review the signed transaction and token balances.":
   status==="pending"?"Submission or broadcast outcome uncertain. Check chain status before trying again.":
   status==="failed"?"Transaction failed on-chain. Verify the explorer before attempting a new order.":
   status!=="finalized"?"Transaction observed, but not finalized; token settlement is not certified.":
-  !source?"Transaction finalized. Exact wallet token settlement could not yet be established.":
+  !settlementVerified?"Transaction finalized. Exact wallet token settlement could not yet be established.":
   "Finalized transaction; amounts are observed net wallet SPL token changes, not indicative Jupiter quotes.";
  return {status,signature:entry.signature,slot,router:entry.router,
   providerState:entry.provider_state,inputMint:entry.input_mint,outputMint:entry.output_mint,
   inputRaw:entry.input_raw,quotedOutputRaw:entry.quoted_output_raw,providerOutputRaw:entry.provider_output_raw,
   minimumOutputRaw:entry.minimum_output_raw,
   settlement:{state:settlementState,inputSpentRaw:actualInput,outputReceivedRaw:actualOutput,
-   slot:evidenceSlot,source,reason},network:"mainnet-beta",observedAt:new Date().toISOString(),
+   slot:settlementVerified?evidenceSlot:null,source:settlementVerified?source:null,reason:settlementVerified?reason:"NO_VERIFIABLE_FINALIZED_TOKEN_SETTLEMENT"},network:"mainnet-beta",observedAt:new Date().toISOString(),
   explorer:"https://solscan.io/tx/"+entry.signature,warning};
 }
 export const getLiquifyExecutionAvailability=createServerFn({method:"GET"}).handler(async()=>({
