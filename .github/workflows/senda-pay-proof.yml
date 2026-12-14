@@ -1,0 +1,34 @@
+name: Senda Solana Pay finalized proof
+on:
+  pull_request:
+    paths:
+      - 'services/senda-gateway/solana-pay-proof.mjs'
+      - 'services/senda-gateway/core.mjs'
+      - 'services/senda-gateway/registry.mjs'
+      - 'services/senda-gateway/sdk/client.mjs'
+      - 'services/senda-gateway/bin/senda.mjs'
+      - 'scripts/solana-pay-proof.test.mjs'
+      - 'scripts/senda-pay-gateway-proof.test.mjs'
+      - 'docs/SENDA_PAY_FINALIZED_PROOF.md'
+      - '.github/workflows/senda-pay-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install without production database migrations
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Deterministic mainnet proof, gateway and existing Solana Pay tests
+        run: node --test scripts/solana-pay-proof.test.mjs scripts/senda-pay-gateway-proof.test.mjs scripts/solana-pay-request.test.mjs scripts/senda-services.test.mjs
+      - name: Typecheck app
+        run: npm run typecheck
+      - name: Build development mode without live payment/migration writes
+        run: npm run build:dev
