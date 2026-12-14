@@ -18,3 +18,8 @@ Server-only configuration: SENDA_FINTECH_SOLANA_RPC (trusted HTTPS mainnet RPC, 
 Use catalog.list to discover scopes, usage.current to read entitlements and the developer OpenAPI contract to generate clients. All new actions are subject to the existing database admission and audit. Production gates: isolated PostgreSQL tests, full build, live RPC and provider checks, wallet recovery certification, merchant ledger and provider contracts.
 
 `compute.verify` checks configured artifact bytes against the expected release hash and WASM validation without executing; it does not attest chain registration. `markets.perps` reads CYBER's Hyperliquid reference order book for BTC/ETH/SOL with stale-data and depth checks. It is not a route to leveraged execution. See scripts/senda-fintech.test.mjs for fixture tests.
+
+
+## Verification receipt
+
+Commit 2571e37e11b55bada2e7f181a09f44680eea04e0: Node 22.16.0, `node --test scripts/senda-fintech.test.mjs` passed 6/6 on a local source mirror. Git blob hashes matched fintech.mjs (4e343d3dbe88086a2cdd39b3f851c40d1d618ddd), finance-contract.mjs (62b9c4d5adbe328f763d0802f5213cd4363cba20) and test source (aa5a6494381ec156c51507231e2c0c0a2ec8fa35). Fixture tests only. Registry, SDK and OpenAPI agree on 22 action names. Direct Git clone blocked by DNS; no full build, PostgreSQL test, RPC or provider certification. No deployment, funds or charges. Full repository probe unavailable on partial mirror.
