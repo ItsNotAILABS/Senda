@@ -4,6 +4,8 @@
  */
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS} from "../../src/lib/liquify-global.mjs";
 export const ACTIONS=Object.freeze({
+  "payments.events.list":{scope:"invoices:events",mode:"merchant-event-read",product:"pay"},
+  "payments.invoice.list":{scope:"invoices:read",mode:"merchant-read",product:"pay"},
   "payments.invoice.create":{scope:"invoices:write",mode:"unsigned-invoice",product:"pay"},
   "payments.invoice.get":{scope:"invoices:read",mode:"merchant-read",product:"pay"},
   "payments.invoice.reconcile":{scope:"invoices:reconcile",mode:"accounting-only",product:"pay"},

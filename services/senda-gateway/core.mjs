@@ -8,6 +8,7 @@ import {calculate} from "./finance-contract.mjs";
 import {financeService} from "./finance-provider.mjs";
 import {walletBalance,paymentVerify,validateWallet,validatePayment,riskExposure,releaseCatalog,pathCatalog,treasuryAllocation,verifyArtifact,perpDepth} from "./fintech.mjs";
 import {merchant,MerchantError} from './merchant.mjs';
+import {merchantHistory,HistoryError} from './merchant-history.mjs';
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
@@ -79,6 +80,10 @@ export async function authorizeService({query,token,scope,limit=60}){
 }
 export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch,query,principal}={}){
  const x=object(args);
+ if(action==="payments.events.list"||action==="payments.invoice.list"){
+  try{return await merchantHistory(action,args,{env,query,principal});}
+  catch(e){if(e instanceof HistoryError)throw new SendaGatewayError(e.status,e.code);throw e;}
+ }
  if(["payments.invoice.create","payments.invoice.get","payments.invoice.reconcile"].includes(action)){
   try{return await merchant(action,args,{env,query,principal,request:fetchImpl});}
   catch(e){if(e instanceof MerchantError)throw new SendaGatewayError(e.status,e.code);throw e;}
