@@ -5,3 +5,6 @@ test('download failure or HTML cannot report a complete cache',async()=>{const c
 
 import {cpuLoadPolicy} from '../ui/model-assets.mjs';
 test('cache-only worker settings match Transformers.js local loading contract',()=>{assert.deepEqual(cpuLoadPolicy(true),{allowLocalModels:true,allowRemoteModels:false,local_files_only:true});assert.deepEqual(cpuLoadPolicy(false),{allowLocalModels:false,allowRemoteModels:true,local_files_only:false})});
+
+import {cpuPack} from '../ui/model-assets.mjs';
+test('larger model caches are separate and unknown packages rejected',async()=>{const c=fixture(),id='smollm2-360m-onnx-q8-cpu';await downloadAssets(c,{id,fetcher:async()=>new Response('fixture')});assert.equal((await inspectAssets(c,id)).complete,true);assert.equal((await inspectAssets(c)).complete,false);assert.equal(cpuPack('qwen2.5-0.5b-onnx-q8-cpu').mb,512);assert.throws(()=>cpuPack('unknown'))});

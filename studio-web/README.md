@@ -26,3 +26,6 @@ Compact CPU files are downloaded separately into the Transformers.js 3.7.2 brows
 
 ## 0.6.5 cache-only compatibility
 Set allowLocalModels=true and allowRemoteModels=false for cache-only sessions, as required by Transformers.js 3.7.2 getModelFile. Online desktop CPU downloads retain remote mode. Verified upstream model_quantized.onnx is 137 MB plus tokenizer and configuration files. Real device inference still requires certification.
+
+## 0.6.6 Mobile capacity tiers
+Explicit 135M, 360M and Qwen 0.5B CPU options using actual q8 ONNX packages. Separate per-repository cache checks and manual activation. Larger models use a conservative 768 prompt token cap and retain crash recovery. No automatic allocations. Real device memory and inference remain unverified; published model weight sizes are not runtime RAM estimates.

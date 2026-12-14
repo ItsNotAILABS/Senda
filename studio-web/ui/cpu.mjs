@@ -1,5 +1,5 @@
 export const CPU_MODEL={model_id:'smollm2-135m-onnx-q8-cpu',name:'SmolLM2 135M · CPU',tier:'CPU / WASM',purpose:'Lightweight local inference without WebGPU',model:'https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-MHA',overrides:{context_window_size:2048},cpu:true};
-export const CPU_MODELS=[CPU_MODEL,{model_id:'qwen2.5-0.5b-onnx-q8-cpu',name:'Qwen 2.5 0.5B · CPU',model:'https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct',overrides:{context_window_size:2048},cpu:true}];
+export const CPU_MODELS=[CPU_MODEL,{model_id:'smollm2-360m-onnx-q8-cpu',name:'SmolLM2 360M · CPU',tier:'Mobile balanced',model:'https://huggingface.co/onnx-community/SmolLM2-360M-Instruct-ONNX',overrides:{context_window_size:1024},cpu:true},{model_id:'qwen2.5-0.5b-onnx-q8-cpu',name:'Qwen 2.5 0.5B · CPU',tier:'Mobile advanced',model:'https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct',overrides:{context_window_size:2048},cpu:true}];
 export function cpuEngine(worker,onProgress){
  let seq=0,pending=new Map();
  function rejectAll(e){for(const p of pending.values())p.reject(e);pending.clear()}
