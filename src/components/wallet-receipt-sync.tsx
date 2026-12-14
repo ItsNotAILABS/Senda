@@ -77,7 +77,7 @@ export function WalletReceiptSync(){
     signature:row.signature,status:row.status,slot:row.slot,delta_usdc_raw:row.delta_usdc_raw
    }))});
    setNotice(fresh?
-    "Wallet verified. Public chain activity refreshed and indexed receipts loaded.":
+    "Wallet verified. Chain activity checked; available saved receipts loaded.":
     "Wallet verified. Saved public-chain receipts loaded; live RPC refresh was unavailable.");
   }catch(e){if(currentOwner.current===owner)setError(e instanceof Error?e.message:"Unable to verify wallet receipt sync.");}
   finally{setBusy(false);}
