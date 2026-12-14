@@ -4,6 +4,8 @@
  */
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS} from "../../src/lib/liquify-global.mjs";
 export const ACTIONS=Object.freeze({
+  "usage.current":{scope:"usage:read",mode:"read-only",product:"developer"},
+  "markets.quote":{scope:"markets:quote",mode:"quote-only",product:"liquify"},
   "catalog.list":{scope:"catalog:read",mode:"read-only",product:"ecosystem"},
   "liquify.markets":{scope:"liquify:read",mode:"research-only",product:"liquify"},
   "liquify.rails":{scope:"liquify:read",mode:"research-only",product:"liquify"},

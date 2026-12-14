@@ -3,6 +3,7 @@
  * All adapters receive validated, bounded inputs; no caller-selectable origins.
  */
 import {fetchCyberQuote,validateCyberRequest} from "../../src/lib/cyber-dex.mjs";
+import {readCommercialUsage} from "./commercial.mjs";
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
@@ -65,13 +66,30 @@ export async function authorizeService({query,token,scope,limit=60}){
  const row=admitted[0];
  if(row.result_code==="UNAUTHORIZED")throw new SendaGatewayError(401,"UNAUTHORIZED");
  if(row.result_code==="SCOPE_DENIED")throw new SendaGatewayError(403,"SCOPE_DENIED");
+ if(row.result_code==="PLAN_SUSPENDED")throw new SendaGatewayError(403,"PLAN_SUSPENDED");
+ if(row.result_code==="MONTHLY_QUOTA_EXCEEDED")throw new SendaGatewayError(429,"MONTHLY_QUOTA_EXCEEDED");
  if(row.result_code==="RATE_LIMITED")throw new SendaGatewayError(429,"RATE_LIMITED");
  if(row.result_code!=="OK"||typeof row.tenant_id!=="string")
   throw new SendaGatewayError(503,"AUTH_STORE_UNAVAILABLE");
  return Object.freeze({tenantId:row.tenant_id,keyHash:hash,scope});
 }
-export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch}={}){
+export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch,query,principal}={}){
  const x=object(args);
+ if(action==="usage.current"){
+  exactKeys(x,[]);
+  if(principal?.scope!=="usage:read")throw new SendaGatewayError(403,"SCOPE_DENIED");
+  let usage;try{usage=await readCommercialUsage(query,principal.keyHash);}catch{throw new SendaGatewayError(503,"USAGE_UNAVAILABLE");}
+  if(!usage)throw new SendaGatewayError(404,"COMMERCIAL_USAGE_NOT_FOUND");
+  return usage;
+ }
+ if(action==="markets.quote"){
+  const q=exactKeys(x,["network","quote"]);
+  if(!q.quote||typeof q.quote!=="object"||Array.isArray(q.quote))throw new SendaGatewayError(400,"INVALID_QUOTE_REQUEST");
+  const target=q.network==="solana-mainnet"?"liquify.compare":q.network==="ethereum-mainnet"?"cyber.compare":null;
+  if(!target)throw new SendaGatewayError(400,"UNSUPPORTED_NETWORK");
+  const result=await dispatchService(target,q.quote,{env,fetchImpl});
+  return {network:q.network,quote:result,executionEnabled:false};
+ }
  if(action==="catalog.list"){
   exactKeys(x,[]);return catalog(env);
  }
