@@ -10,7 +10,7 @@ function check(x,keys){if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys
 function present(row){
  if(!row)throw new MerchantError(404,'INVOICE_NOT_FOUND');
  return {...row,network:'solana-mainnet',asset:'USDC',status:row.signature?'reconciled':'awaiting-payment',
-  uri:buildUsdcPayLink({to:row.recipient,cents:row.cents,mint:USDC,reference:row.reference}),
+  uri:row.signature?null:buildUsdcPayLink({to:row.recipient,cents:row.cents,mint:USDC,reference:row.reference}),
   custody:false,financialExecution:false};
 }
 export async function merchant(action,args,{env={},query,principal,request=fetch}={}){
