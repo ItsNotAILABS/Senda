@@ -51,19 +51,22 @@ export function createPostgresBitsoInboxStore(pool){
  * Each claim must have an external worker/lease expiration and failure handler.
  * This function claims only; it never marks a payout settled.
  */
-export async function claimBitsoReconciliationJobs(pool,{limit=10}={}){
+export async function claimBitsoReconciliationJobs(pool,{limit=10,accountId,eventType="withdrawal"}={}){
  if(!Number.isSafeInteger(limit)||limit<1||limit>20)throw new Error("Invalid job limit");
+ if(typeof accountId!=="string"||!accountId.trim()||accountId.length>120)throw new Error("Provider account scope required");
+ if(!["funding","withdrawal"].includes(eventType))throw new Error("Unsupported provider event type");
  const c=await pool.connect();
  try{
   await c.query("BEGIN");
   const result=await c.query(
    "WITH picked AS (SELECT id FROM bitso_business.reconciliation_outbox "+
-   "WHERE ((state='pending' AND available_at<=now()) OR (state='processing' AND lease_until<now())) ORDER BY id "+
+   "WHERE account_id=$2 AND event_type=$3 AND "+
+   "((state='pending' AND available_at<=now()) OR (state='processing' AND lease_until<now())) ORDER BY id "+
    "FOR UPDATE SKIP LOCKED LIMIT $1) "+
    "UPDATE bitso_business.reconciliation_outbox AS o SET state='processing', "+
    "claimed_at=now(),lease_until=now()+interval '60 seconds',updated_at=now(),attempts=attempts+1 FROM picked WHERE o.id=picked.id "+
    "RETURNING o.id,o.inbox_id,o.account_id,o.provider_id,o.event_type,o.attempts",
-   [limit]
+   [limit,accountId,eventType]
   );
   await c.query("COMMIT");
   return result.rows;
@@ -132,7 +135,7 @@ export async function deferBitsoReconciliation(pool,{job,reason="provider_unavai
    "UPDATE bitso_business.reconciliation_outbox "+
    "SET state=$3,last_error_code=$4,lease_until=NULL,claimed_at=NULL,"+
    "available_at=now()+($5::integer*interval '1 second'),updated_at=now() "+
-   "WHERE id=$1 AND attempts=$2 AND state='processing' RETURNING id",
+   "WHERE id=$1 AND attempts=$2 AND state='processing' AND lease_until>now() RETURNING id",
    [job.id,job.attempts,state,reason,delaySeconds]
   );
   if(result.rowCount!==1)throw new Error("Reconciliation fencing conflict");
