@@ -2,10 +2,10 @@ import {forwardRef,useEffect,useImperativeHandle,useRef,useState,type PointerEve
 import type {ChartHandle,ChartLine} from "@/components/candle-chart";
 import type {DerivBar} from "@/lib/deriv-book";
 import {viewport,zoomView,priceBounds,contiguousSegments,type View} from "@/lib/senda-chart-geometry.mjs";
-type Props={bars:DerivBar[];precision:number;levels?:number[];band?:{low:number;high:number}|null;overlays?:ChartLine[];kind?:"candles"|"line"|"volume";vivid?:boolean;dayOpen?:number;fitKey?:string;onFrame?:()=>void;className?:string;onHover?:(b:DerivBar|null)=>void;step?:number;log?:boolean};
+type Props={bars:DerivBar[];precision:number;levels?:number[];band?:{low:number;high:number}|null;overlays?:ChartLine[];kind?:"candles"|"line"|"volume";vivid?:boolean;dayOpen?:number;fitKey?:string;onFrame?:()=>void;className?:string;onHover?:(b:DerivBar|null)=>void;onSelect?:(b:DerivBar|null)=>void;step?:number;log?:boolean};
 type Scale={view:View;x:(t:number)=>number;y:(p:number)=>number;time:(x:number)=>number;price:(y:number)=>number;left:number;right:number;top:number;bottom:number;w:number;h:number};
 export const SendaCanvasChart=forwardRef<ChartHandle,Props>(function SendaCanvasChart(props,ref){
- const root=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),scale=useRef<Scale|null>(null),state=useRef({count:90,right:null as number|null}),cursor=useRef<{x:number;y:number}|null>(null),drag=useRef<{x:number;right:number}|null>(null),raf=useRef(0);
+ const root=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),scale=useRef<Scale|null>(null),state=useRef({count:90,right:null as number|null}),cursor=useRef<{x:number;y:number}|null>(null),drag=useRef<{x:number;right:number;moved:boolean}|null>(null),raf=useRef(0);
  const current=useRef(props);current.current=props;
  const [log,setLog]=useState(false);const logRef=useRef(false);logRef.current=props.log??log;
  function paint(){
@@ -16,7 +16,7 @@ export const SendaCanvasChart=forwardRef<ChartHandle,Props>(function SendaCanvas
   const times=rows.map(b=>b.time),diffs=times.slice(1).map((t,i)=>t-times[i]).filter(x=>x>0),step=p.step??(diffs.length?Math.min(...diffs):900);
   const view=viewport(times,step,state.current.count,state.current.right);
   if(!view){c.fillStyle="#8492a4";c.fillText("No market observations",16,30);return;}
-  const shown=rows.filter(b=>b.time>=view.start&&b.time<view.end),bounds=priceBounds(shown,logRef.current);
+  const shown=rows.filter(b=>b.time>=view.start&&b.time<view.end),nearest=rows.reduce((a,b)=>Math.abs(b.time-view.end)<Math.abs(a.time-view.end)?b:a,rows[0]),bounds=priceBounds(shown.length?shown:[nearest],logRef.current);
   if(!bounds){c.fillStyle="#8492a4";c.fillText("No observations in this time range",16,30);return;}
   const left=8,right=w-88,top=12,bottom=h-(p.kind==="volume"?28:Math.max(62,h*.23)),pw=right-left,ph=bottom-top;
   if(pw<=0||ph<=0)return;
@@ -42,6 +42,7 @@ export const SendaCanvasChart=forwardRef<ChartHandle,Props>(function SendaCanvas
    for(const o of p.overlays??[]){const values=o.points.filter(v=>v.time>=view.start&&v.time<view.end&&v.value>0);for(const seg of contiguousSegments(values,step)){c.beginPath();c.strokeStyle=o.color;seg.forEach((v,i)=>i?c.lineTo(x(v.time),y(v.value)):c.moveTo(x(v.time),y(v.value)));c.stroke();}}
   }
   c.restore();
+  if(!shown.length){c.fillStyle="#8492a4";c.fillText("No observed candles in this interval",left+12,top+20);}
   const pos=cursor.current;if(pos&&pos.x>=left&&pos.x<=right&&pos.y>=top&&pos.y<=h-25){line(pos.x,top,pos.x,h-25,"#70859a");line(left,pos.y,right,pos.y,"#70859a");c.fillStyle="#dce5ee";if(p.kind!=="volume")c.fillText(fmt(price(pos.y)),right+4,pos.y);}
   p.onFrame?.();
  }
@@ -54,6 +55,6 @@ export const SendaCanvasChart=forwardRef<ChartHandle,Props>(function SendaCanvas
   el.addEventListener("wheel",wheel,{passive:false});render();return()=>{ro.disconnect();el.removeEventListener("wheel",wheel);cancelAnimationFrame(raf.current);raf.current=0;};
  },[]);
  function pos(e:PE<HTMLCanvasElement>){const rect=e.currentTarget.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
- function move(e:PE<HTMLCanvasElement>){const s=scale.current;if(!s)return;const at=pos(e);cursor.current=at;if(drag.current){state.current.right=drag.current.right-(at.x-drag.current.x)/(s.right-s.left)*(s.view.end-s.view.start);}const t=Math.round(s.time(at.x)/s.view.step)*s.view.step;current.current.onHover?.(current.current.bars.find(b=>b.time===t)??null);render();}
- return <div ref={root} className={`relative w-full min-w-0 ${props.className??"h-[360px]"}`}><canvas ref={canvas} aria-label="SENDA financial chart" className="absolute inset-0 h-full w-full touch-none" onPointerDown={e=>{if(e.button!==0||!scale.current)return;drag.current={x:pos(e).x,right:scale.current.view.end};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={move} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}} onPointerLeave={()=>{cursor.current=null;current.current.onHover?.(null);render();}}/><div className="absolute bottom-7 right-1 flex gap-1"><button type="button" className="rounded bg-[#182330] px-1.5 py-1 text-[10px] text-white/70" onClick={()=>{state.current={count:90,right:null};render();}}>Fit</button>{props.kind!=="volume"&&props.log===undefined?<button type="button" aria-pressed={log} className="rounded bg-[#182330] px-1.5 py-1 text-[10px] text-white/70" onClick={()=>setLog(v=>!v)}>{log?"Log":"Lin"}</button>:null}</div></div>;
+ function move(e:PE<HTMLCanvasElement>){const s=scale.current;if(!s)return;const at=pos(e);cursor.current=at;if(drag.current){if(Math.abs(at.x-drag.current.x)>4)drag.current.moved=true;if(drag.current.moved)state.current.right=drag.current.right-(at.x-drag.current.x)/(s.right-s.left)*(s.view.end-s.view.start);}const t=Math.round(s.time(at.x)/s.view.step)*s.view.step;current.current.onHover?.(current.current.bars.find(b=>b.time===t)??null);render();}
+ return <div ref={root} className={`relative w-full min-w-0 ${props.className??"h-[360px]"}`}><canvas ref={canvas} aria-label="SENDA financial chart" className="absolute inset-0 h-full w-full touch-none" onPointerDown={e=>{if(e.button!==0||!scale.current)return;drag.current={x:pos(e).x,right:scale.current.view.end,moved:false};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={move} onPointerUp={e=>{const s=scale.current,start=drag.current,at=pos(e);drag.current=null;if(!s||!start||start.moved||Math.abs(at.x-start.x)>4||at.x<s.left||at.x>s.right||at.y<s.top||at.y>s.bottom)return;const t=Math.round(s.time(at.x)/s.view.step)*s.view.step;current.current.onSelect?.(current.current.bars.find(b=>b.time===t)??null);}} onPointerCancel={()=>{drag.current=null;}} onPointerLeave={()=>{cursor.current=null;current.current.onHover?.(null);render();}}/><div className="absolute bottom-7 right-1 flex gap-1"><button type="button" className="rounded bg-[#182330] px-1.5 py-1 text-[10px] text-white/70" onClick={()=>{state.current={count:90,right:null};render();}}>Fit</button>{props.kind!=="volume"&&props.log===undefined?<button type="button" aria-pressed={log} className="rounded bg-[#182330] px-1.5 py-1 text-[10px] text-white/70" onClick={()=>setLog(v=>!v)}>{log?"Log":"Lin"}</button>:null}</div></div>;
 });
