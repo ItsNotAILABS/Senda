@@ -875,6 +875,100 @@
                       "args"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "payments.invoice.create"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "invoiceId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$"
+                          },
+                          "recipient": {
+                            "type": "string",
+                            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+                          },
+                          "cents": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000000
+                          }
+                        },
+                        "required": [
+                          "invoiceId",
+                          "recipient",
+                          "cents"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "payments.invoice.get"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "invoiceId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$"
+                          }
+                        },
+                        "required": [
+                          "invoiceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "const": "payments.invoice.reconcile"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "invoiceId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$"
+                          },
+                          "signature": {
+                            "type": "string",
+                            "pattern": "^[1-9A-HJ-NP-Za-km-z]{64,88}$"
+                          }
+                        },
+                        "required": [
+                          "invoiceId",
+                          "signature"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "args"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               },
@@ -1054,6 +1148,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Invoice terms or transaction already claimed; no second credit"
           },
           "413": {
             "description": "Body too large",
