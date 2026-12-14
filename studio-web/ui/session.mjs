@@ -1,0 +1,4 @@
+export const SESSION_KEY='ventures.runtime.selection.v1';
+export function readSelection(storage,receipts,ids){let raw;try{raw=storage.getItem(SESSION_KEY)}catch{}if(raw!==null&&raw!==undefined){try{const x=JSON.parse(raw);if(x?.disabled===true)return null;if(ids.includes(x?.id))return {id:x.id,confirmed:x.confirmed===true};return null}catch{return null}}const last=receipts.find(x=>x.kind==='MODEL_LOADED'&&ids.includes(x.model));return last?{id:last.model,confirmed:true}:null}
+export function writeSelection(storage,id,confirmed=false){try{storage.setItem(SESSION_KEY,JSON.stringify(id?{id,confirmed}:{disabled:true}));return true}catch{return false}}
+export function restorationPlan(selection,{cpuId,cached,gpu}){if(!selection)return 'none';if(selection.id===cpuId)return selection.confirmed?'cpu-cache-only':'manual';if(!gpu)return 'gpu-unavailable';return cached?'gpu-cache':'manual'}

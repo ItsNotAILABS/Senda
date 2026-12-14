@@ -5,5 +5,5 @@ export function cpuEngine(worker,onProgress){
  worker.onmessage=e=>{const x=e.data,p=pending.get(x.id);if(!p)return;if(x.progress){onProgress?.(x.progress);return}pending.delete(x.id);if(x.error)p.reject(Error(x.error));else p.resolve(x)};
  worker.onerror=()=>rejectAll(Error('CPU worker failed'));
  function request(action,data={}){return new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});worker.postMessage({id,action,...data})})}
- return {load:()=>request('load'),interruptGenerate:()=>{worker.terminate();rejectAll(Error('CPU inference stopped; reload model'))},unload:async()=>{worker.terminate();rejectAll(Error('CPU engine unloaded'))},chat:{completions:{create:async({messages,max_tokens})=>{const r=await request('generate',{messages,maxTokens:max_tokens});return (async function*(){yield {choices:[{delta:{content:r.text},finish_reason:'stop'}]}})()}}}};
+ return {load:(cacheOnly=false)=>request('load',{cacheOnly}),interruptGenerate:()=>{worker.terminate();rejectAll(Error('CPU inference stopped; reload model'))},unload:async()=>{worker.terminate();rejectAll(Error('CPU engine unloaded'))},chat:{completions:{create:async({messages,max_tokens})=>{const r=await request('generate',{messages,maxTokens:max_tokens});return (async function*(){yield {choices:[{delta:{content:r.text},finish_reason:'stop'}]}})()}}}};
 }

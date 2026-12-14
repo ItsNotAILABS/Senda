@@ -11,3 +11,6 @@ CPU lane: Transformers.js 3.7.2, ONNX SmolLM2 135M MHA q8, single-thread WASM wo
 
 ## 0.6 Venture Agents
 Bounded four-step JSON tool loop, user-selected permissions, project reads, deterministic service invocations, persistent agent definitions callable locally. Public GitHub URL import validates exact blob hashes and caps source subset to 32 files/512 KB. Media studio exports jobs for a local CUDA Diffusers runner; FLUX and Wan use separate processes and weights, not browser text engine. No model downloads or media inference certified. No remote shell or arbitrary computer control. Public import API requires production rate limiting before scale.
+
+## 0.6.1 Model continuity
+Persist selected model independently from engine memory. Migrate latest successful MODEL_LOADED receipt for previous releases. On startup only restore cached GPU weights or cache-only CPU model; absent cache requires manual download. Explicit unload clears auto-restore choice. Initial chat prompt persisted before inference. Offline service-worker setup does not block startup. Browser caches are origin-specific; use the same canonical URL and browser/storage context. No promise of persistence after OS/browser eviction. Device restart and actual inference remain certification gates.
