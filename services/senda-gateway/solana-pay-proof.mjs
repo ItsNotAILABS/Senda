@@ -8,6 +8,7 @@ import {centsToUsdcRaw} from "../../src/lib/usdc-amount.mjs";
 
 const USDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const TOKEN="TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const MAINNET_GENESIS="5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 const ALPHABET="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const RAW=/^(0|[1-9][0-9]*)$/;
 const U64=(1n<<64n)-1n;
@@ -174,6 +175,10 @@ export async function verifySolanaPayReference({reference,recipient,cents,signat
  catch{return reason("INVALID_PAYMENT_PROOF_REQUEST");}
  if(!Number.isInteger(maxSearch)||maxSearch<1||maxSearch>12)throw Error("INVALID_SEARCH_LIMIT");
  const rpc=rpcFactory({endpoint,fetchImpl,timeoutMs});
+ let genesis;
+ try{genesis=await rpc("getGenesisHash",[]);}
+ catch{return reason("SOLANA_RPC_UNAVAILABLE");}
+ if(genesis!==MAINNET_GENESIS)return reason("WRONG_SOLANA_CLUSTER");
  let candidates;
  try{candidates=await rpc("getSignaturesForAddress",[reference,{limit:maxSearch,commitment:"finalized"}]);}
  catch{return reason("SOLANA_RPC_UNAVAILABLE");}
