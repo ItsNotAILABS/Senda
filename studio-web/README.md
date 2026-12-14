@@ -23,3 +23,6 @@ No automatic model allocation on any startup. Mobile detected via user agent or 
 
 ## 0.6.4 Model storage and execution separation
 Compact CPU files are downloaded separately into the Transformers.js 3.7.2 browser cache with existing upstream URL keys. Checks inspect presence and HTTP status, not cryptographic content hashes. No full model allocation during download, no automatic startup. Compact CPU startup is cache-only and requires readiness inference. Missing/evicted files can be downloaded individually; existing cache and projects remain untouched. CPU prompt token cap and inference timeout contain excessive work. Browser cache durability is not guaranteed. Test fixtures validate downloader policy, not actual model inference or Safari compatibility. Desktop Qwen and GPU lanes preserved.
+
+## 0.6.5 cache-only compatibility
+Set allowLocalModels=true and allowRemoteModels=false for cache-only sessions, as required by Transformers.js 3.7.2 getModelFile. Online desktop CPU downloads retain remote mode. Verified upstream model_quantized.onnx is 137 MB plus tokenizer and configuration files. Real device inference still requires certification.
