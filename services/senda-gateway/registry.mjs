@@ -12,6 +12,7 @@ export const ACTIONS=Object.freeze({
   "events.market":{scope:"events:read",mode:"research-only",product:"trade"},
   "parralax.research":{scope:"risk:read",mode:"analysis-only",product:"agents"},
   "payments.usdc.request":{scope:"payments:prepare",mode:"unsigned-request",product:"pay"},
+  "payments.usdc.verify":{scope:"payments:verify",mode:"read-only-finalized-chain-proof",product:"pay"},
   "agents.capabilities":{scope:"agents:read",mode:"plan-only",product:"agents"}
 });
 const configured=(env,keys)=>keys.every(k=>typeof env[k]==="string"&&env[k].trim().length>0);
