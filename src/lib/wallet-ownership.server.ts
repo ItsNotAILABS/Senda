@@ -9,10 +9,14 @@ const challengeId=z.string().uuid();
 const signature=z.string().regex(/^[0-9a-f]{128}$/);
 const cursor=z.object({slot:z.number().int().positive(),signature:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/)});
 function ready(){
- return process.env.SENDA_WALLET_LINK_ENABLED==="true"&&process.env.SENDA_ACTIVITY_INDEX_ENABLED==="true"&&Boolean(process.env.DATABASE_URL?.trim());
+ return process.env.SENDA_WALLET_LINK_ENABLED==="true"&&process.env.SENDA_ACTIVITY_INDEX_ENABLED==="true"&&process.env.VITE_AUTH_ENABLED!=="false"&&Boolean(process.env.DATABASE_URL?.trim());
 }
 function requireReady(){
  if(!ready())throw Error("Wallet-owned receipt sync is not enabled on this server.");
+}
+function realUser(userId:string){
+ if(!userId||userId==="dev-user")throw Error("Authenticated Senda account required.");
+ return userId;
 }
 async function query(){
  const sql=await getSql();
@@ -28,7 +32,7 @@ export const requestWalletOwnership=createServerFn({method:"POST"})
  .validator((value:unknown)=>z.object({wallet:address}).strict().parse(value))
  .handler(async({data,context})=>{
   requireReady();
-  return issueWalletLink({query:await query(),userId:context.userId,wallet:data.wallet,
+  return issueWalletLink({query:await query(),userId:realUser(context.userId),wallet:data.wallet,
    domain:process.env.SENDA_WALLET_LINK_DOMAIN||"senda.pocketnova.app"});
  });
 export const verifyWalletOwnership=createServerFn({method:"POST"})
@@ -36,7 +40,7 @@ export const verifyWalletOwnership=createServerFn({method:"POST"})
  .validator((value:unknown)=>z.object({challengeId,signatureHex:signature}).strict().parse(value))
  .handler(async({data,context})=>{
   requireReady();
-  return confirmWalletLink({query:await query(),userId:context.userId,
+  return confirmWalletLink({query:await query(),userId:realUser(context.userId),
     challengeId:data.challengeId,signatureHex:data.signatureHex});
  });
 export const myVerifiedWallets=createServerFn({method:"POST"})
@@ -44,7 +48,7 @@ export const myVerifiedWallets=createServerFn({method:"POST"})
  .validator((value:unknown)=>z.object({}).strict().parse(value))
  .handler(async({context})=>{
   if(!ready())return {enabled:false as const,wallets:[]};
-  const wallets=await listOwnedWallets({query:await query(),userId:context.userId});
+  const wallets=await listOwnedWallets({query:await query(),userId:realUser(context.userId)});
   return {enabled:true as const,wallets};
  });
 export const myOwnedReceipts=createServerFn({method:"POST"})
@@ -55,6 +59,6 @@ export const myOwnedReceipts=createServerFn({method:"POST"})
   requireReady();
   if(process.env.SENDA_ACTIVITY_INDEX_ENABLED!=="true")
    throw Error("The chain receipt index is not enabled.");
-  return readOwnedReceiptPage({query:await query(),userId:context.userId,
+  return readOwnedReceiptPage({query:await query(),userId:realUser(context.userId),
    wallet:data.wallet,limit:data.limit,cursor:data.cursor??null});
  });
