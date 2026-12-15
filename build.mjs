@@ -1,0 +1,1 @@
+import {mkdir,copyFile} from 'node:fs/promises'; await mkdir('public',{recursive:true});await copyFile('desktop/download.html','public/index.html');await copyFile('desktop/download.html','public/desktop.html');await copyFile('desktop/download.css','public/desktop.css');await import('./desktop/package-bundles.mjs');

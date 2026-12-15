@@ -1,17 +1,8 @@
 {
-  "name": "ventures-launch-protocol",
-  "version": "0.2.0",
+  "name": "ventures-desktop-distribution",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test scripts/*.test.mjs"
-  },
-  "engines": {
-    "node": ">=22"
-  },
-  "dependencies": {
-    "@solana/web3.js": "1.98.4",
-    "@solana/spl-token": "0.4.15",
-    "bs58": "6.0.0"
+    "build": "node --test desktop/*.test.cjs && node build.mjs"
   }
 }

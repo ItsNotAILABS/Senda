@@ -1,2 +1,0 @@
-import {importRepo} from '../ui/repo-import.mjs';
-export default async function handler(req,res){res.setHeader('Cache-Control','no-store');if(req.method!=='POST')return res.status(405).json({error:'POST required'});try{const b=typeof req.body==='string'?JSON.parse(req.body):req.body;if(typeof b?.url!=='string'||b.url.length>300)throw Error('Invalid URL');return res.json(await importRepo(b.url))}catch(e){return res.status(400).json({error:String(e.message||e).slice(0,240)})}}
