@@ -21,7 +21,7 @@ test("strict proof has distinct scoped non-executing action",async()=>{
  assert.equal(scopeFor("payments.invoice.reconcile"),"invoices:reconcile");
  await assert.rejects(dispatchService("payments.usdc.proof",proofInput,{env:{}}),e=>e.code==="PAYMENT_PROOF_NOT_CONFIGURED");
  await assert.rejects(dispatchService("payments.usdc.proof",{...proofInput,cents:0},{env}),e=>e.code==="INVALID_PAYMENT_PROOF");
- await assert.rejects(dispatchService("payments.usdc.proof",{...proofInput,secret:"bad"},{env}),e=>e.code==="INVALID_PAYMENT_PROOF");
+ await assert.rejects(dispatchService("payments.usdc.proof",{...proofInput,secret:"bad"},{env}),e=>e.code==="UNSUPPORTED_INPUT");
  await assert.rejects(dispatchService("payments.usdc.proof",{...proofInput,signature:"bad"},{env}),e=>e.code==="INVALID_PAYMENT_PROOF");
 });
 test("wrong-chain proof remains read-only and does not assert settled invoice",async()=>{
