@@ -164,7 +164,8 @@ function rpcFactory({endpoint,fetchImpl,timeoutMs}){
    if(!resp.ok)throw Error("RPC_HTTP_FAILURE");
    data=await resp.json();
   }catch{throw Error("SOLANA_RPC_UNAVAILABLE");}
-  if(!data||data.error||!Object.hasOwn(data,"result"))throw Error("SOLANA_RPC_INVALID_RESPONSE");
+  if(!data||data.jsonrpc!=="2.0"||data.id!==1||data.error||!Object.hasOwn(data,"result"))
+   throw Error("SOLANA_RPC_INVALID_RESPONSE");
   return data.result;
  };
 }
@@ -186,8 +187,8 @@ export async function verifySolanaPayReference({reference,recipient,cents,signat
  const seen=new Set(),all=[];
  for(const row of candidates){
   try{sig(row.signature);}catch{return reason("INVALID_REFERENCE_HISTORY");}
-  if(seen.has(row.signature)||!Number.isSafeInteger(row.slot)||row.slot<1)
-   return reason("INVALID_REFERENCE_HISTORY");
+  if(seen.has(row.signature)||!Number.isSafeInteger(row.slot)||row.slot<1||
+    !Object.hasOwn(row,"err"))return reason("INVALID_REFERENCE_HISTORY");
   seen.add(row.signature);
   if(signature===undefined||signature===row.signature)all.push(row);
  }
@@ -201,6 +202,8 @@ export async function verifySolanaPayReference({reference,recipient,cents,signat
  for(let i=0;i<all.length;i++){
   const row=all[i],status=state.value[i];
   if(!status){pending=true;continue;}
+  if(!Object.hasOwn(status,"err"))return reason("SOLANA_RPC_INVALID_RESPONSE");
+  if((row.err===null)!==(status.err===null))return reason("CONFLICTING_RPC_STATUS");
   if(status.err!==null){failed=true;continue;}
   if(status.confirmationStatus!=="finalized"){pending=true;continue;}
   if(status.slot!==row.slot)return reason("CONFLICTING_RPC_SLOTS");
