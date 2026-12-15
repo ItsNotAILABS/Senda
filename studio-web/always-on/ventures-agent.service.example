@@ -1,0 +1,20 @@
+[Unit]
+Description=Ventures persistent local agent worker
+After=network-online.target ollama.service
+[Service]
+Type=simple
+User=ventures
+WorkingDirectory=/opt/ventures/studio-web/always-on
+Environment=VENTURES_QUEUE_DB=/var/lib/ventures/jobs.sqlite
+Environment=VENTURES_PROJECT_ROOT=/srv/ventures/approved-source
+ExecStart=/usr/bin/node worker.cjs run
+Restart=on-failure
+RestartSec=5
+UMask=0077
+StateDirectory=ventures
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
