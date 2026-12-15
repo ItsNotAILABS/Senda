@@ -1,0 +1,36 @@
+name: SENDA Pay finalized blockchain proof
+on:
+  pull_request:
+    paths:
+      - 'services/senda-gateway/solana-pay-proof.mjs'
+      - 'services/senda-gateway/merchant.mjs'
+      - 'services/senda-gateway/core.mjs'
+      - 'services/senda-gateway/registry.mjs'
+      - 'services/senda-gateway/sdk/client.mjs'
+      - 'services/senda-gateway/bin/senda.mjs'
+      - 'scripts/solana-pay-proof.test.mjs'
+      - 'scripts/senda-pay-gateway-proof.test.mjs'
+      - 'scripts/senda-merchant-proof-v2.test.mjs'
+      - 'docs/SENDA_PAY_FINALIZED_PROOF_V2.md'
+      - '.github/workflows/senda-pay-proof-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies without running production migrations
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test finalized mainnet proofs and existing merchant API
+        run: node --test scripts/solana-pay-proof.test.mjs scripts/senda-merchant-proof-v2.test.mjs scripts/senda-pay-gateway-proof.test.mjs scripts/senda-fintech.test.mjs scripts/senda-merchant.test.mjs scripts/senda-services.test.mjs scripts/solana-pay-request.test.mjs
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build without migrations or financial execution
+        run: npm run build:dev
