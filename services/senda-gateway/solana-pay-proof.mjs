@@ -42,13 +42,17 @@ function flattenKeys(message,meta){
  const staticKeys=message.accountKeys.map(accountKey);
  const loaded=[...(meta?.loadedAddresses?.writable??[]),...(meta?.loadedAddresses?.readonly??[])];
  if(!staticKeys.every(x=>typeof x==="string")||!loaded.every(x=>typeof x==="string"))return null;
- return [...staticKeys,...loaded];
+ const all=[...staticKeys,...loaded];
+ if(all.length>256||new Set(all).size!==all.length)return null;
+ try{all.forEach(key);}catch{return null;}
+ return all;
 }
 function readonlyReference(message,meta,index){
  const h=message?.header,staticLen=message?.accountKeys?.length??0;
  if(!h||![h.numRequiredSignatures,h.numReadonlySignedAccounts,h.numReadonlyUnsignedAccounts].every(Number.isSafeInteger)||
-   h.numRequiredSignatures>staticLen||h.numReadonlySignedAccounts>h.numRequiredSignatures||
-   h.numReadonlyUnsignedAccounts>staticLen-h.numRequiredSignatures)return false;
+   h.numRequiredSignatures<1||h.numRequiredSignatures>staticLen||
+   h.numReadonlySignedAccounts<0||h.numReadonlySignedAccounts>h.numRequiredSignatures||
+   h.numReadonlyUnsignedAccounts<0||h.numReadonlyUnsignedAccounts>staticLen-h.numRequiredSignatures)return false;
  if(index<staticLen){
   if(index<h.numRequiredSignatures)return false;
   return index>=staticLen-h.numReadonlyUnsignedAccounts;
@@ -135,8 +139,13 @@ export function verifyRawUsdcReferenceTransaction(tx,{reference,recipient,cents,
   const checked=transfer.kind==="transferChecked",minimum=checked?4:3;
   if(ix.accounts.length<minimum+1||!ix.accounts.includes(refIndex)||
     ix.accounts.indexOf(refIndex)<minimum||transfer.raw!==amount)continue;
-  if(ix.accounts.some(i=>!Number.isSafeInteger(i)||i<0||i>=keys.length))
-   return unavailable("MALFORMED_TRANSFER_ACCOUNTS");
+  if(ix.accounts.some(i=>!Number.isSafeInteger(i)||i<0||i>=keys.length)||
+    new Set(ix.accounts).size!==ix.accounts.length)return unavailable("MALFORMED_TRANSFER_ACCOUNTS");
+  // This path only certifies a wallet-signed single-authority transfer. Multisig
+  // token authority needs a different proof contract, not inferred signers.
+  const authIndex=ix.accounts[checked?3:2];
+  if(authIndex>=message.header.numRequiredSignatures||
+    tx.transaction.signatures.length!==message.header.numRequiredSignatures)continue;
   const destIndex=ix.accounts[checked?2:1];
   if(checked&&keys[ix.accounts[1]]!==USDC)continue;
   const credited=amountOf(destIndex,tx.meta,keys,USDC,recipient);
