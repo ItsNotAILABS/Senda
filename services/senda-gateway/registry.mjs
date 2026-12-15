@@ -11,6 +11,7 @@ export const ACTIONS=Object.freeze({
   "markets.perps":{scope:"perps:read",mode:"reference-depth",product:"trade"},
   "wallet.balance":{"scope":"wallet:read","mode":"chain-read","product":"wallet"},
   "payments.usdc.verify":{"scope":"payments:verify","mode":"chain-evidence","product":"pay"},
+  "payments.usdc.proof":{"scope":"payments:verify","mode":"finalized-reference-proof","product":"pay"},
   "global.corridors":{"scope":"global:read","mode":"research-only","product":"global"},
   "markets.paths":{"scope":"paths:read","mode":"devnet-read","product":"trade"},
   "treasury.allocate":{"scope":"treasury:calculate","mode":"calculation-only","product":"treasury"},
