@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {decode58,USDC,paymentVerify,validateWallet} from './fintech.mjs';
 import {buildUsdcPayLink} from '../../src/lib/solana-pay-request.mjs';
+import {verifySolanaPayReference} from './solana-pay-proof.mjs';
 const alphabet='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const encode=b=>{let n=BigInt('0x'+b.toString('hex')),s='';while(n){s=alphabet[Number(n%58n)]+s;n/=58n;}for(const v of b){if(v!==0)break;s='1'+s;}return s;};
 const id=/^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$/;
@@ -45,5 +46,16 @@ export async function merchant(action,args,{env={},query,principal,request=fetch
  let evidence;try{evidence=await paymentVerify({signature:args.signature,recipient:row.recipient,reference:row.reference,cents:row.cents},{env,request});}
  catch{throw new MerchantError(503,'CHAIN_EVIDENCE_UNAVAILABLE');}
  if(evidence.status!=='finalized-transfer-matched')return {...present(row),verification:evidence.status};
+ // Optional second independent RPC proof. This does not sign or credit money.
+ // Only the immutable tenant-scoped invoice row supplies terms; caller cannot override.
+ if(env.SENDA_MERCHANT_PROOF_V2_ENABLED==='true'){
+  if(env.SENDA_PAYMENT_PROOF_ENABLED!=='true'||!env.SENDA_FINTECH_SOLANA_RPC)
+   throw new MerchantError(503,'CHAIN_REFERENCE_PROOF_NOT_CONFIGURED');
+  const proof=await verifySolanaPayReference({
+   signature:args.signature,recipient:row.recipient,reference:row.reference,cents:row.cents
+  },{endpoint:env.SENDA_FINTECH_SOLANA_RPC,fetchImpl:request});
+  if(!proof.verified||proof.signature!==evidence.signature||proof.slot!==evidence.slot)
+   return {...present(row),verification:proof.code||'CHAIN_REFERENCE_PROOF_UNAVAILABLE'};
+ }
  return present(await db('reconcile',row,evidence.signature,String(evidence.slot)));
 }

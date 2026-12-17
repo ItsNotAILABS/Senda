@@ -11,6 +11,7 @@ import {merchant,MerchantError} from './merchant.mjs';
 import {createHash} from "node:crypto";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
+import {verifySolanaPayReference} from "./solana-pay-proof.mjs";
 import {createSendaEventClient} from "../event-intelligence/sdk/client.mjs";
 import {createFinanceClient} from "../../integrations/parralax-finance/client.mjs";
 
@@ -209,6 +210,14 @@ export async function dispatchService(action,args,{env={},fetchImpl=globalThis.f
    cents:q.cents,recipient:to,
    uri:buildUsdcPayLink({to,cents:q.cents,mint:USDC,memo:q.memo??"",reference:q.reference}),
    signed:false,submitted:false,settled:false};
+ }
+ if(action==="payments.usdc.proof"){
+  const q=exactKeys(x,["signature","recipient","reference","cents"]);
+  try{validatePayment(q);}catch{throw new SendaGatewayError(400,"INVALID_PAYMENT_PROOF");}
+  if(env.SENDA_PAYMENT_PROOF_ENABLED!=="true"||!env.SENDA_FINTECH_SOLANA_RPC)
+   throw new SendaGatewayError(503,"PAYMENT_PROOF_NOT_CONFIGURED");
+  // The caller cannot select RPC hosts, adjust immutable invoice terms, or credit money.
+  return verifySolanaPayReference(q,{endpoint:env.SENDA_FINTECH_SOLANA_RPC,fetchImpl});
  }
  if(action==="agents.capabilities"){
   exactKeys(x,[]);

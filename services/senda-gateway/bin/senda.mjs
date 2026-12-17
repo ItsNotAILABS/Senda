@@ -2,7 +2,7 @@
 /** Private Senda developer CLI. Never signs a transaction or stores secrets. */
 import {createSendaServicesClient} from "../sdk/client.mjs";
 const [command,sub,...args]=process.argv.slice(2);
-const usage="Usage: senda usage | catalog | markets [search] | rails <marketId> | compare <inMint> <outMint> <rawAmount> | cyber <input> <output> <rawAmount> <auto|gasWei> [bps] | events [query] | event <ticker> | agent | pay-request <recipient> <cents> [memo]";
+const usage="Usage: senda usage | catalog | markets [search] | rails <marketId> | compare <inMint> <outMint> <rawAmount> | cyber <input> <output> <rawAmount> <auto|gasWei> [bps] | events [query] | event <ticker> | agent | pay-request <recipient> <cents> [memo] | pay-proof <signature> <recipient> <reference> <cents>";
 async function main(){
  if(!command||["-h","--help","help"].includes(command)){process.stdout.write(usage+"\n");return;}
  const client=createSendaServicesClient({
@@ -21,6 +21,7 @@ async function main(){
  else if(command==="event")result=await client.event(sub);
  else if(command==="agent")result=await client.agentCapabilities();
  else if(command==="pay-request")result=await client.prepareUsdc(sub,Number(args[0]),args.slice(1).join(" "));
+ else if(command==="pay-proof")result=await client.proofUsdc({signature:sub,recipient:args[0],reference:args[1],cents:Number(args[2])});
  else throw Error("UNKNOWN_COMMAND");
  process.stdout.write(JSON.stringify(result,null,2)+"\n");
 }

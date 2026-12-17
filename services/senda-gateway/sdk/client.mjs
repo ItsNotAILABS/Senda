@@ -5,7 +5,7 @@
 const ACTIONS=Object.freeze([
  "payments.invoice.create","payments.invoice.get","payments.invoice.reconcile",
  "compute.verify","markets.perps",
- "wallet.balance","payments.usdc.verify","global.corridors","markets.paths","treasury.allocate","compute.releases","risk.exposure",
+ "wallet.balance","payments.usdc.verify","payments.usdc.proof","global.corridors","markets.paths","treasury.allocate","compute.releases","risk.exposure",
  "finance.calculate","usage.current","markets.quote","catalog.list","liquify.markets","liquify.rails","liquify.compare","cyber.compare",
  "events.markets","events.market","parralax.research",
  "payments.usdc.request","agents.capabilities"
@@ -52,6 +52,7 @@ export function createSendaServicesClient({
   perpDepth:coin=>call('markets.perps',{coin}),
   walletBalance:address=>call('wallet.balance',{address}),
   verifyUsdc:args=>call('payments.usdc.verify',args),
+  proofUsdc:args=>call('payments.usdc.proof',args),
   corridors:marketId=>call('global.corridors',{marketId}),
   paths:()=>call('markets.paths'),
   allocate:args=>call('treasury.allocate',args),
