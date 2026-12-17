@@ -49,10 +49,46 @@ python node.py serve chains/node3 qwen3-4b.vq --port 8603
 # Coordinator runs until all bounded mission rounds are committed:
 python node.py tick chains/network/genesis.json http://127.0.0.1:8600 http://127.0.0.1:8601 http://127.0.0.1:8602 http://127.0.0.1:8603 --run
 ```
-The network can recover a lagging replica by validating and committing missing signed blocks. Validators persist one-vote locks and separate chain ledgers; incremental native KV cache is reconstructed on restart. The coordinator is replaceable, but there is no adversarial view-change or automatic leader election. Bind is loopback only; operators on separate hosts need authenticated private tunnels and independent key custody. No public network, payment, asset issuance, autonomous external shell or deployment action is enabled. This version has a fixed genesis mission and token memory, not a general multi-tenant agent market or indefinite onchain scheduling. Weights are consensus-pinned replicated files, not transported in blocks; a content-addressed consensus data-availability protocol is a next requirement.
+The network can recover a lagging replica by validating and committing missing signed blocks. Validators persist one-vote locks and separate chain ledgers; incremental native KV cache is reconstructed on restart. The coordinator is replaceable, but there is no adversarial view-change or automatic leader election. Bind is loopback only; operators on separate hosts need authenticated private tunnels and independent key custody. No public network, payment, asset issuance, autonomous external shell or deployment action is enabled. The original V1 has a fixed genesis mission and token memory. The newer V2/V3 protocols below provide replicated checkpoint data and signed agent lifecycles. This is not yet a general multi-tenant agent market or a public deployment.
 
 ## Evidence and boundaries
 
 `make test` compares Q4 and Q8 native outputs with an independent NumPy full-sequence implementation, varies row budgets, checks invalid models and bounds, runs a four-process signed-quorum chain, and starts four independent loopback HTTP validators with separate ledgers, kills one, continues with three, then restores and catches up the fourth. These tests use synthetic tiny tensors exclusively for deterministic numerical/consensus validation; they are not model capability benchmarks. Real checkpoint evidence, when present, is recorded separately. No ICP or Solana deployment is implied.
 
 Production path: real checkpoint logits vs a full-precision runtime on representative prompts; instruction and coding benchmarks; persist portable inference checkpoints; deterministic arithmetic specification and cross-platform replays; chunked weight availability/verified ingestion; signed mission creation, scheduling and scoped project intents; decentralized peer admission/view-change and fee/storage resource controls; independent multi-host deployment. External Git or cloud software deployment must go through its own scoped authorization and verified execution, not a model token by itself.
+
+## VQCHAIN/2 and VQCHAIN/3: model data and deployable persistent agents
+
+New chains default to V2, which embeds the entire ordered model-data manifest (4 MiB SHA-256 chunks, exact size, complete checkpoint SHA-256) in the trusted genesis. Every validator checks the file against that manifest before signing. Private validator HTTP serves the actual weight bytes at the genesis-bound chunk endpoint. A new node can reconstruct all bytes without Hugging Face or external inference infrastructure. The destination is published only after complete verification; an interrupted transfer resumes at the last verified chunk and tolerates corrupted or unavailable peers. The checkpoint is part of genesis-committed, replicated chain data; it is not copied into each token block. To hydrate a fresh peer:
+
+```sh
+python weight_store.py chains/network/genesis.json replica.vq http://127.0.0.1:8600 --genesis-id GENESIS_ID
+python node.py serve chains/node3 replica.vq --port 8603
+```
+
+V3 adds signed persistent agent deployments, bounded multi-agent scheduling, independent agent memory, pause/resume/cancel/renew, and a durable local coordinator spool. Each lifecycle instruction is an authenticated chain event validated and committed by the same 3-of-4 quorum. Each inference event is still executed independently by the validators. Both protocol versions coexist with original V1 genesis replay.
+
+```sh
+# Generate key locally in a private directory (not in source control).
+AUTHORITY=$(python agents.py keygen operator.key)
+GENESIS=$(python chain.py init chains/private qwen3-4b.vq mission.json --authority "$AUTHORITY")
+for i in 0 1 2 3; do python node.py replica chains/private "$i" "chains/private-$i"; done
+# Start 4 node.py serve processes, as above, using ports 8600-8603.
+python agents.py sign operator.key "$GENESIS" 1 deploy builder --mission mission.json > deploy.json
+python supervisor.py chains/private/genesis.json queue.sqlite submit deploy.json
+python supervisor.py chains/private/genesis.json queue.sqlite run http://127.0.0.1:8600 http://127.0.0.1:8601 http://127.0.0.1:8602 http://127.0.0.1:8603
+# In a separate terminal:
+python supervisor.py chains/private/genesis.json queue.sqlite status
+```
+
+Sign the next monotonically increasing nonce for each command. Renew completed agents with a fresh bounded mission; previously retained memory carries into the new mission within its budget. The runner stays online when all agents are idle and accepts new signed submissions via its durable spool. The spool is not consensus state and must reconcile actual signed blocks; recovery after commit-before-ack is tested. Only one coordinator should actively propose at a time. Invalid or out-of-order pending commands fail closed and require operator reconciliation; the supervisor never silently alters a signed command. V3 supports up to eight agent records, one authority, and shared checkpoint execution with independently bounded contexts. No permission to execute external code or make financial transactions is given to inference output.
+
+### Certification
+
+The checkpoint certification script takes a real packed Qwen3-4B model and origin manifest, boots four independent validators and reconstructs one validator's full model over the private peer transport. It deploys a signed agent, pauses the bootstrap agent, and captures the actual inference quorum and independently observed state heads:
+
+```sh
+python certify_checkpoint.py qwen3-4b.vq checkpoint/tokenizer.json model-manifest.json > real-checkpoint-receipt.json
+```
+
+This is a local private network with separate ledgers and processes, not a public mainnet; the certification keys and nodes are ephemeral. Cross-host consensus, adversarial leader rotation, continuous public deployment, and multi-architecture deterministic math are not yet certified. The fixed floating-point kernel should not be promoted to a permissionless chain until independent cross-hardware consensus is proven. The checkpoint transport is bounded and integrity-checked, not a permissionless storage incentive protocol.

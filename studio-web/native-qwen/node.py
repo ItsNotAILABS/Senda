@@ -8,6 +8,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from chain import (Execution,apply,block_id,canonical,check_header,durable_write,envelope,
                    hash_obj,initial,next_event,public,validate_genesis,verify_votes)
 from runtime import sha
+from weight_store import check_file,read_chunk
 MAX_BODY=1<<20
 class Node:
     def __init__(self,root,model):
@@ -15,7 +16,8 @@ class Node:
         validate_genesis(self.g)
         self.key=Ed25519PrivateKey.from_private_bytes((self.root/'key').read_bytes());self.pub=public(self.key)
         if self.pub not in self.g['validators']:raise ValueError('Unknown validator')
-        self.exec=Execution(self.g,self.model);self.s=initial();self.parent=hash_obj(self.g);self.height=1
+        if self.g['protocol'] in ('VQCHAIN/2','VQCHAIN/3'):check_file(self.model,self.g['model_data'])
+        self.exec=Execution(self.g,self.model);self.s=initial(self.g);self.parent=hash_obj(self.g);self.height=1
         try:
             for f in sorted((self.root/'blocks').glob('*.json')):
                 if f.name!=f'{self.height:09}.json':raise ValueError('Invalid chain height')
@@ -23,8 +25,8 @@ class Node:
         except BaseException:self.exec.close();raise
     def close(self):self.exec.close()
     def status(self):return {'genesis':hash_obj(self.g),'height':self.height-1,'head':self.parent,'validator':self.pub,'state':self.s}
-    def proposal(self):
-        e=next_event(self.g,self.s,self.model,self.exec)
+    def proposal(self,command=None):
+        e=command if command is not None else next_event(self.g,self.s,self.model,self.exec)
         return {'genesis':hash_obj(self.g),'height':self.height,'parent':self.parent,'event':e,'state':hash_obj(apply(self.g,self.s,e))}
     def vote(self,h):
         check_header(self.g,self.s,self.parent,self.height,h,self.model,True,self.exec)
@@ -72,6 +74,12 @@ class RPC(BaseHTTPRequestHandler):
         b=canonical(value);self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
     def do_GET(self):
         try:
+            if self.path.startswith('/weights/'):
+                _,route,genesis,index=self.path.split('/')
+                n=self.server.node
+                if n.g['protocol'] not in ('VQCHAIN/2','VQCHAIN/3') or genesis!=hash_obj(n.g):raise ValueError('Weight genesis mismatch')
+                b=read_chunk(n.model,n.g['model_data'],int(index))
+                self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
             if self.path=='/head':v=self.server.node.status()
             elif self.path.startswith('/block/'):v=self.server.node.block(int(self.path.removeprefix('/block/')))
             else:self.respond(404,{'error':'Unknown route'});return
@@ -83,6 +91,7 @@ class RPC(BaseHTTPRequestHandler):
             if not 0<n<=MAX_BODY:raise ValueError('Invalid body length')
             data=json.loads(self.rfile.read(n));node=self.server.node
             if self.path=='/propose' and data=={}:v=node.proposal()
+            elif self.path=='/propose' and set(data)=={'command'} and node.g['protocol']=='VQCHAIN/3':v=node.proposal(data['command'])
             elif self.path=='/vote':v=node.vote(data)
             elif self.path=='/commit':v=node.commit(data)
             else:self.respond(404,{'error':'Unknown route'});return
@@ -97,7 +106,7 @@ def rpc(url,path,data=None):
         if len(payload)>MAX_BODY:raise ValueError('Oversized peer response')
         return json.loads(payload)
 
-def network_tick(g,peers):
+def network_tick(g,peers,command=None):
     if len(peers)!=4 or len(set(peers))!=4:raise ValueError('Four distinct peers')
     def fetch(peer,path,data=None):
         try:return peer,rpc(peer,path,data)
@@ -112,8 +121,8 @@ def network_tick(g,peers):
             for i in range(h['height']+1,height+1):
                 b=rpc(source,f'/block/{i}');verify_votes(g,b);rpc(u,'/commit',b)
         h=rpc(source,'/head')
-        if h['state']['finished']:return None
-        header=rpc(source,'/propose',{})
+        if h['state']['finished'] and command is None:return None
+        header=rpc(source,'/propose',{'command':command} if command is not None else {})
         if header['genesis']!=hash_obj(g) or header['parent']!=tip or header['height']!=height+1:raise ValueError('Bad proposal')
         votes=[v for _,v in pool.map(lambda u:fetch(u,'/vote',header),heads) if v]
         b={'header':header,'votes':votes};verify_votes(g,b)
@@ -125,7 +134,7 @@ def main():
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest='cmd',required=True)
     x=sub.add_parser('replica');x.add_argument('chain',type=pathlib.Path);x.add_argument('index',type=int);x.add_argument('dest',type=pathlib.Path)
     x=sub.add_parser('serve');x.add_argument('root',type=pathlib.Path);x.add_argument('model',type=pathlib.Path);x.add_argument('--port',type=int,required=True)
-    x=sub.add_parser('tick');x.add_argument('genesis',type=pathlib.Path);x.add_argument('peers',nargs=4);x.add_argument('--run',action='store_true')
+    x=sub.add_parser('tick');x.add_argument('genesis',type=pathlib.Path);x.add_argument('peers',nargs=4);x.add_argument('--run',action='store_true');x.add_argument('--command',type=pathlib.Path)
     a=p.parse_args()
     if a.cmd=='replica':print(replicate(a.chain,a.index,a.dest))
     elif a.cmd=='serve':
@@ -136,8 +145,10 @@ def main():
         finally:node.close()
     else:
         g=json.loads(a.genesis.read_bytes());validate_genesis(g)
+        if a.run and a.command:p.error('Use one signed command per tick')
+        command=json.loads(a.command.read_bytes()) if a.command else None
         while True:
-            b=network_tick(g,a.peers);print(json.dumps(b),flush=True)
+            b=network_tick(g,a.peers,command);print(json.dumps(b),flush=True)
             if b is None or not a.run:break
             time.sleep(1)
 if __name__=='__main__':main()

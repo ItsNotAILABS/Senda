@@ -5,6 +5,8 @@ import argparse, hashlib, json, os, pathlib, platform, sqlite3, subprocess, sys,
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat,PrivateFormat,NoEncryption
 from runtime import Model, P, sha
+from weight_store import build as build_weights, validate as validate_weights, check_file as check_weights
+import agents
 
 def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=True,allow_nan=False).encode()
 def hash_obj(x):return hashlib.sha256(canonical(x)).hexdigest()
@@ -16,7 +18,15 @@ def token_list(x):
 
 def validate_genesis(g):
     required={'protocol','model','runtime','validators','mission'}
-    if set(g)!=required or g['protocol']!='VQCHAIN/1' or g['runtime']!=engine():raise ValueError('Runtime/genesis mismatch')
+    if g.get('protocol') in ('VQCHAIN/2','VQCHAIN/3'):
+        required.add('model_data')
+        if validate_weights(g.get('model_data'))['sha256']!=g['model']:raise ValueError('Model data digest mismatch')
+    elif g.get('protocol')!='VQCHAIN/1':raise ValueError('Unsupported protocol')
+    if g.get('protocol')=='VQCHAIN/3':
+        required.update(('authority','vocab'));agents.hex_digest(g['authority'])
+        if type(g['vocab'])!=int or not 1<=g['vocab']<=262144:raise ValueError('Vocabulary size')
+        agents.validate_mission(g['mission'],g['vocab'],32768)
+    if set(g)!=required or g['runtime']!=engine():raise ValueError('Runtime/genesis mismatch')
     if not isinstance(g['model'],str) or len(bytes.fromhex(g['model']))!=32:raise ValueError('Model digest')
     v=g['validators']
     if not isinstance(v,list) or len(v)!=4 or len(set(v))!=4 or any(len(bytes.fromhex(k))!=32 for k in v):raise ValueError('Four unique validator keys required')
@@ -27,12 +37,14 @@ def validate_genesis(g):
     if not token_list(m['prompt']) or len(m['prompt'])+m['memory_tokens']+m['max_new']-1>m['context']:raise ValueError('Context budget')
     token_list(m['stop'])
 
-def initial():return {'round':0,'output':[],'memory':[],'finished':False,'last_result':[]}
+def initial(g=None):
+    if g and g['protocol']=='VQCHAIN/3':return agents.initial_agents(g)
+    return {'round':0,'output':[],'memory':[],'finished':False,'last_result':[]}
 class Execution:
     """Keep KV cache across validated blocks; reconstruct from the ledger after process death."""
     def __init__(self,g,model):
         self.q=Model(model,g["mission"]["context"],g["model"]);self.tokens=[]
-        if any(t>=self.q.vocab for t in g["mission"]["stop"]):self.q.close();raise ValueError("Stop token range")
+        if g.get('vocab',self.q.vocab)!=self.q.vocab or any(t>=self.q.vocab for t in g["mission"]["stop"]):self.q.close();raise ValueError("Stop token range")
     def close(self):self.q.close()
     def predict(self,context):
         if context[:len(self.tokens)]!=self.tokens:self.q.reset();self.tokens=[]
@@ -42,14 +54,23 @@ class Execution:
 
 def next_event(g,s,model,execution=None):
     if s['finished']:raise ValueError('Mission complete')
-    m=g['mission'];context=m['prompt']+s['memory']+s['output']
+    agent=None
+    if g['protocol']=='VQCHAIN/3':agent,s,m,context=agents.next_infer(s)
+    else:m=g['mission'];context=m['prompt']+s['memory']+s['output']
     owned=execution is None
     e=execution or Execution(g,model)
     try:token=e.predict(context)
     finally:
         if owned:e.close()
-    return {'type':'infer','round':s['round'],'index':len(s['output']),'token':token}
+    result={'type':'infer','round':s['round'],'index':len(s['output']),'token':token}
+    if agent is not None:result['agent']=agent
+    return result
 def apply(g,s,e):
+    if g['protocol']=='VQCHAIN/3':
+        if e['type']=='command':return agents.apply_command(g,s,e)
+        return agents.commit_infer(s,e,apply_one)
+    return apply_one(g,s,e)
+def apply_one(g,s,e):
     m=g['mission'];out=list(s['output']);mem=list(s['memory'])
     if s['finished'] or e['type']!='infer' or e['round']!=s['round'] or e['index']!=len(out):raise ValueError('Invalid state transition')
     stop=e['token'] in m['stop']
@@ -70,8 +91,12 @@ def verify_votes(g,b):
 def check_header(g,s,parent,height,header,model,execute=True,execution=None):
     if set(header)!= {'genesis','height','parent','event','state'} or header['genesis']!=hash_obj(g) or type(header['height'])!=int or header['height']!=height or header['parent']!=parent:raise ValueError('Block link invalid')
     e=header['event']
-    if set(e)!= {'type','round','index','token'} or any(type(e[k])!=int or e[k]<0 for k in ('round','index','token')):raise ValueError('Event format')
-    if execute and e!=next_event(g,s,model,execution):raise ValueError('Invalid native inference result')
+    command=g['protocol']=='VQCHAIN/3' and e.get('type')=='command'
+    if not command:
+        required={'type','round','index','token'}
+        if g['protocol']=='VQCHAIN/3':required.add('agent')
+        if set(e)!=required or any(type(e[k])!=int or e[k]<0 for k in ('round','index','token')):raise ValueError('Event format')
+        if execute and e!=next_event(g,s,model,execution):raise ValueError('Invalid native inference result')
     n=apply(g,s,e)
     if hash_obj(n)!=header['state']:raise ValueError('State hash mismatch')
     return n
@@ -79,8 +104,9 @@ def check_header(g,s,parent,height,header,model,execute=True,execution=None):
 def read_chain(base,model,expected=None,execute=True):
     g=json.loads((base/'genesis.json').read_bytes());validate_genesis(g)
     if expected is not None and hash_obj(g)!=expected:raise ValueError('Incorrect genesis')
-    if sha(model)!=g['model']:raise ValueError('Incorrect chain model')
-    s=initial();parent=hash_obj(g); height=1
+    if g['protocol'] in ('VQCHAIN/2','VQCHAIN/3'):check_weights(model,g['model_data'])
+    elif sha(model)!=g['model']:raise ValueError('Incorrect chain model')
+    s=initial(g);parent=hash_obj(g); height=1
     files=sorted((base/'blocks').glob('*.json'))
     execution=Execution(g,model) if execute and files else None
     try:
@@ -102,13 +128,15 @@ def durable_write(path,data):
         try:os.fsync(d)
         finally:os.close(d)
     finally:tmp.unlink(missing_ok=True)
-def initialize(base,model,mission):
+def initialize(base,model,mission,authority=None):
     base.mkdir(mode=0o700);(base/'blocks').mkdir(mode=0o700);(base/'validators').mkdir(mode=0o700)
     keys=[Ed25519PrivateKey.generate() for _ in range(4)]
-    g={'protocol':'VQCHAIN/1','runtime':engine(),'model':sha(model),'validators':[public(k) for k in keys],'mission':mission}
-    validate_genesis(g)
+    data=build_weights(model)
+    g={'protocol':'VQCHAIN/2','runtime':engine(),'model':data['sha256'],'model_data':data,'validators':[public(k) for k in keys],'mission':mission}
     with Model(model,mission['context'],g['model']) as q:
         if any(t>=q.vocab for t in mission['prompt']+mission['stop']):raise ValueError('Token out of vocabulary')
+        if authority is not None:g.update(protocol='VQCHAIN/3',authority=authority,vocab=q.vocab)
+    validate_genesis(g)
     for i,k in enumerate(keys):
         d=base/'validators'/str(i);d.mkdir(mode=0o700)
         durable_write(d/'key',k.private_bytes(Encoding.Raw,PrivateFormat.Raw,NoEncryption()))
@@ -162,12 +190,12 @@ def main():
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest='cmd',required=True)
     for cmd in ('init','advance','verify','run','vote'):
         c=sub.add_parser(cmd);c.add_argument('chain',type=pathlib.Path);c.add_argument('model',type=pathlib.Path)
-        if cmd=='init':c.add_argument('mission',type=pathlib.Path)
+        if cmd=='init':c.add_argument('mission',type=pathlib.Path);c.add_argument('--authority')
         if cmd=='verify':c.add_argument('--genesis',required=True)
         if cmd=='vote':c.add_argument('index',type=int)
         if cmd=='run':c.add_argument('--interval',type=float,default=1)
     a=p.parse_args();base=a.chain.resolve();model=a.model.resolve()
-    if a.cmd=='init':print(initialize(base,model,json.loads(a.mission.read_bytes())))
+    if a.cmd=='init':print(initialize(base,model,json.loads(a.mission.read_bytes()),a.authority))
     elif a.cmd=='advance':print(json.dumps(advance(base,model)))
     elif a.cmd=='verify':
         g,s,parent,h=read_chain(base,model,a.genesis);print(json.dumps({'height':h-1,'head':parent,'state':s}))

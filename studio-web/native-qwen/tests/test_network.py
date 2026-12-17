@@ -2,6 +2,7 @@ import json,pathlib,socket,subprocess,sys,tempfile,time,unittest
 from chain import initialize,hash_obj
 from node import replicate,network_tick,rpc
 from pack import pack
+from weight_store import hydrate
 from test_runtime import fixture
 class NetworkTest(unittest.TestCase):
     def test_four_independent_replica_ledgers_and_recovery(self):
@@ -10,7 +11,8 @@ class NetworkTest(unittest.TestCase):
             initialize(chain,p,{'prompt':[1,2],'rounds':1,'max_new':3,'context':8,'stop':[],'memory_tokens':0})
             g=json.loads((chain/'genesis.json').read_text());processes=[];ports=[];peers=[]
             def start(i):
-                proc=subprocess.Popen([sys.executable,'node.py','serve',str(r/f'node{i}'),str(p),'--port',str(ports[i])],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+                model=r/'replica-model' if i==3 else p
+                proc=subprocess.Popen([sys.executable,'node.py','serve',str(r/f'node{i}'),str(model),'--port',str(ports[i])],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
                 processes[i]=proc
                 line=proc.stdout.readline()
                 if not line:raise RuntimeError(proc.stderr.read().decode())
@@ -18,7 +20,11 @@ class NetworkTest(unittest.TestCase):
                 for i in range(4):
                     replicate(chain,i,r/f'node{i}')
                     with socket.socket() as s:s.bind(('127.0.0.1',0));ports.append(s.getsockname()[1])
-                    peers.append(f'http://127.0.0.1:{ports[-1]}');processes.append(None);start(i)
+                    peers.append(f'http://127.0.0.1:{ports[-1]}');processes.append(None)
+                    if i==3:
+                        receipt=hydrate(r/'replica-model',g['model_data'],hash_obj(g),[peers[0]])
+                        self.assertEqual(receipt['sha256'],g['model']);self.assertEqual((r/'replica-model').read_bytes(),p.read_bytes())
+                    start(i)
                 self.assertEqual(len(network_tick(g,peers)['votes']),4)
                 processes[3].terminate();processes[3].communicate(timeout=5);processes[3]=None
                 self.assertEqual(len(network_tick(g,peers)['votes']),3)
