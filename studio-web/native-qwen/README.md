@@ -92,3 +92,14 @@ python certify_checkpoint.py qwen3-4b.vq checkpoint/tokenizer.json model-manifes
 ```
 
 This is a local private network with separate ledgers and processes, not a public mainnet; the certification keys and nodes are ephemeral. Cross-host consensus, adversarial leader rotation, continuous public deployment, and multi-architecture deterministic math are not yet certified. The fixed floating-point kernel should not be promoted to a permissionless chain until independent cross-hardware consensus is proven. The checkpoint transport is bounded and integrity-checked, not a permissionless storage incentive protocol.
+
+### Real Qwen3-4B result (private local network)
+
+The complete upstream BF16 checkpoint at revision cdbee75f17c01a7cc42f958dc650907174af0554 was converted into 2,514,704,440 bytes of VQW3 Q4 weights; SHA-256 a39c8b5e65c5e6909de5d5083bc4f454c03df003d0b4378cbc0388b7ede0b075. The fourth validator reconstructed all 600 chunks from a peer in 21.31 seconds (including initial peer startup). All four validators signed three blocks: agent deployment, bootstrap pause, and actual inference. Each independently computed token 19 (decoded "4") from "2+2=". The inference block took 42.19 seconds including network validation. All validators reached head e3b255944a2bac6e9bc6b302074ed933b98f0ed933e9386169b752c962485d77. See the public signed real-checkpoint-receipt.json and the reproducible certificate script.
+
+Replay independently from the exact packed file:
+```sh
+python verify_receipt.py real-checkpoint-receipt.json qwen3-4b.vq
+```
+
+This is an end-to-end native execution/correctness smoke test, not a test of coding or reasoning quality at scale.
