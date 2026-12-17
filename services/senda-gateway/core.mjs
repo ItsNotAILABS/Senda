@@ -9,6 +9,7 @@ import {financeService} from "./finance-provider.mjs";
 import {walletBalance,paymentVerify,validateWallet,validatePayment,riskExposure,releaseCatalog,pathCatalog,treasuryAllocation,verifyArtifact,perpDepth} from "./fintech.mjs";
 import {merchant,MerchantError} from './merchant.mjs';
 import {createHash} from "node:crypto";
+import {exchangeService,ExchangeError} from "./exchange.mjs";
 import {catalog,markets,rails,ACTIONS} from "./registry.mjs";
 import {buildUsdcPayLink} from "../../src/lib/solana-pay-request.mjs";
 import {createSendaEventClient} from "../event-intelligence/sdk/client.mjs";
@@ -79,6 +80,10 @@ export async function authorizeService({query,token,scope,limit=60}){
 }
 export async function dispatchService(action,args,{env={},fetchImpl=globalThis.fetch,query,principal}={}){
  const x=object(args);
+ if(action==="protocol.exchange.verify"||action==="protocol.exchange.payment"||action==="protocol.exchange.request"){
+  try{return await exchangeService(action,args,{principal,env,request:fetchImpl});}
+  catch(e){if(e instanceof ExchangeError)throw new SendaGatewayError(e.status,e.code);throw e;}
+ }
  if(["payments.invoice.create","payments.invoice.get","payments.invoice.reconcile"].includes(action)){
   try{return await merchant(action,args,{env,query,principal,request:fetchImpl});}
   catch(e){if(e instanceof MerchantError)throw new SendaGatewayError(e.status,e.code);throw e;}

@@ -3,6 +3,7 @@
  * browser bundles. It only calls /api/services and cannot broadcast funds.
  */
 const ACTIONS=Object.freeze([
+ "protocol.exchange.verify","protocol.exchange.request","protocol.exchange.payment",
  "payments.invoice.create","payments.invoice.get","payments.invoice.reconcile",
  "compute.verify","markets.perps",
  "wallet.balance","payments.usdc.verify","global.corridors","markets.paths","treasury.allocate","compute.releases","risk.exposure",
@@ -45,6 +46,9 @@ export function createSendaServicesClient({
  }
  return Object.freeze({
   call,
+  verifyExchange:packet=>call("protocol.exchange.verify",{packet}),
+  prepareExchangePayment:packet=>call("protocol.exchange.request",{packet}),
+  verifyExchangePayment:(packet,signature)=>call("protocol.exchange.payment",{packet,signature}),
   createInvoice:args=>call('payments.invoice.create',args),
   invoice:invoiceId=>call('payments.invoice.get',{invoiceId}),
   reconcileInvoice:(invoiceId,signature)=>call('payments.invoice.reconcile',{invoiceId,signature}),
