@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/t/So11111111111111111111111111111111111111112",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda ticket",
+      "hasCanvas": false,
+      "bodyTextLen": 5,
+      "bodyTextHash": "dc8659db6d416dc32fcad510cc921af3c7eaf1176ddedfbe050ecf708fbac087",
+      "bodyTextPrefix": "Enter",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/ticket-face.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda ticket",
+      "hasCanvas": false,
+      "bodyTextLen": 5,
+      "bodyTextHash": "dc8659db6d416dc32fcad510cc921af3c7eaf1176ddedfbe050ecf708fbac087",
+      "bodyTextPrefix": "Enter",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/ticket-face-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/ticket-face.json"
+}

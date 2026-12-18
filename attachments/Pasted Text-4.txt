@@ -1,0 +1,37 @@
+I’ll look at the bridges already in Senda, then at what is actually live for moving value onto Solana.A bridge is not a send. On Solana today the volume is intent routers, not lock-and-mint wrappers. Senda already quotes four of them and only signs one.
+As of 12 December 2026, DefiLlama shows about $84.8 million of bridge volume into and out of Solana in the last day, and about $2.67 billion over 30 days. Transfer count is a different ranking from dollars.
+Rail
+What it actually is
+Solana, last 24h
+Relay
+Intent router. A solver fills the other chain after one source signature.
+$29.5m · 84,362 transfers
+Portal
+Wormhole. Lock on one side, a wrapped token or a message on the other. Legacy Portal closed 30 June 2026.
+$19.8m · 12,170
+Mayan
+Auction of solvers on Wormhole messaging. Can swap into a different token on the way.
+$9.6m · 4,516
+Chainlink CCIP
+Message plus token rail. Slowest of the ones timed today, about 53s from Solana.
+$6.8m
+Across
+Intent rail. Large off Solana, smaller here.
+$3.5m
+LayerZero
+Messaging. OFT tokens set their own fee. About 29s from Solana.
+$3.1m
+deBridge
+Solver network (DLN). Native token on the far side, not a Wormhole wrapper.
+$0.25m
+Three mechanics, and they are not interchangeable:
+	•	Lock and mint. Portal. You leave the real token in custody. The other chain gets a wrapped version, unless a later route swaps it. Wormhole VAA finality from Solana is about 3.5 seconds.
+	•	Intent. Relay, Mayan, deBridge, Across. You sign once on the chain you are leaving. A solver delivers on the other side later. The quote is a promise until that fill lands. Relay is winning the count. deBridge is the one that still publishes a native-token delivery and a small Solana order fee.
+	•	Native USDC. Circle burns on one chain and mints the same USDC on another. That is not a wrapped token, and it is not one signature. Ethereum and Base are in that set. BNB and TRON are not.
+What Senda already does, on the Bridge desk:
+	•	A live race quotes the same Solana USDC to Ethereum USDC through Relay, deBridge, Mayan, and LI.FI. The number on screen is that response, not a stored fee.
+	•	The order the wallet can sign is still the deBridge one. A richer Relay or Mayan quote is not yet a second signature path.
+	•	A quote more than 5% light is refused.
+	•	Solana USDC to Ethereum or Base is classified as Circle: burn, attest, then a second signature to mint. Into Solana, that mint is not submitted, so the desk will not start the burn either.
+	•	Optimism, Polygon, and Avalanche are solver routes. TRON is refused. BNB is a same-chain send only if the USDC is already there.
+The open piece is not another bridge brand. It is letting the race winner be the thing that gets signed, and keeping the line that the other chain has not settled until it has.

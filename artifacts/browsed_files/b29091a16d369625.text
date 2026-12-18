@@ -1,0 +1,3372 @@
+openapi: 3.0.3
+info:
+  title: Send Payment Transfer API
+  description: >-
+    This API service enables Mastercard Send Originating Institutions and
+    Transaction Initiators to create payment transfers (POST) and retrieve
+    details of payment transfers (GET). **Note: The server domains changed in
+    January 2026; see the documentation.**
+  version: 2.6.0
+  contact:
+    name: API Support
+    email: apisupport@mastercard.com
+    url: https://developer.mastercard.com/support
+servers:
+  - url: https://sandbox.api.move.mastercard.com/send/static
+    description: Sandbox URL
+  - url: https://sandbox.api.move.mastercard.com/send
+    description: MTF URL
+  - url: https://api.move.mastercard.com/send
+    description: Production URL
+tags:
+  - name: Payment Transfer
+    description: Create a payment transfer (Payment Transaction) to send funds to a recipient (POST request) and retrieve transfer details including latest status (GET request)
+paths:
+  "/v1/partners/{partnerId}/transfers/payment":
+    post:
+      tags:
+        - Payment Transfer
+      summary: "Create a payment transfer (Payment Transaction) to send funds to a recipient"
+      description: "Each payment transfer has a unique `transfer_reference` ID, which you must provide in the request, and it will be assigned a unique system-generated ID (`id`), which is returned in the response. This API service supports the optional extra Idempotency feature. If you have that feature enabled (contact your Mastercard representative), you can make the same payment transfer request multiple times without worrying about the transaction being processed multiple times; see the Mastercard Send Person-to-Person documentation.
+        \n\n If you try the sample sandbox API request and supply a `transfer_reference` value other than 'HAPPYPATH_PAY_000001', ensure the value is unique. Otherwise you may get a 'Duplicate value' error response."
+      operationId: createPayment
+      parameters:
+        - $ref: "#/components/parameters/PartnerIdParameter"
+        - $ref: "#/components/parameters/DeclineDetailsParameter"
+        - $ref: "#/components/parameters/RepeatFlag"
+      requestBody:
+        $ref: "#/components/requestBodies/PaymentRequest"
+      responses:
+        '201':
+          $ref: "#/components/responses/PaymentResponse"
+
+  "/v1/partners/{partnerId}/transfers/{transferId}":
+    get:
+      tags:
+        - Payment Transfer
+      summary: "Retrieve details of a payment transfer, including latest status, by using the transfer ID that was returned when you created the transfer"
+      description: "Example uses for this API call:\n\n - Get the network decline code and description when a transaction is declined — useful when the `decline_details` query parameter was not used to return those fields in the POST response\n\n - Get the latest status when a transaction response was 'UNKNOWN'\n\n - Transaction history and research purposes
+        \n\n If you try the sample sandbox API request, ensure the `transferId` path parameter value matches a previous payment request. Otherwise you may get a 'Record not found' error response."
+      operationId: getTransferById
+      parameters:
+        - $ref: "#/components/parameters/PartnerIdParameter"
+        - $ref: "#/components/parameters/TransferIdParameter"
+      responses:
+        '200':
+          $ref: "#/components/responses/PaymentByIdResponse"
+
+  "/v1/partners/{partnerId}/transfers":
+    get:
+      tags:
+        - Payment Transfer
+      summary: "Retrieve details of a payment transfer, including latest status, by using the transfer_reference value you provided when you created the transfer"
+      description: "Example uses for this API call:\n\n - Get the network decline code and description when a transaction is declined — useful when the `decline_details` query parameter was not used to return those fields in the POST response\n\n - Get the latest status when a transaction response was 'UNKNOWN'\n\n - Transaction history and research purposes
+        \n\n If you try the sample sandbox API request, ensure the `ref` query parameter value matches a previous payment request. Otherwise you may get a 'Record not found' error response."
+      operationId: getTransferByRef
+      parameters:
+        - $ref: "#/components/parameters/PartnerIdParameter"
+        - $ref: "#/components/parameters/RefParameter"
+      responses:
+        '200':
+          $ref: "#/components/responses/PaymentByRefResponse"
+
+components:
+  parameters:
+    PartnerIdParameter:
+      name: partnerId
+      in: path
+      description: "The Mastercard-assigned unique ID for the partner registered to use Mastercard Send. String, length 32."
+      required: true
+      schema:
+        type: string
+        minLength: 32
+        maxLength: 32
+      example: "ptnr_BEeCrYJHh2BXTXPy_PEtp-8DBOo"
+    DeclineDetailsParameter:
+      name: decline_details
+      in: query
+      description: "Determines the type of API response when a transaction is declined. If set to 'true', a 201 response is returned with full transaction details. Otherwise, a 402 error response is returned (the default)."
+      required: false
+      schema:
+        type: boolean
+      example: false
+    RepeatFlag:
+      name: Repeat-Flag
+      in: header
+      description: "Set this to 'false' for each unique transaction request. Only set this to 'true' if this request is a repeat of a previous request, such as resending a request after encountering a system error."
+      required: false
+      schema:
+        type: boolean
+      example: false
+    TransferIdParameter:
+      name: transferId
+      in: path
+      description: "Required. The system-generated Transfer ID (`id`) that was returned when you created the payment transfer. Alphanumeric and * , - . _ ~."
+      required: true
+      schema:
+        type: string
+      example: "HAPPYPATH_PAY_000001_txn"
+    RefParameter:
+      name: ref
+      in: query
+      description: "Query parameter - Required. The unique `transfer_reference` that you provided when creating the payment transfer. Alphanumeric and * , - . _ ~. Length 6-40."
+      required: true
+      schema:
+        type: string
+        minLength: 6
+        maxLength: 40
+      example: "HAPPYPATH_PAY_000001"
+
+  requestBodies:
+    PaymentRequest:
+      description: Contains the details of the payment request.
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PaymentTransferParent'
+          examples:
+            'Fewer fields':
+              value:
+                payment_transfer:
+                  transfer_reference: HAPPYPATH_PAY_000001
+                  payment_type: P2P
+                  amount: "5300"
+                  currency: USD
+                  sender_account_uri: pan:5102589999999921;exp=2077-02;cvc=123
+                  sender:
+                    first_name: John
+                    last_name: Jones
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: St. Louis
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  funding_source: DEBIT
+                  transaction_purpose: "00"
+                  recipient_account_uri: pan:5102589999999913;exp=2077-02;cvc=123
+                  recipient:
+                    first_name: Jane
+                    last_name: Smith
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: St. Louis
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  channel: WEB
+                  statement_descriptor: "AB Bank*Pay 12345"
+                  participant:
+                    merchant_category_code: "6536"
+                    mpg_id: "00000123456"
+                    acceptor_url: "https://www.example.com"
+            'All fields':
+              value:
+                payment_transfer:
+                  transfer_reference: HAPPYPATH_PAY_000001
+                  payment_type: P2P
+                  amount: "5300"
+                  currency: USD
+                  sender_account_uri: pan:5102589999999921;exp=2077-02;cvc=123
+                  sender:
+                    type: "02"
+                    first_name: John
+                    middle_name: Tyler
+                    last_name: Jones
+                    organization_name: "XYZ International"
+                    nationality: USA
+                    date_of_birth: "1999-12-30"
+                    account_type: "03"
+                    address:
+                      line1: 123 Elm St
+                      line2: Apartment 9
+                      city: Chicago
+                      country_subdivision: IL
+                      postal_code: "60618"
+                      country: USA
+                    phone: "11234567890"
+                    email: test123@abcmail.com
+                    government_ids:
+                      government_id_uri:
+                        - ppn:123456789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                  additional_message: DEV123456
+                  funding_source: DEBIT
+                  transaction_purpose: "00"
+                  participation_id: TERMINAL34728
+                  canada_domestic_indicator: true
+                  token_cryptogram:
+                    type: CONTACTLESS_CHIP
+                    value: jjoutwsdgfdou124354ljlsdhgout968957
+                    pan_sequence_number: "011"
+                  ds_transaction_id: f38e6948-5388-41a6-bca4-b49723c19437
+                  authentication:
+                    authentication_value: ucaf:jJJLtQa+Iws8AREAEbjsA1MAAAA
+                    authentication_code: AUTHENTICATED_CAVV
+                  recipient_account_uri: pan:5102589999999913;exp=2077-02;cvc=123
+                  recipient:
+                    type: "02"
+                    first_name: Jane
+                    middle_name: Ruby
+                    last_name: Smith
+                    organization_name: "XYZ International"
+                    nationality: USA
+                    date_of_birth: "1999-12-30"
+                    account_type: "03"
+                    address:
+                      line1: 435 Tucker St
+                      line2: Apartment 9
+                      city: St. Louis
+                      country_subdivision: MO
+                      postal_code: "63103"
+                      country: USA
+                    phone: "11234567890"
+                    email: test123@abcmail.com
+                    government_ids:
+                      government_id_uri:
+                        - ppn:123456789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                    name_on_account: Jane Smith
+                  payment_origination_country: USA
+                  sanction_screening_override: true
+                  reconciliation_data:
+                    custom_field:
+                      - name: TransactionID
+                        value: 456FDWBS43
+                  channel: WEB
+                  statement_descriptor: "AB Bank*Pay 12345"
+                  device_id: DEV123456
+                  location: state:MO
+                  funding_transaction_reference:
+                    network: MASTERCARD
+                    reference_number: trn_8h4me233jk23l6c5lw5f
+                  participant:
+                    merchant_category_code: "6536"
+                    interchange_rate_designator: A3
+                    card_acceptor_id: CardAcceptor123
+                    acceptor_tax_id: "123456789A1234567890Y"
+                    acceptor_tax_id_name: "TaxAcceptorIDName-123"
+                    mastercard_assigned_merchant_id: "12AB46"
+                    customer_service_contact_info: "8005551234"
+                    merchant_verification_value: "2006230000"
+                    mpg_id: "00000123456"
+                    payment_facilitator_id: "12345678901"
+                    sub_merchant_id: "A12341234101234"
+                    acceptor_url: "https://www.example.com"
+                    unique_reference_number: "5555558012153054001"
+                    transfer_acceptor_address:
+                      line1: 123 Elm St
+                      line2: Apartment 9
+                      city: Chicago
+                      country_subdivision: IL
+                      postal_code: "60618"
+                      country: USA
+                  colombia_domestic_transaction_data:
+                    member_defined_data:
+                      card_issuer_data: "0190BNET00000000000"
+                      iva_tax: "000000000000"
+                      tax_amount_base: "000000000000"
+                      retailer_data: "0016529679         00010001"
+                      terminal_acquirer_data: "0051PRO100000000"
+                      acq_original_processing_code: "003000"
+                      bill_payment_top_up_data: "0001INVOICE4567890123456P "
+                      local_pos_data: "7"
+                      iac_tax_amount: "000000000000"
+                      payment_indicator: "1"
+                      interchange_code: "F"
+                      interchange_fixed_amount: "00100"
+                      interchange_percent: "00220"
+                      local_interchange_group: "MCC"
+                    additional_data_national_use:
+                      installment_payment: "01"
+                      customer_id: "CUST12345"
+                  additional_networks:
+                    visa_network:
+                      payment_facilitator_id: "12345678901"
+                      sub_merchant_id: A12341234101234
+                      payment_facilitator_name: PaymentFacilitator123
+                      acceptor_legal_business_name: AcceptorLegalBusiness123
+                      payment_facilitator_address:
+                        line1: 123 Elm St
+                        line2: Apartment 9
+                        city: Chicago
+                        country_subdivision: IL
+                        postal_code: "60618"
+                        country: USA
+                  transfer_priority: SIP
+                  transaction_local_date_time: "2023-10-27T15:30:00+05:00"
+                  transaction_initiator:
+                    identification_type: "01"
+                    identification_number: "1234567890"
+                    name: ABC International
+                    city: "O'Fallon"
+                    country: USA
+                  financial_intermediary:
+                    identification_type: "01"
+                    identification_number: "1234567890"
+                    name: ABC Financial Services
+                    city: "O'Fallon"
+                    country: USA
+
+  responses:
+    PaymentResponse:
+      description: Contains the details of the payment response.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TransferParent'
+          examples:
+            'Fewer fields - approved':
+              value:
+                transfer:
+                  id: HAPPYPATH_PAY_000001_txn
+                  resource_type: transfer
+                  transfer_reference: HAPPYPATH_PAY_000001
+                  payment_type: P2P
+                  sender_account_uri: pan:************9921
+                  sender:
+                    first_name: John
+                    last_name: Jones
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: St. Louis
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  funding_source: DEBIT
+                  transaction_purpose: "00"
+                  recipient_account_uri: pan:************9913
+                  recipient:
+                    first_name: Jane
+                    last_name: Smith
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: St. Louis
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  transfer_amount:
+                    value: "5300"
+                    currency: USD
+                  created: "2025-05-20T09:00:38Z"
+                  transaction_history:
+                    resource_type: list
+                    item_count: 1
+                    data:
+                      transaction:
+                        - id: f339237c19384d4783c5628ad38c6cd9
+                          resource_type: transaction
+                          account_uri: pan:************9921
+                          transaction_amount:
+                            value: "5300"
+                            currency: USD
+                          network: MasterCard
+                          funds_availability: IMMEDIATE
+                          type: PAYMENT
+                          create_timestamp: "2025-05-20T09:00:38Z"
+                          status: APPROVED
+                          status_reason: APPROVED
+                          status_timestamp: "2025-05-20T09:00:38Z"
+                          retrieval_reference: "187372539187"
+                          system_trace_audit_number: "539187"
+                          transaction_link_id: "aRyU-3Ti981f_6WvBaqM03"
+                  statement_descriptor: AB Bank*Pay 12345
+                  channel: WEB
+                  original_status: APPROVED
+                  status: APPROVED
+                  status_timestamp: "2025-05-20T09:00:38Z"
+                  participant:
+                    mpg_id: "00000123456"
+                    acceptor_url: "https://www.example.com"
+            'All fields':
+              value:
+                transfer:
+                  id: HAPPYPATH_PAY_000001_txn
+                  resource_type: transfer
+                  transfer_reference: HAPPYPATH_PAY_000001
+                  payment_type: P2P
+                  payment_origination_country: USA
+                  sender_account_uri: pan:************9921
+                  sender:
+                    type: "02"
+                    first_name: John
+                    middle_name: Tyler
+                    last_name: Jones
+                    organization_name: "XYZ International"
+                    nationality: USA
+                    date_of_birth: "1999-12-30"
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: OFallon
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                    phone: "11234567890"
+                    email: test123@abcmail.com
+                    government_ids:
+                      government_id_uri:
+                        - ppn:*****6789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                    sanction_score: "20"
+                  funding_source: DEBIT
+                  transaction_purpose: "00"
+                  recipient_account_uri: pan:************9913
+                  recipient:
+                    type: "02"
+                    first_name: Jane
+                    middle_name: Ruby
+                    last_name: Smith
+                    organization_name: "XYZ International"
+                    nationality: USA
+                    date_of_birth: "1999-12-30"
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: OFallon
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                    phone: "11234567890"
+                    email: test123@abcmail.com
+                    government_ids:
+                      government_id_uri:
+                        - ppn:*****6789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                    name_on_account: Jane Smith
+                    sanction_score: "20"
+                  sanction_screening_override: true
+                  transfer_amount:
+                    value: "5300"
+                    currency: USD
+                  created: "2021-04-16T13:28:15-05:00"
+                  transaction_history:
+                    resource_type: list
+                    item_count: 1
+                    data:
+                      transaction:
+                        - id: txn_6OfMaoFhuRR1nKUu5EX5wREXcqs8
+                          resource_type: transaction
+                          account_uri: pan:************9913
+                          transaction_amount:
+                            value: "5300"
+                            currency: USD
+                          network: MasterCard
+                          network_status_code: "05"
+                          network_status_description: Do not honor
+                          merchant_advice_code: "41"
+                          network_decision_code: "01"
+                          funds_availability: IMMEDIATE
+                          type: PAYMENT
+                          create_timestamp: "2021-04-16T13:28:15-05:00"
+                          status: APPROVED
+                          status_reason: APPROVED
+                          status_timestamp: "2021-04-16T13:28:15-05:00"
+                          retrieval_reference: "624200192616"
+                          system_trace_audit_number: "926162"
+                          unique_reference_number: "5555558012153054001"
+                          authorization_id: 49DX93
+                          electronic_commerce_indicators: "212"
+                          transaction_local_date_time: "2023-10-27T15:30:00+05:00"
+                          transaction_link_id: "aRyU-3Ti981f_6WvBaqM03"
+                          colombia_domestic_transaction_data:
+                            member_defined_data:
+                              card_issuer_data: "0190BNET00000000000"
+                              iva_tax: "000000000000"
+                              tax_amount_base: "000000000000"
+                              retailer_data: "0016529679         00010001"
+                              terminal_acquirer_data: "0051PRO100000000"
+                              acq_original_processing_code: "003000"
+                              bill_payment_top_up_data: "0001INVOICE4567890123456P "
+                              local_pos_data: "7"
+                              local_response_code: "00"
+                              iac_tax_amount: "000000000000"
+                              payment_indicator: "1"
+                              interchange_code: "F"
+                              interchange_fixed_amount: "00100"
+                              interchange_percent: "00220"
+                              local_interchange_group: "MCC"
+                            additional_data_national_use:
+                              installment_payment: "01"
+                              customer_id: "CUST12345"
+                  reconciliation_data:
+                    custom_field:
+                      - name: TransactionID
+                        value: 456FDWBS43
+                  statement_descriptor: AB Bank*Pay 12345
+                  channel: WEB
+                  device_id: DEV123456
+                  location: state:MO
+                  original_status: APPROVED
+                  status: APPROVED
+                  status_timestamp: "2021-04-16T13:28:15-05:00"
+                  participant:
+                    merchant_category_code: "6536"
+                    interchange_rate_designator: A3
+                    card_acceptor_id: CardAcceptor123
+                    acceptor_tax_id: "*****************890Y"
+                    acceptor_tax_id_name: TaxAcceptorIDName-123
+                    mastercard_assigned_merchant_id: 12AB46
+                    customer_service_contact_info: "8005551234"
+                    merchant_verification_value: "2006230000"
+                    mpg_id: "00000123456"
+                    payment_facilitator_id: "12345678901"
+                    sub_merchant_id: A12341234101234
+                    acceptor_url: "https://www.example.com"
+                    transfer_acceptor_address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: OFallon
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  additional_networks:
+                    visa_network:
+                      payment_facilitator_id: "12345678901"
+                      sub_merchant_id: A12341234101234
+                      payment_facilitator_name: PaymentFacilitator123
+                      acceptor_legal_business_name: AcceptorLegalBusiness123
+                      payment_facilitator_address:
+                        line1: 123 Elm St
+                        line2: Apartment 9
+                        city: Chicago
+                        country_subdivision: IL
+                        postal_code: "60618"
+                        country: USA
+                  transfer_priority: SIP
+                  faster_payments_id: YE78126Q54WK2J06M33020170720826608371
+                  payment_uid: 32e2f3f9-dee4-4d10-a470-3dfa01dbf118
+                  canada_domestic_indicator: true
+                  transaction_local_date_time: "2023-10-27T15:30:00+05:00"
+                  transaction_initiator:
+                    identification_type: "01"
+                    identification_number: "******7890"
+                    name: ABC International
+                    city: "O'Fallon"
+                    country: USA
+                  financial_intermediary:
+                    identification_type: "01"
+                    identification_number: "******7890"
+                    name: ABC Financial Services
+                    city: "O'Fallon"
+                    country: USA
+
+    PaymentByIdResponse:
+      description: Contains the details of the payment retrieval by ID response.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TransferGetParent'
+          examples:
+            'Fewer fields':
+              value:
+                transfer:
+                  id: HAPPYPATH_PAY_000001_txn
+                  resource_type: transfer
+                  transfer_reference: HAPPYPATH_PAY_000001
+                  payment_type: P2P
+                  sender_account_uri: pan:************9921
+                  sender:
+                    first_name: John
+                    last_name: Jones
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: St. Louis
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  funding_source: DEBIT
+                  transaction_purpose: "00"
+                  recipient_account_uri: pan:************9913
+                  recipient:
+                    first_name: Jane
+                    last_name: Smith
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: St. Louis
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  transfer_amount:
+                    value: "5300"
+                    currency: USD
+                  created: "2025-05-20T09:00:38Z"
+                  transaction_history:
+                    resource_type: list
+                    item_count: 1
+                    data:
+                      transaction:
+                        - id: f339237c19384d4783c5628ad38c6cd9
+                          resource_type: transaction
+                          account_uri: pan:************9921
+                          transaction_amount:
+                            value: "5300"
+                            currency: USD
+                          network: MasterCard
+                          funds_availability: IMMEDIATE
+                          network_status_code: "00"
+                          network_status_description: APPROVED
+                          type: PAYMENT
+                          create_timestamp: "2025-05-20T09:00:38Z"
+                          status: APPROVED
+                          status_reason: APPROVED
+                          status_timestamp: "2025-05-20T09:00:38Z"
+                          retrieval_reference: "187372539187"
+                          system_trace_audit_number: "539187"
+                          switch_serial_number: "929409831"
+                          authorization_id: "4bb7d0"
+                          transaction_link_id: "aRyU-3Ti981f_6WvBaqM03"
+                  statement_descriptor: AB Bank*Pay 12345
+                  channel: WEB
+                  original_status: APPROVED
+                  status: APPROVED
+                  status_timestamp: "2025-05-20T09:00:38Z"
+                  participant:
+                    mpg_id: "00000123456"
+                    acceptor_url: "https://www.example.com"
+            'All fields':
+              value:
+                transfer:
+                  id: HAPPYPATH_PAY_000001_txn
+                  resource_type: transfer
+                  transfer_reference: HAPPYPATH_PAY_000001
+                  payment_type: P2P
+                  payment_origination_country: USA
+                  sender_account_uri: pan:************9921
+                  sender:
+                    type: "02"
+                    first_name: John
+                    middle_name: Tyler
+                    last_name: Jones
+                    organization_name: "XYZ International"
+                    nationality: USA
+                    date_of_birth: "1999-12-30"
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: OFallon
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                    phone: "11234567890"
+                    email: test123@abcmail.com
+                    government_ids:
+                      government_id_uri:
+                        - ppn:*****6789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                    sanction_score: "20"
+                  funding_source: DEBIT
+                  transaction_purpose: "00"
+                  recipient_account_uri: pan:************9913
+                  recipient:
+                    type: "02"
+                    first_name: Jane
+                    middle_name: Ruby
+                    last_name: Smith
+                    organization_name: "XYZ International"
+                    nationality: USA
+                    date_of_birth: "1999-12-30"
+                    account_type: "03"
+                    address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: OFallon
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                    phone: "11234567890"
+                    email: test123@abcmail.com
+                    government_ids:
+                      government_id_uri:
+                        - ppn:*****6789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                    name_on_account: Jane Smith
+                    sanction_score: "20"
+                  sanction_screening_override: true
+                  transfer_amount:
+                    value: "5300"
+                    currency: USD
+                  created: "2021-04-16T13:28:15-05:00"
+                  transaction_history:
+                    resource_type: list
+                    item_count: 1
+                    data:
+                      transaction:
+                        - id: txn_6OfMaoFhuRR1nKUu5EX5wREXcqs8
+                          resource_type: transaction
+                          account_uri: pan:************9913
+                          transaction_amount:
+                            value: "5300"
+                            currency: USD
+                          network: MasterCard
+                          network_status_code: "00"
+                          network_status_description: Approved
+                          merchant_advice_code: "41"
+                          network_decision_code: "01"
+                          funds_availability: IMMEDIATE
+                          type: PAYMENT
+                          create_timestamp: "2021-04-16T13:28:15-05:00"
+                          status: APPROVED
+                          status_reason: APPROVED
+                          status_timestamp: "2021-04-16T13:28:15-05:00"
+                          retrieval_reference: "624200192616"
+                          system_trace_audit_number: "926162"
+                          switch_serial_number: "564727057"
+                          unique_reference_number: "5555558012153054001"
+                          authorization_id: 49DX93
+                          electronic_commerce_indicators: "212"
+                          transaction_local_date_time: "2023-10-27T15:30:00+05:00"
+                          transaction_link_id: "aRyU-3Ti981f_6WvBaqM03"
+                          colombia_domestic_transaction_data:
+                            member_defined_data:
+                              card_issuer_data: "0190BNET00000000000"
+                              iva_tax: "000000000000"
+                              tax_amount_base: "000000000000"
+                              retailer_data: "0016529679         00010001"
+                              terminal_acquirer_data: "0051PRO100000000"
+                              acq_original_processing_code: "003000"
+                              bill_payment_top_up_data: "0001INVOICE4567890123456P "
+                              local_pos_data: "7"
+                              local_response_code: "00"
+                              iac_tax_amount: "000000000000"
+                              payment_indicator: "1"
+                              interchange_code: "F"
+                              interchange_fixed_amount: "00100"
+                              interchange_percent: "00220"
+                              local_interchange_group: "MCC"
+                            additional_data_national_use:
+                              installment_payment: "01"
+                              customer_id: "CUST12345"
+                  reconciliation_data:
+                    custom_field:
+                      - name: TransactionID
+                        value: 456FDWBS43
+                  statement_descriptor: AB Bank*Pay 12345
+                  channel: WEB
+                  device_id: DEV123456
+                  location: state:MO
+                  original_status: APPROVED
+                  status: APPROVED
+                  status_timestamp: "2021-04-16T13:28:15-05:00"
+                  participant:
+                    merchant_category_code: "6536"
+                    interchange_rate_designator: A3
+                    card_acceptor_id: CardAcceptor123
+                    acceptor_tax_id: "*****************890Y"
+                    acceptor_tax_id_name: TaxAcceptorIDName-123
+                    mastercard_assigned_merchant_id: 12AB46
+                    customer_service_contact_info: "8005551234"
+                    merchant_verification_value: "2006230000"
+                    mpg_id: "00000123456"
+                    payment_facilitator_id: "12345678901"
+                    sub_merchant_id: A12341234101234
+                    acceptor_url: "https://www.example.com"
+                    transfer_acceptor_address:
+                      line1: 1 Main St
+                      line2: Apartment 9
+                      city: OFallon
+                      country_subdivision: MO
+                      postal_code: "63368"
+                      country: USA
+                  additional_networks:
+                    visa_network:
+                      payment_facilitator_id: "12345678901"
+                      sub_merchant_id: A12341234101234
+                      payment_facilitator_name: PaymentFacilitator123
+                      acceptor_legal_business_name: AcceptorLegalBusiness123
+                      payment_facilitator_address:
+                        line1: 123 Elm St
+                        line2: Apartment 9
+                        city: Chicago
+                        country_subdivision: IL
+                        postal_code: "60618"
+                        country: USA
+                  transfer_priority: SIP
+                  faster_payments_id: YE78126Q54WK2J06M33020170720826608371
+                  payment_uid: 32e2f3f9-dee4-4d10-a470-3dfa01dbf118
+                  canada_domestic_indicator: true
+                  transaction_local_date_time: "2023-10-27T15:30:00+05:00"
+                  transaction_initiator:
+                    identification_type: "01"
+                    identification_number: "******7890"
+                    name: ABC International
+                    city: "O'Fallon"
+                    country: USA
+                  financial_intermediary:
+                    identification_type: "01"
+                    identification_number: "******7890"
+                    name: ABC Financial Services
+                    city: "O'Fallon"
+                    country: USA
+
+    PaymentByRefResponse:
+      description: Contains the details of the payment retrieval by Reference response.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TransfersParent'
+          examples:
+            'Fewer fields':
+              value:
+                transfers:
+                  resource_type: list
+                  item_count: 1
+                  data:
+                    transfer:
+                      - id: HAPPYPATH_PAY_000001_txn
+                        resource_type: transfer
+                        transfer_reference: HAPPYPATH_PAY_000001
+                        payment_type: P2P
+                        sender_account_uri: pan:************9921
+                        sender:
+                          first_name: John
+                          last_name: Jones
+                          account_type: "03"
+                          address:
+                            line1: 1 Main St
+                            line2: Apartment 9
+                            city: St. Louis
+                            country_subdivision: MO
+                            postal_code: "63368"
+                            country: USA
+                        funding_source: DEBIT
+                        transaction_purpose: "00"
+                        recipient_account_uri: pan:************9913
+                        recipient:
+                          first_name: Jane
+                          last_name: Smith
+                          account_type: "03"
+                          address:
+                            line1: 1 Main St
+                            line2: Apartment 9
+                            city: St. Louis
+                            country_subdivision: MO
+                            postal_code: "63368"
+                            country: USA
+                        transfer_amount:
+                          value: "5300"
+                          currency: USD
+                        created: "2025-05-20T09:00:38Z"
+                        transaction_history:
+                          resource_type: list
+                          item_count: 1
+                          data:
+                            transaction:
+                              - id: f339237c19384d4783c5628ad38c6cd9
+                                resource_type: transaction
+                                account_uri: pan:************9921
+                                transaction_amount:
+                                  value: "5300"
+                                  currency: USD
+                                network: MasterCard
+                                funds_availability: IMMEDIATE
+                                network_status_code: "00"
+                                network_status_description: APPROVED
+                                type: PAYMENT
+                                create_timestamp: "2025-05-20T09:00:38Z"
+                                status: APPROVED
+                                status_reason: APPROVED
+                                status_timestamp: "2025-05-20T09:00:38Z"
+                                retrieval_reference: "187372539187"
+                                system_trace_audit_number: "539187"
+                                switch_serial_number: "929409831"
+                                authorization_id: "4bb7d0"
+                                transaction_link_id: "aRyU-3Ti981f_6WvBaqM03"
+                        statement_descriptor: AB Bank*Pay 12345
+                        channel: WEB
+                        original_status: APPROVED
+                        status: APPROVED
+                        status_timestamp: "2025-05-20T09:00:38Z"
+                        participant:
+                          mpg_id: "00000123456"
+                          acceptor_url: "https://www.example.com"
+            'All fields':
+              value:
+                transfers:
+                  resource_type: list
+                  item_count: 1
+                  data:
+                    transfer:
+                      - id: HAPPYPATH_PAY_000001_txn
+                        resource_type: transfer
+                        transfer_reference: HAPPYPATH_PAY_000001
+                        payment_type: P2P
+                        payment_origination_country: USA
+                        sender_account_uri: pan:************9921
+                        sender:
+                          type: "02"
+                          first_name: John
+                          middle_name: Tyler
+                          last_name: Jones
+                          organization_name: "XYZ International"
+                          nationality: USA
+                          date_of_birth: "1999-12-30"
+                          account_type: "03"
+                          address:
+                            line1: 1 Main St
+                            line2: Apartment 9
+                            city: OFallon
+                            country_subdivision: MO
+                            postal_code: "63368"
+                            country: USA
+                          phone: "11234567890"
+                          email: test123@abcmail.com
+                          government_ids:
+                            government_id_uri:
+                              - ppn:*****6789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                          sanction_score: "20"
+                        funding_source: DEBIT
+                        transaction_purpose: "00"
+                        recipient_account_uri: pan:************9913
+                        recipient:
+                          type: "02"
+                          first_name: Jane
+                          middle_name: Ruby
+                          last_name: Smith
+                          organization_name: "XYZ International"
+                          nationality: USA
+                          date_of_birth: "1999-12-30"
+                          account_type: "03"
+                          address:
+                            line1: 1 Main St
+                            line2: Apartment 9
+                            city: OFallon
+                            country_subdivision: MO
+                            postal_code: "63368"
+                            country: USA
+                          phone: "11234567890"
+                          email: test123@abcmail.com
+                          government_ids:
+                            government_id_uri:
+                              - ppn:*****6789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon
+                          name_on_account: Jane Smith
+                          sanction_score: "20"
+                        sanction_screening_override: true
+                        transfer_amount:
+                          value: "5300"
+                          currency: USD
+                        created: "2021-04-16T13:28:15-05:00"
+                        transaction_history:
+                          resource_type: list
+                          item_count: 1
+                          data:
+                            transaction:
+                              - id: txn_6OfMaoFhuRR1nKUu5EX5wREXcqs8
+                                resource_type: transaction
+                                account_uri: pan:************9913
+                                transaction_amount:
+                                  value: "5300"
+                                  currency: USD
+                                network: MasterCard
+                                network_status_code: "00"
+                                network_status_description: Approved
+                                merchant_advice_code: "41"
+                                network_decision_code: "01"
+                                funds_availability: IMMEDIATE
+                                type: PAYMENT
+                                create_timestamp: "2021-04-16T13:28:15-05:00"
+                                status: APPROVED
+                                status_reason: APPROVED
+                                status_timestamp: "2021-04-16T13:28:15-05:00"
+                                retrieval_reference: "624200192616"
+                                system_trace_audit_number: "926162"
+                                switch_serial_number: "564727057"
+                                unique_reference_number: "5555558012153054001"
+                                authorization_id: 49DX93
+                                electronic_commerce_indicators: "212"
+                                transaction_local_date_time: "2023-10-27T15:30:00+05:00"
+                                transaction_link_id: "aRyU-3Ti981f_6WvBaqM03"
+                                colombia_domestic_transaction_data:
+                                  member_defined_data:
+                                    card_issuer_data: "0190BNET00000000000"
+                                    iva_tax: "000000000000"
+                                    tax_amount_base: "000000000000"
+                                    retailer_data: "0016529679         00010001"
+                                    terminal_acquirer_data: "0051PRO100000000"
+                                    acq_original_processing_code: "003000"
+                                    bill_payment_top_up_data: "0001INVOICE4567890123456P "
+                                    local_pos_data: "7"
+                                    local_response_code: "00"
+                                    iac_tax_amount: "000000000000"
+                                    payment_indicator: "1"
+                                    interchange_code: "F"
+                                    interchange_fixed_amount: "00100"
+                                    interchange_percent: "00220"
+                                    local_interchange_group: "MCC"
+                                  additional_data_national_use:
+                                    installment_payment: "01"
+                                    customer_id: "CUST12345"
+                        reconciliation_data:
+                          custom_field:
+                            - name: TransactionID
+                              value: 456FDWBS43
+                        statement_descriptor: AB Bank*Pay 12345
+                        channel: WEB
+                        device_id: DEV123456
+                        location: state:MO
+                        original_status: APPROVED
+                        status: APPROVED
+                        status_timestamp: "2021-04-16T13:28:15-05:00"
+                        participant:
+                          merchant_category_code: "6536"
+                          interchange_rate_designator: A3
+                          card_acceptor_id: CardAcceptor123
+                          acceptor_tax_id: "*****************890Y"
+                          acceptor_tax_id_name: TaxAcceptorIDName-123
+                          mastercard_assigned_merchant_id: 12AB46
+                          customer_service_contact_info: "8005551234"
+                          merchant_verification_value: "2006230000"
+                          mpg_id: "00000123456"
+                          payment_facilitator_id: "12345678901"
+                          sub_merchant_id: A12341234101234
+                          acceptor_url: "https://www.example.com"
+                          transfer_acceptor_address:
+                            line1: 1 Main St
+                            line2: Apartment 9
+                            city: OFallon
+                            country_subdivision: MO
+                            postal_code: "63368"
+                            country: USA
+                        additional_networks:
+                          visa_network:
+                            payment_facilitator_id: "12345678901"
+                            sub_merchant_id: A12341234101234
+                            payment_facilitator_name: PaymentFacilitator123
+                            acceptor_legal_business_name: AcceptorLegalBusiness123
+                            payment_facilitator_address:
+                              line1: 123 Elm St
+                              line2: Apartment 9
+                              city: Chicago
+                              country_subdivision: IL
+                              postal_code: "60618"
+                              country: USA
+                        transfer_priority: SIP
+                        faster_payments_id: YE78126Q54WK2J06M33020170720826608371
+                        payment_uid: 32e2f3f9-dee4-4d10-a470-3dfa01dbf118
+                        canada_domestic_indicator: true
+                        transaction_local_date_time: "2023-10-27T15:30:00+05:00"
+                        transaction_initiator:
+                          identification_type: "01"
+                          identification_number: "******7890"
+                          name: ABC International
+                          city: "O'Fallon"
+                          country: USA
+                        financial_intermediary:
+                          identification_type: "01"
+                          identification_number: "******7890"
+                          name: ABC Financial Services
+                          city: "O'Fallon"
+                          country: USA
+
+  schemas:
+    SenderAddress:
+      required:
+        - city
+        - country
+        - line1
+      type: object
+      description: Address of the sender. Required. In this object, you must provide `line1`, `city`, and `country`.
+      properties:
+        line1:
+          type: string
+          description: "Required. First line of the sender's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50. If you cannot provide the actual value, you must provide the alternative value '#NOTINCLUDED'."
+          minLength: 1
+          maxLength: 50
+          example: "123 Elm St"
+        line2:
+          type: string
+          description: "Second line of the sender's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "Required. The sender's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-25. If you cannot provide the actual value, you must provide the alternative value '#NOTINCLUDED'."
+          minLength: 1
+          maxLength: 25
+          example: "Chicago"
+        country_subdivision:
+          type: string
+          description: "The sender's province, state or territory. Conditional, required if sender's `country` is USA or CAN. Must be an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "IL"
+        postal_code:
+          type: string
+          description: "The sender's postal code. For USA, this must be a valid value of 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this can be alphanumeric, length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "60618"
+        country:
+          type: string
+          description: "Required. The sender's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: address
+    GovernmentIds:
+      type: object
+      description: List of Government IDs.
+      properties:
+        government_id_uri:
+          type: array
+          description: "URI describing the government ID. See 'Government ID URIs'."
+          items:
+            type: string
+            example: "ppn:123456789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon"
+      xml:
+        name: government_ids
+    GovernmentIdsMasked:
+      type: object
+      description: List of Government IDs.
+      properties:
+        government_id_uri:
+          type: array
+          description: "URI describing the government ID. See 'Government ID URIs'."
+          items:
+            type: string
+            example: "ppn:*****6789;expiration-date=2050-05-27;issue-date=2011-07-12;issuing-country=USA;issuing-place=OFallon"
+      xml:
+        name: government_ids
+    Sender:   # Payment Transfer POST request
+      required:
+        - address
+      type: object
+      description: >-
+        Information about the sender of the transaction. Conditional. If a 'pan' or 'raw' scheme is provided in the `sender_account_uri`, this `sender` object is required. If you provide this object, you must provide either:
+
+        - `first_name`, `last_name` and `address`
+
+        - `organization_name` and `address`
+      properties:
+        type:
+          type: string
+          description: "Type of sender. Valid values: '01' Consumer, '02' Organization. If value is 01, sender `first_name` and `last_name` are required. If value is 02, sender `organization_name` is required."
+          minLength: 2
+          maxLength: 2
+          example: "01"
+        first_name:
+          type: string
+          description: "The sender's first name. Conditional, required when sender `type` is 01 (Consumer) or not present. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "John"
+        middle_name:
+          type: string
+          description: "The sender's middle name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Tyler"
+        last_name:
+          type: string
+          description: "The sender's last name. Conditional, required when sender `type` is 01 (Consumer) or not present. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Jones"
+        organization_name:
+          type: string
+          description: "Name of the sender organization. Required when sender `type` is 02 (Organization). Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          example: "XYZ International"
+        nationality:
+          type: string
+          description: "The sender's nationality as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+        date_of_birth:
+          type: string
+          description: "The sender's date of birth in ISO 8601 full date format (YYYY-MM-DD). For example, 30 December 1999 is the value '1999-12-30'. Numeric and -, length 10."
+          minLength: 10
+          maxLength: 10
+          example: "1999-12-30"
+        account_type:
+          type: string
+          description: "Identifies the sender's account number type. This field is optional. Valid values: '00' Other, '01' RTN + Bank Account, '02' IBAN, '03' Card Account, '04' Email, '05' Phone Number, '06' Bank account number (BAN) + Bank Identification Сode (BIC), '07' Wallet ID, '08' Social Network ID. Numeric, 2 characters."
+          minLength: 2
+          maxLength: 2
+          example: "03"
+        address:
+          $ref: '#/components/schemas/SenderAddress'
+        phone:
+          type: string
+          description: "The sender's phone number including country code. Numeric, length 1-15."
+          minLength: 1
+          maxLength: 15
+          example: "11234567890"
+        email:
+          type: string
+          description: "The sender's email address. Alphanumeric Special [a-zA-Z0-9-@+.*$_], length 5-254."
+          minLength: 5
+          maxLength: 254
+          example: "test123@abcmail.com"
+        government_ids:
+          $ref: '#/components/schemas/GovernmentIds'
+      xml:
+        name: sender
+    TokenCryptogram:
+      required:
+        - type
+        - value
+      type: object
+      description: Contains the Token Cryptogram fields that relate to a Recipient token. If you provide a tokenized PAN (token) for the Recipient Account URI, you may optionally provide the associated cryptogram information using these fields.
+      properties:
+        type:
+          type: string
+          description: >-
+            May be provided when the Recipient Account URI is a tokenized PAN, refer to 'Token Cryptogram' in the documentation. Alphanumeric special, length 22. Valid values: CONTACTLESS_CHIP, CONTACTLESS_MAGSTRIPE, DSRP_UCAF, CONTACT_CHIP, DSRP_DPD, DSRP_CHIP.
+
+            - CONTACTLESS_CHIP: The cryptogram in token_cryptogram.value is the result of a contactless tap and chip information is read by the terminal.
+
+            - CONTACTLESS_MAGSTRIPE: The cryptogram in token_cryptogram.value is the result of a contactless tap and the magstripe information is read by the terminal and the full track data is included without alteration or truncation.
+
+            - DSRP_UCAF: The cryptogram in token_cryptogram.value is the result of an in-app purchase and the chip information is included as a Universal Cardholder Authentication Field (UCAF) value.
+
+            - CONTACT_CHIP: The cryptogram in token_cryptogram.value is the result of PAN auto-entry via chip.
+
+            - DSRP_DPD: The cryptogram in token_cryptogram.value is used to transport the digital payment data for electronic commerce (ecommerce) transactions.
+
+            - DSRP_CHIP: The cryptogram in token_cryptogram.value is the result of PAN/token entry via ecommerce containing a Digital Secure Remote Payments (DSRP) cryptogram.
+          example: "CONTACTLESS_CHIP"
+        value:
+          type: string
+          description: >-
+            Contains formatted chip/cryptogram data relating to the token cryptogram. Format and length depends on the cryptogram type (token_cryptogram.type):
+
+            - CONTACTLESS_CHIP: Hexadecimal [A-F0-9], length 2-510
+
+            - CONTACTLESS_MAGSTRIPE: Hexadecimal [A-F0-9], length 2-510
+
+            - DSRP_UCAF: Base64 [A-Za-z0-9+/=?:], length 1-510
+
+            - CONTACT_CHIP: Hexadecimal [A-F0-9], length 2-510
+
+            - DSRP_DPD: Base64 [A-Za-z0-9+/=?:], length 1-510
+
+            - DSRP_CHIP: Hexadecimal [A-F0-9], length 2-510
+          example: "jjoutwsdgfdou124354ljlsdhgout968957"
+        pan_sequence_number:
+          type: string
+          description: The PAN Sequence Number identifies and differentiates cards with the same PAN. Processors with chip-reading capability may pass this information for Contactless Chip and Contactless Magstripe transactions. This field may be present when token_cryptogram.type contains CONTACTLESS_CHIP, CONTACTLESS_MAGSTRIPE, CONTACT_CHIP, DSRP_DPD, or DSRP_CHIP. Numeric [0-9], length 3.
+          example: "011"
+      xml:
+        name: token_cryptogram
+    Authentication:
+      type: object
+      description: Customer would have to pass either Authentication code or Authentication value if they pass the Authentication object.
+      properties:
+        authentication_value:
+          type: string
+          description: List of name/value pairs containing authentication values. Refer 'Authentication Value URIs'
+          example: "ucaf:jJJLtQa+Iws8AREAEbjsA1MAAAA"
+        authentication_code:
+          type: string
+          description: Authentication Code indicates the authentication mechanism. This can contain one of the following values - AUTHENTICATED_CAVV, NON_AUTHENTICATED_3D_SECURE, NON_AUTHENTICATED and NON_SECURE.
+          example: "AUTHENTICATED_CAVV"
+      xml:
+        name: authentication
+    RecipientAddress:
+      type: object
+      description: "Address of the recipient. Conditional, required when it is a Visa OCT payment and Recipient Account URI institution country is CAN."
+      properties:
+        line1:
+          type: string
+          description: "First line of the recipient's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "435 Tucker St"
+        line2:
+          type: string
+          description: "Second line of the recipient's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "The recipient's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-25."
+          minLength: 1
+          maxLength: 25
+          example: "St. Louis"
+        country_subdivision:
+          type: string
+          description: "The recipient's province, state or territory. Conditional, required if recipient's `country` is USA or CAN. Must be an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "MO"
+        postal_code:
+          type: string
+          description: "The recipient's postal code. Conditional, required when it is a Visa OCT payment and Recipient Account URI institution country is CAN. For USA, this must be a valid value of 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this can be alphanumeric, length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "63103"
+        country:
+          type: string
+          description: "The recipient's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: address
+    Recipient:   # Payment Transfer POST request
+      type: object
+      description: >-
+        Information about the recipient of the transaction. Conditional. If a 'pan' scheme is provided in the `recipient_account_uri`, this `recipient` object is required. If you provide this object, you must provide either:
+
+        - `first_name` and `last_name`
+
+        - `organization_name`
+      properties:
+        type:
+          type: string
+          description: "Type of recipient. Valid values: '01' Consumer, '02' Organization. If value is 01, recipient `first_name` and `last_name` are required. If value is 02, recipient `organization_name` is required."
+          minLength: 2
+          maxLength: 2
+          example: "01"
+        first_name:
+          type: string
+          description: "The recipient's first name. Conditional, required when recipient `type` is 01 (Consumer) or not present. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40. If you cannot provide the actual value, you must provide the alternative value '#NOTINCLUDED'."
+          minLength: 1
+          maxLength: 40
+          example: "Jane"
+        middle_name:
+          type: string
+          description: "The recipient's middle name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Ruby"
+        last_name:
+          type: string
+          description: "The recipient's last name. Conditional, required when recipient `type` is 01 (Consumer) or not present. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40. If you cannot provide the actual value, you must provide the alternative value '#NOTINCLUDED'."
+          minLength: 1
+          maxLength: 40
+          example: "Smith"
+        organization_name:
+          type: string
+          description: "Name of the recipient organization. Required when recipient `type` is 02 (Organization). Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          example: "XYZ International"
+        nationality:
+          type: string
+          description: "The recipient's nationality as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+        date_of_birth:
+          type: string
+          description: "The recipient's date of birth in ISO 8601 full date format (YYYY-MM-DD). For example, 30 December 1999 is the value '1999-12-30'. Numeric and -, length 10."
+          minLength: 10
+          maxLength: 10
+          example: "1999-12-30"
+        account_type:
+          type: string
+          description: "Identifies the recipient's account number type. This field is optional. Valid values: '00' Other, '01' RTN + Bank Account, '02' IBAN, '03' Card Account, '04' Email, '05' Phone Number, '06' Bank account number (BAN) + Bank Identification Сode (BIC), '07' Wallet ID, '08' Social Network ID. Numeric, 2 characters."
+          minLength: 2
+          maxLength: 2
+          example: "03"
+        address:
+          $ref: '#/components/schemas/RecipientAddress'
+        phone:
+          type: string
+          description: "The recipient's phone number including country code. Numeric, length 1-15."
+          minLength: 1
+          maxLength: 15
+          example: "11234567890"
+        email:
+          type: string
+          description: "The recipient's email address. Alphanumeric Special [a-zA-Z0-9-@+.*$_], length 5-254."
+          minLength: 5
+          maxLength: 254
+          example: "test123@abcmail.com"
+        government_ids:
+          $ref: '#/components/schemas/GovernmentIds'
+        name_on_account:
+          type: string
+          description: 'Name on the account. Applicable for non-card only. Allowable characters are alphanumeric and - / ? : ( ) . + # = ! % & * < > ; { @ '' " characters. Details- Conditional, Required for non-card only, 1-40'
+          example: "Jane Smith"
+      xml:
+        name: recipient
+    CustomField:
+      required:
+        - name
+        - value
+      type: object
+      description: During onboarding, Mastercard can configure up to four custom fields that will be added to reconciliation reports, enabling you to provide additional reference values for each transaction. If these fields have been configured, provide the transaction's values using name/value pairs in this array. Otherwise, do not provide this array.
+      properties:
+        name:
+          type: string
+          description: The field name that appears as a header in the reconciliation reports. This name must match the name defined during onboarding. If custom fields have not been configured by Mastercard, do not provide these `name` and `value` fields.
+          minLength: 1
+          maxLength: 40
+          example: "TransactionID"
+        value:
+          type: string
+          description: The value to be displayed in the reconciliation reports for this transaction.
+          minLength: 1
+          maxLength: 200
+          example: "456FDWBS43"
+      xml:
+        name: custom_field
+    ReconciliationData:
+      type: object
+      description: Reconciliation information in request that will be associated to the transfer and will appear in the reconciliation reporting for the partner.
+      properties:
+        custom_field:
+          type: array
+          description: During onboarding, Mastercard can configure up to four custom fields that will be added to reconciliation reports, enabling you to provide additional reference values for each transaction. If these fields have been configured, provide the transaction's values using name/value pairs in this array. Otherwise, do not provide this array.
+          items:
+            $ref: '#/components/schemas/CustomField'
+      xml:
+        name: reconciliation_data
+    FundingTransactionReference:
+      required:
+        - network
+        - reference_number
+      type: object
+      description: For future use. This section describes information is used by the Mastercard and Visa networks to link a funding and payment transaction when both card accounts are Visa accounts or both accounts are Mastercard accounts.
+      properties:
+        network:
+          type: string
+          description: For future use. Network on which funding transaction is processed. Valid values will be provided during partner onboarding.
+          example: "MASTERCARD"
+        reference_number:
+          type: string
+          description: For future use. Provide the ID from the funding transfer resource. Details- 6-40
+          example: "trn_8h4me233jk23l6c5lw5f"
+      xml:
+        name: funding_transaction_reference
+    Participant:
+      required:
+        - mpg_id
+        - acceptor_url
+      type: object
+      description: Information about a participant that may be passed along to the network.
+      properties:
+        merchant_category_code:
+          type: string
+          description: "Classification of the merchant's type of business or service. Please contact your Mastercard representative to enable the usage of fields in this section. Details- numeric, 4."
+          example: "6536"
+        interchange_rate_designator:
+          type: string
+          description: "The IRD used for clearing the transaction on the Mastercard network. Details - Alphanumeric, length 2 characters."
+          example: "A3"
+        card_acceptor_id:
+          type: string
+          description: "Code identifying the card acceptor. Please contact your Mastercard representative to enable the usage of fields in this section. Details- alphanumeric, 10-15."
+          example: "CardAcceptor123"
+        acceptor_tax_id:
+          type: string
+          description: |-
+            The Acceptor Tax ID for the merchant. Required for transactions in Brazil. Optional for transactions in Chile, Paraguay, and Peru:
+            - Brazil: Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}], length 21. This field must contain a valid value formatted per issuing taxation authority standards in positions 1 through 20 with trailing spaces. Position 21 must be 'Y' (Acceptor Tax ID provided), 'N' (Acceptor Tax ID not provided), or 'R' (Refused to provide Acceptor Tax ID). Example '123456789A1234567890Y'.
+            - Chile and Paraguay: Alphanumeric, length 12. This field must contain a valid value formatted per issuing taxation authority standards, with leading zeros. For example, 18.638.773-K is '00018638773K', 7.932.677-1 is '000079326771', 763.567-4 is '000007635674'.
+            - Peru: Numeric, length 8, 9, or 11 digits. Special characters, spaces and all zeros not allowed. This field must contain a valid value formatted per issuing taxation authority standards. Example '79326771'.
+          example: "123456789A1234567890Y"
+        acceptor_tax_id_name:
+          type: string
+          description: |-
+            The Acceptor Name that matches the Acceptor Tax ID for the merchant. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}], length 1-80.
+          minLength: 1
+          maxLength: 80
+          example: "TaxAcceptorIDName-123"
+        mastercard_assigned_merchant_id:
+          type: string
+          description: "The Merchant ID assigned by Mastercard. Alphanumeric, length 6."
+          minLength: 6
+          maxLength: 6
+          example: "12AB46"
+        customer_service_contact_info:
+          type: string
+          description: >-
+            Customer service phone number that may be displayed on the recipient's bank or card statement. For U.S. or Canada regions, this must be a 10-digit phone number (e.g. 8005551234). For other regions, any length up to 13 digits is permitted. The phone number must be numeric without special characters such as spaces, - or ( ). To enable usage of this field, please contact your Mastercard representative. Numeric, length 1-13.
+          minLength: 1
+          maxLength: 13
+          example: "8005551234"
+        merchant_verification_value:
+          description: "Visa-defined unique Merchant Verification Value (MVV). Details- numeric, 10."
+          type: string
+          minLength: 10
+          maxLength: 10
+          example: "2006230000"
+        mpg_id:
+          description: >-
+            Required. The Merchant Payment Gateway (MPG) ID of the service provider that passed the transaction data from the merchant. Provide the MPG ID that was assigned to the MPG service provider at the time of its registration with Mastercard. Provide value 999998 when you use your own MPG, which you wholly own and hence do not need to register as an MPG service provider with Mastercard. Provide value 999997 when there is a direct connection to the merchant and no gateway is used. Failure to populate this field will result in fees in line with Mastercard data integrity rules. Numeric, length 1-11. If necessary, Mastercard Send will right-justify the value to 11 digits with leading zeros before passing it to the network. For example, an MPG ID value of 123456 will become 00000123456.
+          type: string
+          minLength: 1
+          maxLength: 11
+          example: "00000123456"
+        payment_facilitator_id:
+          type: string
+          description: >-
+            This ID is the Company ID that will be assigned during the time of registration with Mastercard for a Service Provider as Payment Facilitator. Numeric, length 1-11.
+          minLength: 1
+          maxLength: 11
+          example: "12345678901"
+        sub_merchant_id:
+          type: string
+          description: >-
+            The Sub-Merchant ID must always be the merchant ID of the sub-merchant whenever a Payment Facilitator is involved in a transaction. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-15.
+          minLength: 1
+          maxLength: 15
+          example: "A12341234101234"
+        acceptor_url:
+          description: >-
+            Required. The website or application URL of the acceptor. For a payment facilitator-enabled transaction, the sub-merchant Acceptor URL should be provided. Mastercard expects customers to provide this value mandatorily in their API request. Failure to populate this field will result in fees in line with Mastercard data integrity rules. Acceptor URL must contain a period (.), include at least one alphanumeric character before the period and at least two alphabetic characters after the period, and must not contain spaces or the @ character.
+          type: string
+          minLength: 4
+          maxLength: 225
+          example: "https://www.example.com"
+        unique_reference_number:
+          type: string
+          description: 'Unique reference number for the transaction on the Mastercard Network. This field enables you to provide the reference number from a corresponding Mastercard funding transaction if you are using both funding and payment transactions for the same funds transfer. If this value is not provided, Mastercard Send will generate it. Type: Alphanumeric [a-zA-Z 0-9], Maximum Length: 19'
+          example: "5555558012153054001"
+        transfer_acceptor_address:
+          $ref: '#/components/schemas/TransferAcceptorAddress'
+      xml:
+        name: participant
+    AdditionalDataNationalUse:
+      required:
+        - installment_payment
+      type: object
+      description: Additional data for processing Colombia transactions.
+      properties:
+        installment_payment:
+          type: string
+          description: |-
+            The number of installments associated with the purchase. If there is no installment, '01' can be used. Numeric, length 2.
+          minLength: 2
+          maxLength: 2
+          example: "01"
+        customer_id:
+          type: string
+          description: |-
+            Identifies the customer associated with manual transactions, voice transactions, and card-not-present transactions. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-11.
+          minLength: 1
+          maxLength: 11
+          example: "CUST12345"
+      xml:
+        name: additional_data_national_use
+    MemberDefinedData:
+      required:
+        - terminal_acquirer_data
+      type: object
+      description: Member-defined data for Colombia domestic transactions only.
+      properties:
+        card_issuer_data:
+          type: string
+          description: |-
+            Defines the FIID and Logical Network associated with the card issuer. The following structure may be used:
+            * FIID: Local identifier for financial institutions in Colombia. Mastercard does not manage or define these identifiers.
+            * Logical Network ID: Defined by each processor. Possible values include:
+              - ASCR = AScredibanco
+              - PRO1 = Redeban Multicolor
+              - TES2 (Test) & PRO2 (Production) = Credibanco
+              - MDS (Single Message) or BNET (Dual Message) = Mastercard
+            * Constant Value: Always '00000000'.
+
+            Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-19.
+          minLength: 1
+          maxLength: 19
+          example: "0190BNET00000000000"
+        iva_tax:
+          type: string
+          description: |-
+            The Value Added Tax (VAT) for the transaction entered by the merchant. This field defines the tax for Colombia domestic activity and is critical and required for the Mastercard Interchange Intracountry Calculation Program. If no value, tax amount should be zero. Numeric, length 1-12.
+          minLength: 1
+          maxLength: 12
+          example: "000000000000"
+        tax_amount_base:
+          type: string
+          description: |-
+            Tax amount base is the purchase amount for Colombia domestic activity. The transaction amount should be equal to the sum of the purchase amount (tax base amount), the Value Added Tax (VAT), the IAC Tax, and the gratuity amount. If amount is zero for VAT, IAC Tax, and gratuity amounts, then the transaction amount equals the tax base amount. The amount is in Colombian Pesos (COP/170) and carries an implied two position decimal. Numeric, length 1-12.
+          minLength: 1
+          maxLength: 12
+          example: "000000000000"
+        retailer_data:
+          type: string
+          description: |-
+            Data field for Colombia domestic activity. This field may contain the following details:
+            * Unique merchant ID: Each acquirer may provide the merchant ID in its original format.
+            * Merchant group ID
+            * Spaces
+            * Terminal Group
+            * Spaces
+
+            Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-27.
+          minLength: 1
+          maxLength: 27
+          example: "0016529679         00010001"
+        terminal_acquirer_data:
+          type: string
+          description: |-
+            Information about the terminal owner for Colombia domestic activity. The field may contain the following subfields:
+            * FIID
+            * Logical Network
+            * Wallet ID
+            * QR Code Type
+              - 1 = EMVCo QR Code Static
+              - 2 = EMVCo QR Code Dynamic
+            * Constant Value
+
+            Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-16.
+          minLength: 1
+          maxLength: 16
+          example: "0051PRO100000000"
+        acq_original_processing_code:
+          type: string
+          description: |-
+            The original processing code for Colombia domestic activity. Numeric, length 6.
+          minLength: 6
+          maxLength: 6
+          example: "003000"
+        bill_payment_top_up_data:
+          type: string
+          description: |-
+            Information related to bill payment and top-up transactions for Colombia domestic activity. This field may contain the following subfields:
+            * Service Code: Number used to identify the provider company, for example, '0001' = Bogota Power Light Company
+            * Service Description: Service provider Bill ID, such as invoice number, additional billing information
+            * Originator Device: Alphanumeric, for example, 'P'
+            * Filler: Space
+
+            Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-36.
+          minLength: 1
+          maxLength: 36
+          example: "0001INVOICE4567890123456P "
+        local_pos_data:
+          type: string
+          description: |-
+            Indicates if the transaction is a web payment or recurring payment. Present only for these transaction types:
+            * 6 = Recurring payment
+            * 7 = Web, Electronic Orders
+
+            Numeric, length 1.
+          minLength: 1
+          maxLength: 1
+          example: "7"
+        iac_tax_amount:
+          type: string
+          description: |-
+            The IAC Tax amount for Colombia domestic activity. If no value is provided, the amount should be zero. Numeric, length 1-12.
+          minLength: 1
+          maxLength: 12
+          example: "000000000000"
+        payment_indicator:
+          type: string
+          description: |-
+            The payment indicator for Colombia domestic activity. Applicable for Single Message transaction only. Example:
+            * 0 = Cash payment
+            * 1 = Check payment
+
+            Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1.
+          minLength: 1
+          maxLength: 1
+          example: "1"
+        interchange_code:
+          type: string
+          description: |-
+            The interchange code. Applicable for Single Message transaction only. This field is conditional if Mastercard does not calculate the interchange amount. Example:
+            * C = Combined Fixed/Percentage Value
+            * F = Fixed Value
+            * P = Percentage Value
+
+            Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1.
+          minLength: 1
+          maxLength: 1
+          example: "F"
+        interchange_fixed_amount:
+          type: string
+          description: |-
+            The interchange fixed amount. Applicable for Single Message transaction only. This field is conditional if Mastercard does not calculate the interchange amount. This information is expected to support issuer validation of the interchange amount calculation. The amount is in Colombian Pesos (COP/170) and carries an implied two position decimal. Numeric, length 5.
+          minLength: 5
+          maxLength: 5
+          example: "00100"
+        interchange_percent:
+          type: string
+          description: |-
+            The interchange percentage. Applicable for Single Message transaction only. This field is conditional if Mastercard does not calculate the interchange amount. Numeric, length 5.
+          minLength: 5
+          maxLength: 5
+          example: "00220"
+        local_interchange_group:
+          type: string
+          description: |-
+            The local interchange grouping (MCC). Applicable for Single Message transaction only. This field is conditional if Mastercard does not calculate the interchange amount. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 3.
+          minLength: 3
+          maxLength: 3
+          example: "MCC"
+      xml:
+        name:
+          member_defined_data
+    ColombiaDomesticTransactionData:
+      type: object
+      description: Transaction data for Colombia domestic transactions. Required only for Colombia domestic transactions.
+      required:
+        - member_defined_data
+        - additional_data_national_use
+      properties:
+        member_defined_data:
+          $ref: '#/components/schemas/MemberDefinedData'
+        additional_data_national_use:
+          $ref: '#/components/schemas/AdditionalDataNationalUse'
+      xml:
+        name: colombia_domestic_transaction_data
+    MemberDefinedDataRetrieved:
+      description: Member-defined data for Colombia domestic transactions only.
+      allOf:
+        - $ref: '#/components/schemas/MemberDefinedData'
+        - type: object
+          properties:
+            local_response_code:
+              type: string
+              description: |-
+                Identifies unique response codes. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 2.
+              minLength: 2
+              maxLength: 2
+              example: "00"
+          xml:
+            name: member_defined_data
+    ColombiaDomesticTransactionDataRetrieved:
+      type: object
+      description: Transaction data for Colombia domestic transactions. Required only for Colombia domestic transactions.
+      properties:
+        member_defined_data:
+          $ref: '#/components/schemas/MemberDefinedDataRetrieved'
+        additional_data_national_use:
+          $ref: '#/components/schemas/AdditionalDataNationalUse'
+      xml:
+        name: colombia_domestic_transaction_data
+    AdditionalNetworks:
+      type: object
+      description: Information for additional networks.
+      properties:
+        visa_network:
+          $ref: '#/components/schemas/VisaNetwork'
+      xml:
+        name: additional_networks
+    VisaNetwork:
+      type: object
+      description: Information for Visa network.
+      properties:
+        payment_facilitator_id:
+          type: string
+          description: >-
+            This ID is the Company ID that will be assigned during the time of registration with Mastercard for a Service Provider as Payment Facilitator. Numeric, length 1-11.
+          minLength: 1
+          maxLength: 11
+          example: "12345678901"
+        sub_merchant_id:
+          type: string
+          description: >-
+            The Sub-Merchant ID must always be the merchant ID of the sub-merchant whenever a Payment Facilitator is involved in a transaction. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-15.
+          minLength: 1
+          maxLength: 15
+          example: "A12341234101234"
+        payment_facilitator_name:
+          type: string
+          description: >-
+            This is the Company Name that will be assigned during the time of registration with Mastercard for a Service Provider as Payment Facilitator. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-25.
+          minLength: 1
+          maxLength: 25
+          example: "PaymentFacilitator123"
+        acceptor_legal_business_name:
+          type: string
+          description: >-
+            The full Acceptor Legal Business Name. Conditional, required for all Visa Cross-border Money Transfer OCTs initiated by a Payment Facilitator. Money Transfer OCTs include all OCTs with a Business Application Identifier of BI, PP, AA, FT, LA, WT, or CD. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-25.
+          minLength: 1
+          maxLength: 25
+          example: "AcceptorLegalBusiness123"
+        payment_facilitator_address:
+          $ref: '#/components/schemas/PaymentFacilitatorAddress'
+      xml:
+        name: visa_network
+    PaymentFacilitatorAddress:
+      type: object
+      description: Address of the Payment Facilitator.
+      properties:
+        line1:
+          type: string
+          description: "First line of the Payment Facilitator's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "123 Elm St"
+        line2:
+          type: string
+          description: "Second line of the Payment Facilitator's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "The Payment Facilitator's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Chicago"
+        country_subdivision:
+          type: string
+          description: "The Payment Facilitator's province, state or territory. Must be an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "IL"
+        postal_code:
+          type: string
+          description: "The Payment Facilitator's postal code. For USA, this must be a valid value of 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this can be Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~], length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "60618"
+        country:
+          type: string
+          description: "The Payment Facilitator's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: payment_facilitator_address
+    ParticipantRetrieved:
+      type: object
+      description: Information about a participant that may be passed along to the network.
+      properties:
+        merchant_category_code:
+          type: string
+          description: "Classification of the merchant's type of business or service. The value in the response is the code passed to the network and it may be different from the value provided in the request. Details- numeric, 4."
+          example: "6536"
+        interchange_rate_designator:
+          type: string
+          description: "The IRD used for clearing the transaction on the Mastercard network. Details - Alphanumeric, length 2 characters."
+          example: "A3"
+        card_acceptor_id:
+          type: string
+          description: "Code identifying the card acceptor. Please contact your Mastercard representative to enable the usage of fields in this section. Details- alphanumeric, 10-15."
+          example: "CardAcceptor123"
+        acceptor_tax_id:
+          type: string
+          description: |-
+            Partially masked Acceptor Tax ID for the merchant. The format and length vary by country:
+            - Brazil: Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}], length 21. Example '*****************890Y'.
+            - Chile and Paraguay: Alphanumeric, length 12. Example '********2341'.
+            - Peru: Numeric, length 8, 9, or 11 digits. Special characters, spaces and all zeros not allowed. Example '****6771'.
+          example: "*****************890Y"
+        acceptor_tax_id_name:
+          type: string
+          description: |-
+            The Acceptor Name that matches the Acceptor Tax ID for the merchant. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}], length 1-80.
+          minLength: 1
+          maxLength: 80
+          example: "TaxAcceptorIDName-123"
+        mastercard_assigned_merchant_id:
+          type: string
+          description: "The Merchant ID assigned by Mastercard. Alphanumeric, length 6."
+          minLength: 6
+          maxLength: 6
+          example: "12AB46"
+        customer_service_contact_info:
+          type: string
+          description: >-
+            Customer service phone number that may be displayed on the recipient's bank or card statement. For U.S. or Canada regions, this must be a 10-digit phone number (e.g. 8005551234). For other regions, any length up to 13 digits is permitted. The phone number must be numeric without special characters such as spaces, - or ( ). To enable usage of this field, please contact your Mastercard representative. Numeric, length 1-13.
+          minLength: 1
+          maxLength: 13
+          example: "8005551234"
+        merchant_verification_value:
+          description: "Visa-defined unique Merchant Verification Value (MVV). Details- numeric, 10."
+          type: string
+          minLength: 10
+          maxLength: 10
+          example: "2006230000"
+        mpg_id:
+          description: >-
+            The Merchant Payment Gateway (MPG) ID of the service provider that passed the transaction data from the merchant. Provide the MPG ID that was assigned to the MPG service provider at the time of its registration with Mastercard. Provide value 999998 when you use your own MPG, which you wholly own and hence do not need to register as an MPG service provider with Mastercard. Provide value 999997 when there is a direct connection to the merchant and no gateway is used. Failure to populate this field will result in fees in line with Mastercard data integrity rules. Numeric, length 1-11. If necessary, Mastercard Send will right-justify the value to 11 digits with leading zeros before passing it to the network. For example, an MPG ID value of 123456 will become 00000123456.
+          type: string
+          minLength: 1
+          maxLength: 11
+          example: "00000123456"
+        payment_facilitator_id:
+          type: string
+          description: >-
+            This ID is the Company ID that will be assigned during the time of registration with Mastercard for a Service Provider as Payment Facilitator. Numeric, length 1-11.
+          minLength: 1
+          maxLength: 11
+          example: "12345678901"
+        sub_merchant_id:
+          type: string
+          description: >-
+            The Sub-Merchant ID must always be the merchant ID of the sub-merchant whenever a Payment Facilitator is involved in a transaction. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-15.
+          minLength: 1
+          maxLength: 15
+          example: "A12341234101234"
+        acceptor_url:
+          description: >-
+            The website or application URL of the acceptor. For a payment facilitator-enabled transaction, the sub-merchant Acceptor URL should be provided. Mastercard expects customers to provide this value mandatorily in their API request. Failure to populate this field will result in fees in line with Mastercard data integrity rules. Acceptor URL must contain a period (.), include at least one alphanumeric character before the period and at least two alphabetic characters after the period, and must not contain spaces or the @ character.
+          type: string
+          minLength: 4
+          maxLength: 225
+          example: "https://www.example.com"
+        transfer_acceptor_address:
+          $ref: '#/components/schemas/TransferAcceptorAddressRetrieved'
+      xml:
+        name: participant
+    AdditionalNetworksRetrieved:
+      type: object
+      description: Information for additional networks.
+      properties:
+        visa_network:
+          $ref: '#/components/schemas/VisaNetworkRetrieved'
+      xml:
+        name: additional_networks
+    VisaNetworkRetrieved:
+      type: object
+      description: Information for Visa network.
+      properties:
+        payment_facilitator_id:
+          type: string
+          description: >-
+            This ID is the Company ID that will be assigned during the time of registration with Mastercard for a Service Provider as Payment Facilitator. Numeric, length 1-11.
+          minLength: 1
+          maxLength: 11
+          example: "12345678901"
+        sub_merchant_id:
+          type: string
+          description: >-
+            The Sub-Merchant ID must always be the merchant ID of the sub-merchant whenever a Payment Facilitator is involved in a transaction. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-15.
+          minLength: 1
+          maxLength: 15
+          example: "A12341234101234"
+        payment_facilitator_name:
+          type: string
+          description: >-
+            This is the Company Name that will be assigned during the time of registration with Mastercard for a Service Provider as Payment Facilitator. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-25.
+          minLength: 1
+          maxLength: 25
+          example: "PaymentFacilitator123"
+        acceptor_legal_business_name:
+          type: string
+          description: >-
+            The full Acceptor Legal Business Name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-25.
+          minLength: 1
+          maxLength: 25
+          example: "AcceptorLegalBusiness123"
+        payment_facilitator_address:
+          $ref: '#/components/schemas/PaymentFacilitatorAddressRetrieved'
+      xml:
+        name: visa_network
+    PaymentFacilitatorAddressRetrieved:
+      type: object
+      description: Address of the Payment Facilitator.
+      properties:
+        line1:
+          type: string
+          description: "First line of the Payment Facilitator's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "123 Elm St"
+        line2:
+          type: string
+          description: "Second line of the Payment Facilitator's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "The Payment Facilitator's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Chicago"
+        country_subdivision:
+          type: string
+          description: "The Payment Facilitator's province, state or territory. Must be an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "IL"
+        postal_code:
+          type: string
+          description: "The Payment Facilitator's postal code. For USA, this must be a valid value of 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this can be Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~], length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "60618"
+        country:
+          type: string
+          description: "The Payment Facilitator's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: payment_facilitator_address
+    TransferAcceptorAddress:
+      required:
+        - city
+        - country
+        - line1
+      type: object
+      description: Address of the transfer acceptor in request.
+      properties:
+        line1:
+          type: string
+          description: "Required. First line of the transfer acceptor's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-48."
+          minLength: 1
+          maxLength: 48
+          example: "123 Elm St"
+        line2:
+          type: string
+          description: "Second line of the transfer acceptor's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "Required. The transfer acceptor's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-25."
+          minLength: 1
+          maxLength: 25
+          example: "Chicago"
+        country_subdivision:
+          type: string
+          description: "The transfer acceptor's province, state or territory. Conditional, required if transfer acceptor's `country` is USA or CAN. Must be an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "IL"
+        postal_code:
+          type: string
+          description: "The transfer acceptor's postal code. For USA, this must be a valid value of 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this can be alphanumeric, length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "60618"
+        country:
+          type: string
+          description: "Required. The transfer acceptor's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: transfer_acceptor_address
+    TransferAcceptorAddressRetrieved:
+      type: object
+      description: Address of the transfer acceptor in response.
+      properties:
+        line1:
+          type: string
+          description: "First line of the transfer acceptor's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-48."
+          minLength: 1
+          maxLength: 48
+          example: "1 Main St"
+        line2:
+          type: string
+          description: "Second line of the transfer acceptor's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "The transfer acceptor's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-25."
+          minLength: 1
+          maxLength: 25
+          example: "OFallon"
+        country_subdivision:
+          type: string
+          description: "The transfer acceptor's province, state or territory, as an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "MO"
+        postal_code:
+          type: string
+          description: "The transfer acceptor's postal code. For USA, this is 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this is alphanumeric, length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "63368"
+        country:
+          type: string
+          description: "The transfer acceptor's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: transfer_acceptor_address
+    PaymentTransfer:   # Payment Transfer POST request
+      required:
+        - amount
+        - currency
+        - funding_source
+        - recipient_account_uri
+        - sender_account_uri
+        - transfer_reference
+      type: object
+      description: Contains the details of the request message.
+      properties:
+        transfer_reference:
+          type: string
+          description: "Required. A partner-assigned unique reference identifier for the payment transfer. Alphanumeric and * , - . _ ~. Length 6-40."
+          minLength: 6
+          maxLength: 40
+          example: "HAPPYPATH_PAY_000001"
+        payment_type:
+          type: string
+          description: "Conditional. Payment type of the transfer. The allowed payment types for the partner must be enabled by Mastercard during onboarding. If the partner is enabled for multiple payment types, the appropriate payment type must be provided. Otherwise the field is optional. Valid values:
+
+            * A2A = General Transfer to Own Account
+
+            * C2C = Cash to Card (available for special use only)
+
+            * CBP = Payment of Own Credit Card Bill
+
+            * P2P = General Person-to-Person Transfer"
+          minLength: 3
+          maxLength: 3
+          example: "P2P"
+        amount:
+          type: string
+          description: "Required. The amount to be transferred. Numeric integer, 1-999999999999. The decimal point is implied based on the relevant `currency` exponent. For example, a US Dollar $53 amount is a value of 5300."
+          minLength: 1
+          maxLength: 12
+          example: "5300"
+        currency:
+          type: string
+          description: "Required. The currency of the `amount` as an ISO 4217 uppercase alpha-3 currency code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, US Dollars is USD."
+          minLength: 3
+          maxLength: 3
+          example: "USD"
+        sender_account_uri:
+          type: string
+          description: "Required. URI identifying the sending account. For the allowed schemes and format, see [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/). See also [Funding Source](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/funding-source/)."
+          example: "pan:5102589999999921;exp=2077-02;cvc=123"
+        sender:
+          $ref: '#/components/schemas/Sender'
+        additional_message:
+          type: string
+          description: Message a financial institution will associate to the transfer and may display. Details- 1-65
+          example: "DEV123456"
+        funding_source:
+          type: string
+          description: 'Funding source must contain one of the following: CREDIT, DEBIT, PREPAID, DEPOSIT_ACCOUNT, MOBILE_MONEY_ACCOUNT, CASH or OTHER.'
+          example: "DEBIT"
+        transaction_purpose:
+          description: |-
+            The purpose of the transaction. String, numeric, length 2. Valid numeric values:
+            * 00 = Family Support
+            * 01 = Regular Labor Transfers (expatriates)
+            * 02 = Travel & Tourism
+            * 03 = Education
+            * 04 = Hospitalization and Medical Treatment
+            * 05 = Emergency Need
+            * 06 = Savings
+            * 07 = Gifts
+            * 08 = Other
+            * 09 = Salary
+            * 10 = Crowd lending
+            * 11 = Crypto currency
+            * 12 = Refund to original card
+            * 13 = Refund to new card
+            * 17 = Recycling Deposit Return
+            * 18 = Value Added Tax (VAT) Payment
+            * 19 = Low value
+            * 20 = Me-to-Me
+            * 21 = Adult Entertainment
+          type: string
+          minLength: 2
+          maxLength: 2
+          example: "00"
+        participation_id:
+          type: string
+          description: Participation identifier of the sender. The receiving financial institution will associate the value to the transfer. Details- 1-30
+          example: "TERMINAL34728"
+        canada_domestic_indicator:
+          type: boolean
+          description: "If a Canadian OI, TI or Reseller has elected to include Debit Mastercard in scope, the value should be 'true'. Mastercard will decline a transaction if the value is not passed as 'true' and it is a Canada DMC (Network Response: '81' Domestic Debit Transaction Not Allowed)."
+          example: "true"
+        token_cryptogram:
+          $ref: '#/components/schemas/TokenCryptogram'
+        ds_transaction_id:
+          type: string
+          description: The Directory Server Transaction ID is generated by the EMV 3DS Mastercard Directory Server during the authentication transaction and passed back to the merchant with the authentication results ds_transaction_id allows the OI to pass the Directory Server Transaction ID during authorization in order to link authentication and authorization data. Values- ans-36
+          example: "f38e6948-5388-41a6-bca4-b49723c19437"
+        authentication:
+          $ref: '#/components/schemas/Authentication'
+        recipient_account_uri:
+          type: string
+          description: "Required. URI identifying the receiving account. For the allowed schemes and format, see [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/)."
+          example: "pan:5102589999999913;exp=2077-02;cvc=123"
+        recipient:
+          $ref: '#/components/schemas/Recipient'
+        payment_origination_country:
+          type: string
+          description: 'The country where the payment originates from as an ISO 3166-1 alpha-3 country code, in uppercase. Details - Conditional. If provided, this should match a valid country configured for the partner during onboarding. If the partner is configured for multiple origination countries this field is required and must be provided. Alpha, length: 3'
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+        sanction_screening_override:
+          type: boolean
+          description: "The Sanctions Screening Service is suspended until further notice. However, you must provide the value 'true'."
+          example: "true"
+        reconciliation_data:
+          $ref: '#/components/schemas/ReconciliationData'
+        channel:
+          type: string
+          description: 'Initiation channel of the transfer request. This value can be defined in the onboarding process instead of passing in every call. Values: WEB, MOBILE, BANK, KIOSK. Details- Conditional'
+          example: "WEB"
+        statement_descriptor:
+          type: string
+          description: "The statement descriptor is the value that may be displayed on the recipient's bank or card statement; see [Statement Descriptor](https://developer.mastercard.com/mastercard-send/documentation/implementation/statement-descriptor/). It consists of two parts: the prefix and the content. The prefix is a short string typically used to identify the partner. It is defined during onboarding and the same value can be provided in the API call. If not provided in the API call, the system will use the value defined in the onboarding process. The combined prefix*content may be displayed on the recipient's statement. The overall length may be at most 22 characters, including the prefix and the content. Note: While most financial institutions display this information consistently, some may display it per their discretion or not at all. Maximum length 22."
+          example: "AB Bank*Pay 12345"
+        device_id:
+          type: string
+          description: The serial number of a device initiating the transfer. Details- 1-40
+          example: "DEV123456"
+        location:
+          type: string
+          description: Location where the transaction is initiated.
+          example: "state:MO"
+        funding_transaction_reference:
+          $ref: '#/components/schemas/FundingTransactionReference'
+        participant:
+          $ref: '#/components/schemas/Participant'
+        colombia_domestic_transaction_data:
+          $ref: '#/components/schemas/ColombiaDomesticTransactionData'
+        additional_networks:
+          $ref: '#/components/schemas/AdditionalNetworks'
+        transfer_priority:
+          type: string
+          description: 'Type of payment instruction to send. Applicable for non-card only. Values: SIP - Standard immediate payment (default), FDP - Future dated payment'
+          example: "SIP"
+        transaction_local_date_time:
+          description: |-
+            The local date and time of the transaction, as an ISO 8601 timestamp with UTC offset (YYYY-MM-DDTHH:MM:SS±hh:mm). For example, if you are requesting the transaction on 11 June 2019 at 15:53:00 local time and UTC offset is +5 hours, the value is '2019-06-11T15:53:00+05:00'. If you provide a future or past date, the transaction will be declined. If you do not provide this field, Mastercard Send will use a default system date and time in CST for processing.
+          type: string
+          example: "2019-06-11T15:53:00+05:00"
+          format: ISO 8601 DATE
+        transaction_initiator:
+          $ref: '#/components/schemas/TransactionInitiator'
+        financial_intermediary:
+          $ref: '#/components/schemas/FinancialIntermediary'
+      xml:
+        name: payment_transfer
+    SenderAddressRetrieved:
+      type: object
+      description: Address of the sender in response.
+      properties:
+        line1:
+          type: string
+          description: "First line of the sender's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "1 Main St"
+        line2:
+          type: string
+          description: "Second line of the sender's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "The sender's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-25."
+          minLength: 1
+          maxLength: 25
+          example: "OFallon"
+        country_subdivision:
+          type: string
+          description: "The sender's province, state or territory, as an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "MO"
+        postal_code:
+          type: string
+          description: "The sender's postal code. For USA, this is 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this is alphanumeric, length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "63368"
+        country:
+          type: string
+          description: "The sender's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: address
+    P2PSender:
+      type: object
+      description: Information about the sender of the transaction.
+      properties:
+        type:
+          type: string
+          description: "Type of sender. Valid values: '01' Consumer, '02' Organization."
+          minLength: 2
+          maxLength: 2
+          example: "01"
+        first_name:
+          type: string
+          description: "The sender's first name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "John"
+        middle_name:
+          type: string
+          description: "The sender's middle name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Tyler"
+        last_name:
+          type: string
+          description: "The sender's last name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Jones"
+        organization_name:
+          type: string
+          description: "Name of the sender organization. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          example: "XYZ International"
+        nationality:
+          type: string
+          description: "The sender's nationality as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+        date_of_birth:
+          type: string
+          description: "The sender's date of birth in ISO 8601 full date format (YYYY-MM-DD). For example, 30 December 1999 is the value '1999-12-30'. Numeric and -, length 10."
+          minLength: 10
+          maxLength: 10
+          example: "1999-12-30"
+        account_type:
+          type: string
+          description: "Identifies the sender's account number type. This field is optional. Valid values: '00' Other, '01' RTN + Bank Account, '02' IBAN, '03' Card Account, '04' Email, '05' Phone Number, '06' Bank account number (BAN) + Bank Identification Сode (BIC), '07' Wallet ID, '08' Social Network ID. Numeric, 2 characters."
+          minLength: 2
+          maxLength: 2
+          example: "03"
+        address:
+          $ref: '#/components/schemas/SenderAddressRetrieved'
+        phone:
+          type: string
+          description: "The sender's phone number including country code. Numeric, length 1-15."
+          minLength: 1
+          maxLength: 15
+          example: "11234567890"
+        email:
+          type: string
+          description: "The sender's email address. Alphanumeric Special [a-zA-Z0-9-@+.*$_], length 5-254."
+          minLength: 5
+          maxLength: 254
+          example: "test123@abcmail.com"
+        government_ids:
+          $ref: '#/components/schemas/GovernmentIdsMasked'
+        sanction_score:
+          type: string
+          description: "This field is not used at this time. The Sanctions Screening Service is suspended until further notice."
+          example: "20"
+      xml:
+        name: sender
+    RecipientAddressRetrieved:
+      type: object
+      description: Address of the recipient in response.
+      properties:
+        line1:
+          type: string
+          description: "First line of the recipient's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "1 Main St"
+        line2:
+          type: string
+          description: "Second line of the recipient's address. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-50."
+          minLength: 1
+          maxLength: 50
+          example: "Apartment 9"
+        city:
+          type: string
+          description: "The recipient's city. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length: 1-25."
+          minLength: 1
+          maxLength: 25
+          example: "OFallon"
+        country_subdivision:
+          type: string
+          description: "The recipient's province, state or territory, as an ISO 3166-2 uppercase alpha 2 or 3 character country subdivision code. For example, Missouri is MO."
+          minLength: 2
+          maxLength: 3
+          example: "MO"
+        postal_code:
+          type: string
+          description: "The recipient's postal code. For USA, this is 5 digits or 5 digits hyphen 4 digits, for example '63368', '63368-5555'. For other regions, this is alphanumeric, length 1-10."
+          minLength: 1
+          maxLength: 10
+          example: "63368"
+        country:
+          type: string
+          description: "The recipient's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+      xml:
+        name: address
+    P2PRecipient:
+      type: object
+      description: Information about the recipient of the transaction.
+      properties:
+        type:
+          type: string
+          description: "Type of recipient. Valid values: '01' Consumer, '02' Organization."
+          minLength: 2
+          maxLength: 2
+          example: "01"
+        first_name:
+          type: string
+          description: "The recipient's first name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Jane"
+        middle_name:
+          type: string
+          description: "The recipient's middle name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Ruby"
+        last_name:
+          type: string
+          description: "The recipient's last name. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ], length 1-40."
+          minLength: 1
+          maxLength: 40
+          example: "Smith"
+        organization_name:
+          type: string
+          description: "Name of the recipient organization. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          example: "XYZ International"
+        nationality:
+          type: string
+          description: "The recipient's nationality as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+        date_of_birth:
+          type: string
+          description: "The recipient's date of birth in ISO 8601 full date format (YYYY-MM-DD). For example, 30 December 1999 is the value '1999-12-30'. Numeric and -, length 10."
+          minLength: 10
+          maxLength: 10
+          example: "1999-12-30"
+        account_type:
+          type: string
+          description: "Identifies the recipient's account number type. This field is optional. Valid values: '00' Other, '01' RTN + Bank Account, '02' IBAN, '03' Card Account, '04' Email, '05' Phone Number, '06' Bank account number (BAN) + Bank Identification Сode (BIC), '07' Wallet ID, '08' Social Network ID. Numeric, 2 characters."
+          minLength: 2
+          maxLength: 2
+          example: "03"
+        address:
+          $ref: '#/components/schemas/RecipientAddressRetrieved'
+        phone:
+          type: string
+          description: "The recipient's phone number including country code. Numeric, length 1-15."
+          minLength: 1
+          maxLength: 15
+          example: "11234567890"
+        email:
+          type: string
+          description: "The recipient's email address. Alphanumeric Special [a-zA-Z0-9-@+.*$_], length 5-254."
+          minLength: 5
+          maxLength: 254
+          example: "test123@abcmail.com"
+        government_ids:
+          $ref: '#/components/schemas/GovernmentIdsMasked'
+        name_on_account:
+          type: string
+          description: 'Name on the account. Applicable for non-card only. Allowable characters are alphanumeric and - / ? : ( ) . + # = ! % & * < > ; { @ '' " characters. Details- 1-40'
+          example: "Jane Smith"
+        sanction_score:
+          type: string
+          description: "This field is not used at this time. The Sanctions Screening Service is suspended until further notice."
+          example: "20"
+      xml:
+        name: recipient
+    TransferAmount:
+      type: object
+      description: Describes the amount paid to the recipient.
+      properties:
+        value:
+          type: string
+          description: "The transfer amount. Numeric integer, 1-999999999999. The decimal point is implied based on the relevant `currency` exponent. For example, a US Dollar $53 amount is a value of 5300."
+          minLength: 1
+          maxLength: 12
+          example: "5300"
+        currency:
+          type: string
+          description: "The currency of the transfer amount as an ISO 4217 uppercase alpha-3 currency code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, US Dollars is USD."
+          minLength: 3
+          maxLength: 3
+          example: "USD"
+      xml:
+        name: transfer_amount
+    TransactionAmount:
+      type: object
+      description: transaction amount consist of value and currency
+      properties:
+        value:
+          type: string
+          description: "The transaction amount. Numeric integer, 1-999999999999. The decimal point is implied based on the relevant `currency` exponent. For example, a US Dollar $53 amount is a value of 5300."
+          minLength: 1
+          maxLength: 12
+          example: "5300"
+        currency:
+          type: string
+          description: "The currency of the transaction amount as an ISO 4217 uppercase alpha-3 currency code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, US Dollars is USD."
+          minLength: 3
+          maxLength: 3
+          example: "USD"
+      xml:
+        name: transaction_amount
+    Transaction:
+      type: object
+      description: Details of the Transaction
+      properties:
+        id:
+          type: string
+          description: "The ID for the Payment Transaction. Alphanumeric and * , - . _ ~."
+          example: "txn_6OfMaoFhuRR1nKUu5EX5wREXcqs8"
+        resource_type:
+          type: string
+          description: "The type of resource being returned: transaction."
+          minLength: 11
+          maxLength: 11
+          example: "transaction"
+        account_uri:
+          type: string
+          description: "URI describing the receiving account. It will include masked account information (e.g. \"************9913\" for a card account) but will not include security codes (e.g. CVC or expiration date for a card account). See [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/)."
+          example: "pan:************9913"
+        transaction_amount:
+          $ref: '#/components/schemas/TransactionAmount'
+        network:
+          type: string
+          description: Name of the network that processed this transaction.
+          example: "MasterCard"
+        network_status_code:
+          type: string
+          description: "The Response Code from the network that processed this transaction. See [Network Response Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/response-error-codes/network-response-codes/). This field is only present when the `decline_details` query parameter is set to 'true' and the transaction is declined."
+          example: "05"
+        network_status_description:
+          type: string
+          description: "The Response Code description. See [Network Response Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/response-error-codes/network-response-codes/). This field is only present when the `decline_details` query parameter is set to 'true' and the transaction is declined."
+          example: "Do not honor"
+        merchant_advice_code:
+          type: string
+          description: |-
+            The action taken by the issuer for this transaction. This field is only present when the `decline_details` query parameter is set to 'true' and the transaction is declined by the issuer. This information supplements the `network_status_code` and can help you determine whether to retry a declined transaction. For valid values, see [Decline Details](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/response-error-codes/decline-details/).
+          minLength: 2
+          maxLength: 2
+          example: '41'
+        network_decision_code:
+          type: string
+          description: |-
+            The action taken by the Mastercard Network. This field is only present when the `decline_details` query parameter is set to 'true' and the transaction is declined by the Mastercard Network instead of the issuer. This information supplements the `network_status_code` and can help you determine whether to retry a declined transaction. Valid values:
+            * 00 = Mastercard on-behalf decision when primary authorization system or communication network of a payment network is unavailable or experiencing issues.
+            * 01 = Mastercard processing decision or issuer not available. Can retry.
+            * 03 = Transaction declined by Mastercard because sanctions limit exceeded.
+          minLength: 2
+          maxLength: 6
+          example: '01'
+        funds_availability:
+          type: string
+          description: 'An estimate of when the funds might be available. Actual Deposit Availability is determined by the financial institution. One of: IMMEDIATE, SAME_DAY, NEXT_CALENDAR_DAY, NEXT_BUSINESS_DAY, TWO_TO_FIVE_BUSINESS_DAYS, or UNKNOWN.'
+          example: "IMMEDIATE"
+        type:
+          type: string
+          description: 'Type of the transaction. One of: FUNDING, PAYMENT, FUNDING_REVERSAL, or PAYMENT_REVERSAL.'
+          example: "PAYMENT"
+        create_timestamp:
+          type: string
+          description: "Date and time the transaction was created, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        status:
+          type: string
+          description: Status of the transfer. One of APPROVED, DECLINED, UNKNOWN, ERROR, PENDING. PENDING is possible for non-card transactions (not applicable to card).
+          example: "APPROVED"
+        status_reason:
+          type: string
+          description: Reason for status. One of APPROVED, DECLINED, UNKNOWN, ERROR, PENDING, FRAUD, CARD_EXPIRED, LIMIT_EXCEEDED. PENDING is possible for non-card transactions (not applicable to card).
+          example: "APPROVED"
+        status_timestamp:
+          type: string
+          description: "Date and time the status was changed to its current value, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        retrieval_reference:
+          type: string
+          description: Unique reference number that identifies the transaction at the network. Details- maximum length 24
+          example: "624200192616"
+        system_trace_audit_number:
+          type: string
+          description: Unique system trace audit number for the transaction, the STAN (system trace audit number). Details- maximum length 6
+          example: "926162"
+        unique_reference_number:
+          type: string
+          description: 'Unique reference number for the transaction. Type: Alphanumeric [a-zA-Z 0-9], Maximum Length: 19'
+          example: "5555558012153054001"
+        authorization_id:
+          description: "Transaction response ID code that the authorizing institution assigns. Alphanumeric, length 6."
+          type: string
+          maxLength: 6
+          example: "49DX93"
+        electronic_commerce_indicators:
+          description: "Electronic Commerce Indicators (ECI) value is the security level and cardholder authentication associated with the transaction. Present in responses for APPROVED transactions when authentication_value is present and/or when token_cryptogram.type = DSRP_UCAF or DSRP_DPD for Mastercard. Numeric, length 3."
+          type: string
+          example: "212"
+        transaction_local_date_time:
+          description: |-
+            The local date and time you provided for the transaction, as an ISO 8601 timestamp with UTC offset (YYYY-MM-DDTHH:MM:SS±hh:mm). For example, if you requested the transaction on 11 June 2019 at 15:53:00 local time with UTC offset +5 hours, the value is '2019-06-11T15:53:00+05:00'.
+          type: string
+          example: "2019-06-11T15:53:00+05:00"
+          format: ISO 8601 DATE
+        transaction_link_id:
+          description: |-
+            The Transaction Link ID (TLID) is a globally unique identifier used as a single reference point for deterministic matching and linking of all lifecycle message activity. It is a 22-character UUID generated by Mastercard, composed of a randomized mix of the following possible character types (no spaces): uppercase and lowercase letters, numbers, hyphen (-), and underscore (\_). Alphanumeric Special [a-zA-Z0-9-\_], maximum length 22.
+          type: string
+          maxLength: 22
+          example: "aRyU-3Ti981f_6WvBaqM03"
+        colombia_domestic_transaction_data:
+          $ref: '#/components/schemas/ColombiaDomesticTransactionDataRetrieved'
+      xml:
+        name: transaction
+    Data:
+      type: object
+      description: Contains the Transactions for this transfer.
+      properties:
+        transaction:
+          type: array
+          description: An array of the Transactions
+          items:
+            $ref: '#/components/schemas/Transaction'
+      xml:
+        name: data
+    TransactionHistory:
+      type: object
+      description: A list of all Transactions in the transfer including reversals.
+      properties:
+        resource_type:
+          type: string
+          description: "The type of resource being returned: list."
+          minLength: 4
+          maxLength: 4
+          example: "list"
+        item_count:
+          type: integer
+          description: 'The number of Transactions in the list: 1.'
+          format: int64
+          example: "1"
+        data:
+          $ref: '#/components/schemas/Data'
+      xml:
+        name: transaction_history
+    TransactionGet:
+      type: object
+      description: Details of the Transaction
+      properties:
+        id:
+          type: string
+          description: "The ID for the Payment Transaction. Alphanumeric and * , - . _ ~."
+          example: "txn_6OfMaoFhuRR1nKUu5EX5wREXcqs8"
+        resource_type:
+          type: string
+          description: "The type of resource being returned: transaction."
+          minLength: 11
+          maxLength: 11
+          example: "transaction"
+        account_uri:
+          type: string
+          description: "URI describing the receiving account. It will include masked account information (e.g. \"************9913\" for a card account) but will not include security codes (e.g. CVC or expiration date for a card account). See [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/)."
+          example: "pan:************9913"
+        transaction_amount:
+          $ref: '#/components/schemas/TransactionAmount'
+        network:
+          type: string
+          description: Name of the network that processed this transaction.
+          example: "MasterCard"
+        network_status_code:
+          type: string
+          description: "The Response Code from the network that processed this transaction. See [Network Response Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/response-error-codes/network-response-codes/)."
+          example: "00"
+        network_status_description:
+          type: string
+          description: "The Response Code description. See [Network Response Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/response-error-codes/network-response-codes/)."
+          example: "Approved"
+        merchant_advice_code:
+          type: string
+          description: |-
+            The action taken by the issuer for this transaction. This field is only present when the transaction is declined by the issuer. This information supplements the `network_status_code` and can help you determine whether to retry a declined transaction. For valid values, see [Decline Details](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/response-error-codes/decline-details/).
+          minLength: 2
+          maxLength: 2
+          example: '41'
+        network_decision_code:
+          type: string
+          description: |-
+            The action taken by the Mastercard Network. This field is only present when the transaction is declined by the Mastercard Network instead of the issuer. This information supplements the `network_status_code` and can help you determine whether to retry a declined transaction. Valid values:
+            * 00 = Mastercard on-behalf decision when primary authorization system or communication network of a payment network is unavailable or experiencing issues.
+            * 01 = Mastercard processing decision or issuer not available. Can retry.
+            * 02 = Transaction declined because original transaction was not found. Only applicable to transactions processed as Single Message transactions, not Dual Message transactions.
+            * 03 = Transaction declined by Mastercard because sanctions limit exceeded.
+          minLength: 2
+          maxLength: 6
+          example: '01'
+        funds_availability:
+          type: string
+          description: 'An estimate of when the funds might be available. Actual Deposit Availability is determined by the financial institution. One of: IMMEDIATE, SAME_DAY, NEXT_CALENDAR_DAY, NEXT_BUSINESS_DAY, TWO_TO_FIVE_BUSINESS_DAYS, or UNKNOWN.'
+          example: "IMMEDIATE"
+        type:
+          type: string
+          description: 'Type of the transaction. One of: FUNDING, PAYMENT, FUNDING_REVERSAL, or PAYMENT_REVERSAL.'
+          example: "PAYMENT"
+        create_timestamp:
+          type: string
+          description: "Date and time the transaction was created, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        status:
+          type: string
+          description: Status of the transfer. One of APPROVED, DECLINED, UNKNOWN, ERROR, PENDING.
+          example: "APPROVED"
+        status_reason:
+          type: string
+          description: Reason for status. One of APPROVED, DECLINED, UNKNOWN, ERROR, PENDING, FRAUD, CARD_EXPIRED, LIMIT_EXCEEDED.
+          example: "APPROVED"
+        status_timestamp:
+          type: string
+          description: "Date and time the status was changed to its current value, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        retrieval_reference:
+          type: string
+          description: Unique reference number that identifies the transaction at the network. Details- maximum length 24
+          example: "624200192616"
+        system_trace_audit_number:
+          type: string
+          description: Unique system trace audit number for the transaction, the STAN (system trace audit number). Details- maximum length 6
+          example: "926162"
+        switch_serial_number:
+          description: "Unique transaction identification number (switch serial number) generated (or assigned) by the Single Message System. Maximum length 9."
+          type: string
+          example: "564727057"
+        unique_reference_number:
+          type: string
+          description: 'Unique reference number for the transaction. Type: Alphanumeric [a-zA-Z 0-9], Maximum Length: 19'
+          example: "5555558012153054001"
+        authorization_id:
+          description: "Transaction response ID code that the authorizing institution assigns. Alphanumeric, length 6."
+          type: string
+          maxLength: 6
+          example: "49DX93"
+        electronic_commerce_indicators:
+          description: "Electronic Commerce Indicators (ECI) value is the security level and cardholder authentication associated with the transaction. Present in responses for APPROVED transactions when authentication_value is present and/or when token_cryptogram.type = DSRP_UCAF or DSRP_DPD for Mastercard. Numeric, length 3."
+          type: string
+          example: "212"
+        transaction_local_date_time:
+          description: |-
+            The local date and time you provided for the transaction, as an ISO 8601 timestamp with UTC offset (YYYY-MM-DDTHH:MM:SS±hh:mm). For example, if you requested the transaction on 11 June 2019 at 15:53:00 local time with UTC offset +5 hours, the value is '2019-06-11T15:53:00+05:00'.
+          type: string
+          example: "2019-06-11T15:53:00+05:00"
+          format: ISO 8601 DATE
+        transaction_link_id:
+          description: |-
+            The Transaction Link ID (TLID) is a globally unique identifier used as a single reference point for deterministic matching and linking of all lifecycle message activity. It is a 22-character UUID generated by Mastercard, composed of a randomized mix of the following possible character types (no spaces): uppercase and lowercase letters, numbers, hyphen (-), and underscore (\_). Alphanumeric Special [a-zA-Z0-9-\_], maximum length 22.
+          type: string
+          maxLength: 22
+          example: "aRyU-3Ti981f_6WvBaqM03"
+        colombia_domestic_transaction_data:
+          $ref: '#/components/schemas/ColombiaDomesticTransactionDataRetrieved'
+      xml:
+        name: transaction
+    DataGet:
+      type: object
+      description: "Contains the Transactions for this transfer."
+      properties:
+        transaction:
+          type: array
+          description: An array of the Transactions
+          items:
+            $ref: '#/components/schemas/TransactionGet'
+      xml:
+        name: data
+    TransactionHistoryGet:
+      type: object
+      description: A list of all Transactions in the transfer including reversals.
+      properties:
+        resource_type:
+          type: string
+          description: "The type of resource being returned: list."
+          minLength: 4
+          maxLength: 4
+          example: "list"
+        item_count:
+          type: integer
+          description: 'Number of Transactions in the list. Details- Numeric Example: 1'
+          format: int64
+          example: "1"
+        data:
+          $ref: '#/components/schemas/DataGet'
+      xml:
+        name: transaction_history
+    P2PCustomField:
+      type: object
+      description: During onboarding, Mastercard can configure up to four custom fields that will be added to reconciliation reports, enabling you to provide additional reference values for each transaction. If these fields have been configured, this array contains the name/value pairs you provided for this transaction in the API request.
+      properties:
+        name:
+          type: string
+          description: The field name that appears as a header in the reconciliation reports.
+          minLength: 1
+          maxLength: 40
+          example: "TransactionID"
+        value:
+          type: string
+          description: The value to be displayed in the reconciliation reports for this transaction.
+          minLength: 1
+          maxLength: 200
+          example: "456FDWBS43"
+      xml:
+        name: custom_field
+    P2PReconciliationData:
+      type: object
+      description: Reconciliation information in response that will be associated to the transfer and will appear in the reconciliation reporting for the partner.
+      properties:
+        custom_field:
+          type: array
+          description: During onboarding, Mastercard can configure up to four custom fields that will be added to reconciliation reports, enabling you to provide additional reference values for each transaction. If these fields have been configured, this array contains the name/value pairs you provided for this transaction in the API request.
+          items:
+            $ref: '#/components/schemas/P2PCustomField'
+      xml:
+        name: reconciliation_data
+    Transfer:
+      type: object
+      description: Response details
+      properties:
+        id:
+          type: string
+          description: "The system-generated Transfer ID for the payment transfer. Alphanumeric and * , - . _ ~."
+          example: "HAPPYPATH_PAY_000001_txn"
+        resource_type:
+          type: string
+          description: "The type of resource being returned: transfer."
+          minLength: 8
+          maxLength: 8
+          example: "transfer"
+        transfer_reference:
+          type: string
+          description: "The partner-assigned unique reference identifier for the payment transfer. Alphanumeric and * , - . _ ~. Length 6-40."
+          minLength: 6
+          maxLength: 40
+          example: "HAPPYPATH_PAY_000001"
+        payment_type:
+          type: string
+          description: "Payment type of the transfer:
+
+            * A2A = General Transfer to Own Account
+
+            * C2C = Cash to Card (available for special use only)
+
+            * CBP = Payment of Own Credit Card Bill
+
+            * P2P = General Person-to-Person Transfer"
+          minLength: 3
+          maxLength: 3
+          example: "P2P"
+        payment_origination_country:
+          type: string
+          description: 'Country where the payment originated from as an ISO 3166-1 alpha-3 country code, in uppercase. Details- Alpha, Length: 3'
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+        sender_account_uri:
+          type: string
+          description: "URI describing the sending account. It will include masked account information (e.g. \"************9921\" for a card account) but will not include security codes (e.g. CVC or expiration date for a card account). See [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/)."
+          example: "pan:************9921"
+        sender:
+          $ref: '#/components/schemas/P2PSender'
+        funding_source:
+          type: string
+          description: 'Funding source must contain one of the following: CREDIT, DEBIT, PREPAID, DEPOSIT_ACCOUNT, MOBILE_MONEY_ACCOUNT, CASH or OTHER.'
+          example: "DEBIT"
+        transaction_purpose:
+          description: |-
+            The purpose of the transaction. String, numeric, length 2. Valid numeric values:
+            * 00 = Family Support
+            * 01 = Regular Labor Transfers (expatriates)
+            * 02 = Travel & Tourism
+            * 03 = Education
+            * 04 = Hospitalization and Medical Treatment
+            * 05 = Emergency Need
+            * 06 = Savings
+            * 07 = Gifts
+            * 08 = Other
+            * 09 = Salary
+            * 10 = Crowd lending
+            * 11 = Crypto currency
+            * 12 = Refund to original card
+            * 13 = Refund to new card
+            * 17 = Recycling Deposit Return
+            * 18 = Value Added Tax (VAT) Payment
+            * 19 = Low value
+            * 20 = Me-to-Me
+            * 21 = Adult Entertainment
+          type: string
+          minLength: 2
+          maxLength: 2
+          example: "00"
+        recipient_account_uri:
+          type: string
+          description: "URI describing the receiving account. It will include masked account information (e.g. \"************9913\" for a card account) but will not include security codes (e.g. CVC or expiration date for a card account). See [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/)."
+          example: "pan:************9913"
+        recipient:
+          $ref: '#/components/schemas/P2PRecipient'
+        sanction_screening_override:
+          type: boolean
+          description: "This field is not used at this time. The Sanctions Screening Service is suspended until further notice."
+          example: "true"
+        transfer_amount:
+          $ref: '#/components/schemas/TransferAmount'
+        created:
+          type: string
+          description: "Date and time the original transfer was created, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        transaction_history:
+          $ref: '#/components/schemas/TransactionHistory'
+        reconciliation_data:
+          $ref: '#/components/schemas/P2PReconciliationData'
+        statement_descriptor:
+          type: string
+          description: "The statement descriptor is the value that may be displayed on the recipient's bank or card statement; see [Statement Descriptor](https://developer.mastercard.com/mastercard-send/documentation/implementation/statement-descriptor/). It consists of two parts: the prefix and the content. The prefix is a short string typically used to identify the partner. The combined prefix*content may be displayed on the recipient's statement. Note: While most financial institutions display this information consistently, some may display it incorrectly or not at all. Maximum length 22."
+          example: "AB Bank*Pay 12345"
+        channel:
+          type: string
+          description: 'Initiation channel of the transfer request. Values: WEB, MOBILE, BANK, KIOSK.'
+          example: "WEB"
+        device_id:
+          type: string
+          description: The serial number of a device that initiated the transfer.
+          example: "DEV123456"
+        location:
+          type: string
+          description: Location where the transaction is initiated.
+          example: "state:MO"
+        original_status:
+          type: string
+          description: Original status of the transfer. One of APPROVED, DECLINED, UNKNOWN, ERROR, PENDING, CANCELLED. PENDING and CANCELLED are possible for non-card transactions (not applicable to card).
+          example: "APPROVED"
+        status:
+          type: string
+          description: Status of the transfer. One of APPROVED, DECLINED, UNKNOWN, PENDING, CANCELLED. PENDING and CANCELLED are possible for non-card transactions (not applicable to card). PENDING indicates the transaction is still in progress.
+          example: "APPROVED"
+        status_timestamp:
+          type: string
+          description: "Date and time the status was changed to its current value, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        participant:
+          $ref: '#/components/schemas/ParticipantRetrieved'
+        additional_networks:
+          $ref: '#/components/schemas/AdditionalNetworksRetrieved'
+        transfer_priority:
+          type: string
+          description: 'Type of payment instruction to send. Applicable for non-card only. Values: SIP - Standard immediate payment (default), FDP - Future dated payment'
+          example: "SIP"
+        faster_payments_id:
+          type: string
+          description: Unique identifier of the payment within the scheme. 42 character string, in which the last five characters are almost always spaces. Applicable for non-card only.
+          example: "YE78126Q54WK2J06M33020170720826608371"
+        payment_uid:
+          type: string
+          description: Unique identifier of the payment the notification relates to. Applicable for non-card only.
+          example: "32e2f3f9-dee4-4d10-a470-3dfa01dbf118"
+        canada_domestic_indicator:
+          type: boolean
+          description: "If a Canadian OI, TI or Reseller has elected to include Debit Mastercard in scope, the value should be 'true'. Mastercard will decline a transaction if the value is not passed as 'true' and it is a Canada DMC (Network Response: '81' Domestic Debit Transaction Not Allowed)."
+          example: "true"
+        transaction_local_date_time:
+          description: |-
+            The local date and time you provided for the transaction, as an ISO 8601 timestamp with UTC offset (YYYY-MM-DDTHH:MM:SS±hh:mm). For example, if you requested the transaction on 11 June 2019 at 15:53:00 local time with UTC offset +5 hours, the value is '2019-06-11T15:53:00+05:00'.
+          type: string
+          example: "2019-06-11T15:53:00+05:00"
+          format: ISO 8601 DATE
+        transaction_initiator:
+          $ref: '#/components/schemas/TransactionInitiatorRetrieved'
+        financial_intermediary:
+          $ref: '#/components/schemas/FinancialIntermediaryRetrieved'
+      xml:
+        name: transfer
+    TransferGet:
+      type: object
+      description: Response details
+      properties:
+        id:
+          type: string
+          description: "The system-generated Transfer ID for the payment transfer. Alphanumeric and * , - . _ ~."
+          example: "HAPPYPATH_PAY_000001_txn"
+        resource_type:
+          type: string
+          description: "The type of resource being returned: transfer."
+          minLength: 8
+          maxLength: 8
+          example: "transfer"
+        transfer_reference:
+          type: string
+          description: "The partner-assigned unique reference identifier for the payment transfer. Alphanumeric and * , - . _ ~. Length 6-40."
+          minLength: 6
+          maxLength: 40
+          example: "HAPPYPATH_PAY_000001"
+        payment_type:
+          type: string
+          description: "Payment type of the transfer:
+
+            * A2A = General Transfer to Own Account
+
+            * C2C = Cash to Card (available for special use only)
+
+            * CBP = Payment of Own Credit Card Bill
+
+            * P2P = General Person-to-Person Transfer"
+          minLength: 3
+          maxLength: 3
+          example: "P2P"
+        payment_origination_country:
+          type: string
+          description: 'Country where the payment originated from as an ISO 3166-1 alpha-3 country code, in uppercase. Details- Alpha, Length: 3'
+          minLength: 3
+          maxLength: 3
+          example: "USA"
+        sender_account_uri:
+          type: string
+          description: "URI describing the sending account. It will include masked account information (e.g. \"************9921\" for a card account) but will not include security codes (e.g. CVC or expiration date for a card account). See [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/)."
+          example: "pan:************9921"
+        sender:
+          $ref: '#/components/schemas/P2PSender'
+        funding_source:
+          type: string
+          description: 'Funding source must contain one of the following: CREDIT, DEBIT, PREPAID, DEPOSIT_ACCOUNT, MOBILE_MONEY_ACCOUNT, CASH or OTHER.'
+          example: "DEBIT"
+        transaction_purpose:
+          description: |-
+            The purpose of the transaction. String, numeric, length 2. Valid numeric values:
+            * 00 = Family Support
+            * 01 = Regular Labor Transfers (expatriates)
+            * 02 = Travel & Tourism
+            * 03 = Education
+            * 04 = Hospitalization and Medical Treatment
+            * 05 = Emergency Need
+            * 06 = Savings
+            * 07 = Gifts
+            * 08 = Other
+            * 09 = Salary
+            * 10 = Crowd lending
+            * 11 = Crypto currency
+            * 12 = Refund to original card
+            * 13 = Refund to new card
+            * 17 = Recycling Deposit Return
+            * 18 = Value Added Tax (VAT) Payment
+            * 19 = Low value
+            * 20 = Me-to-Me
+            * 21 = Adult Entertainment
+          type: string
+          minLength: 2
+          maxLength: 2
+          example: "00"
+        recipient_account_uri:
+          type: string
+          description: "URI describing the receiving account. It will include masked account information (e.g. \"************9913\" for a card account) but will not include security codes (e.g. CVC or expiration date for a card account). See [Account URIs](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/account-uris/)."
+          example: "pan:************9913"
+        recipient:
+          $ref: '#/components/schemas/P2PRecipient'
+        sanction_screening_override:
+          type: boolean
+          description: "This field is not used at this time. The Sanctions Screening Service is suspended until further notice."
+          example: "true"
+        transfer_amount:
+          $ref: '#/components/schemas/TransferAmount'
+        created:
+          type: string
+          description: "Date and time the original transfer was created, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        transaction_history:
+          $ref: '#/components/schemas/TransactionHistoryGet'
+        reconciliation_data:
+          $ref: '#/components/schemas/P2PReconciliationData'
+        statement_descriptor:
+          type: string
+          description: "The statement descriptor is the value that may be displayed on the recipient's bank or card statement; see [Statement Descriptor](https://developer.mastercard.com/mastercard-send/documentation/implementation/statement-descriptor/). It consists of two parts: the prefix and the content. The prefix is a short string typically used to identify the partner. The combined prefix*content may be displayed on the recipient's statement. Note: While most financial institutions display this information consistently, some may display it incorrectly or not at all. Maximum length 22."
+          example: "AB Bank*Pay 12345"
+        channel:
+          type: string
+          description: 'Initiation channel of the transfer request. Values: WEB, MOBILE, BANK, KIOSK.'
+          example: "WEB"
+        device_id:
+          type: string
+          description: The serial number of a device that initiated the transfer.
+          example: "DEV123456"
+        location:
+          type: string
+          description: Location where the transaction is initiated.
+          example: "state:MO"
+        original_status:
+          type: string
+          description: Original status of the transfer. One of APPROVED, DECLINED, UNKNOWN, ERROR, PENDING, CANCELLED. CANCELLED is possible for non-card transactions (not applicable to card).
+          example: "APPROVED"
+        status:
+          type: string
+          description: Status of the transfer. One of APPROVED, DECLINED, UNKNOWN, ERROR, PENDING, REVERSED, CANCELLED. PENDING indicates the transaction is still in progress. If you get PENDING for a card transaction, retry with another GET request. CANCELLED is possible for non-card transactions (not applicable to card).
+          example: "APPROVED"
+        status_timestamp:
+          type: string
+          description: "Date and time the status was changed to its current value, as an ISO 8601 timestamp in the format YYYY-MM-DDTHH:MM:SS±hh:mm. Refer to 'Date and Time Formats'."
+          example: "2021-04-16T13:28:15-05:00"
+        participant:
+          $ref: '#/components/schemas/ParticipantRetrieved'
+        additional_networks:
+          $ref: '#/components/schemas/AdditionalNetworksRetrieved'
+        transfer_priority:
+          type: string
+          description: 'Type of payment instruction to send. Applicable for non-card only. Values: SIP - Standard immediate payment (default), FDP - Future dated payment'
+          example: "SIP"
+        faster_payments_id:
+          type: string
+          description: Unique identifier of the payment within the scheme. 42 character string, in which the last five characters are almost always spaces. Applicable for non-card only.
+          example: "YE78126Q54WK2J06M33020170720826608371"
+        payment_uid:
+          type: string
+          description: Unique identifier of the payment the notification relates to. Applicable for non-card only.
+          example: "32e2f3f9-dee4-4d10-a470-3dfa01dbf118"
+        canada_domestic_indicator:
+          type: boolean
+          description: "If a Canadian OI, TI or Reseller has elected to include Debit Mastercard in scope, the value should be 'true'. Mastercard will decline a transaction if the value is not passed as 'true' and it is a Canada DMC (Network Response: '81' Domestic Debit Transaction Not Allowed)."
+          example: "true"
+        transaction_local_date_time:
+          description: |-
+            The local date and time you provided for the transaction, as an ISO 8601 timestamp with UTC offset (YYYY-MM-DDTHH:MM:SS±hh:mm). For example, if you requested the transaction on 11 June 2019 at 15:53:00 local time with UTC offset +5 hours, the value is '2019-06-11T15:53:00+05:00'.
+          type: string
+          example: "2019-06-11T15:53:00+05:00"
+          format: ISO 8601 DATE
+        transaction_initiator:
+          $ref: '#/components/schemas/TransactionInitiatorRetrieved'
+        financial_intermediary:
+          $ref: '#/components/schemas/FinancialIntermediaryRetrieved'
+      xml:
+        name: transfer
+    P2PData:
+      type: object
+      description: Contains the transfer details
+      properties:
+        transfer:
+          type: array
+          description: An array of the Transfers
+          items:
+            $ref: '#/components/schemas/TransferGet'
+      xml:
+        name: data
+    Transfers:
+      type: object
+      description: Response details
+      properties:
+        resource_type:
+          type: string
+          description: "The type of resource being returned: list."
+          minLength: 4
+          maxLength: 4
+          example: "list"
+        item_count:
+          type: integer
+          description: Number of Transactions in the list
+          format: int64
+          example: "1"
+        data:
+          $ref: '#/components/schemas/P2PData'
+      xml:
+        name: transfers
+    PaymentTransferParent:
+      type: object
+      description: Contains the details of the request message.
+      properties:
+        payment_transfer:
+          $ref: '#/components/schemas/PaymentTransfer'
+    TransferParent:
+      type: object
+      description: Response details
+      properties:
+        transfer:
+          $ref: '#/components/schemas/Transfer'
+    TransferGetParent:
+      type: object
+      description: Response details
+      properties:
+        transfer:
+          $ref: '#/components/schemas/TransferGet'
+    TransfersParent:
+      type: object
+      description: Response details
+      properties:
+        transfers:
+          $ref: '#/components/schemas/Transfers'
+    TransactionInitiatorRetrieved:
+      type: object
+      description: "Information about the Transaction Initiator that provided the service enabling the initiation of this transaction."
+      properties:
+        identification_type:
+          description: |-
+            Identification type of the Transaction Initiator. Valid values:
+            * 01 = Business Identifier Code (BIC)
+            * 02 = Legal Entity Identifier (LEI)
+            * 03 = Acquirer Assigned ID
+            * 04 = Mastercard Assigned ID
+            * 05 = Tax ID
+            * 06 = Other ID
+          minLength: 2
+          maxLength: 2
+          type: string
+          example: "01"
+        identification_number:
+          description: "Partially masked identification number of the Transaction Initiator. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "******7890"
+        name:
+          description: "Name of the Transaction Initiator. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          type: string
+          example: "ABC International"
+        city:
+          description: "City of the Transaction Initiator. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "O'Fallon"
+        country:
+          description: "The Transaction Initiator's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          type: string
+          example: "USA"
+      xml:
+        name: transaction_initiator
+    TransactionInitiator:
+      type: object
+      description: "Information about the Transaction Initiator that provided the service enabling the initiation of this transaction."
+      properties:
+        identification_type:
+          description: |-
+            Identification type of the Transaction Initiator. Conditional, required if `identification_number` is present. Valid values:
+            * 01 = Business Identifier Code (BIC)
+            * 02 = Legal Entity Identifier (LEI)
+            * 03 = Acquirer Assigned ID
+            * 04 = Mastercard Assigned ID
+            * 05 = Tax ID
+            * 06 = Other ID
+          minLength: 2
+          maxLength: 2
+          type: string
+          example: "01"
+        identification_number:
+          description: "Identification number of the Transaction Initiator. Conditional, required if `identification_type` is present. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "1234567890"
+        name:
+          description: "Name of the Transaction Initiator. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          type: string
+          example: "ABC International"
+        city:
+          description: "City of the Transaction Initiator. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "O'Fallon"
+        country:
+          description: "The Transaction Initiator's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          type: string
+          example: "USA"
+      xml:
+        name: transaction_initiator
+    FinancialIntermediaryRetrieved:
+      type: object
+      description: "Information about the Financial Intermediary."
+      properties:
+        identification_type:
+          description: |-
+            Identification type of the Financial Intermediary. Valid values:
+            * 01 = Business Identifier Code (BIC)
+            * 02 = Legal Entity Identifier (LEI)
+            * 03 = Acquirer Assigned ID
+            * 04 = Mastercard Assigned ID
+            * 05 = Tax ID
+            * 06 = Other ID
+          minLength: 2
+          maxLength: 2
+          type: string
+          example: "01"
+        identification_number:
+          description: "Partially masked identification number of the Financial Intermediary. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "******7890"
+        name:
+          description: "Name of the Financial Intermediary. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          type: string
+          example: "ABC Financial Services"
+        city:
+          description: "City of the Financial Intermediary. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "O'Fallon"
+        country:
+          description: "The Financial Intermediary's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          type: string
+          example: "USA"
+      xml:
+        name: financial_intermediary
+    FinancialIntermediary:
+      type: object
+      description: "Information about the Financial Intermediary."
+      properties:
+        identification_type:
+          description: |-
+            Identification type of the Financial Intermediary. Conditional, required if `identification_number` is present. Valid values:
+            * 01 = Business Identifier Code (BIC)
+            * 02 = Legal Entity Identifier (LEI)
+            * 03 = Acquirer Assigned ID
+            * 04 = Mastercard Assigned ID
+            * 05 = Tax ID
+            * 06 = Other ID
+          minLength: 2
+          maxLength: 2
+          type: string
+          example: "01"
+        identification_number:
+          description: "Identification number of the Financial Intermediary. Conditional, required if `identification_type` is present. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "1234567890"
+        name:
+          description: "Name of the Financial Intermediary. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]. The value cannot be all spaces or all numbers."
+          minLength: 1
+          maxLength: 140
+          type: string
+          example: "ABC Financial Services"
+        city:
+          description: "City of the Financial Intermediary. Alphanumeric Special [a-zA-Z0-9 !\"#$%&'()*+,-./&#92;:;<=>?@[]_`{|}~ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ]."
+          minLength: 1
+          maxLength: 25
+          type: string
+          example: "O'Fallon"
+        country:
+          description: "The Financial Intermediary's country as an ISO 3166-1 uppercase alpha-3 country code; see [Country and Currency Codes](https://developer.mastercard.com/mastercard-send-person-to-person/documentation/field-uris-codes/country-currency-codes/). For example, the United States of America is USA."
+          minLength: 3
+          maxLength: 3
+          type: string
+          example: "USA"
+      xml:
+        name: financial_intermediary

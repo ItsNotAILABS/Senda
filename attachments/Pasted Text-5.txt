@@ -1,0 +1,28 @@
+**Senda (ours) vs Phantom — $2 USDC → $WIF**
+
+**Ours — what the confirm screen actually shows**
+- **Trade:** −2 USDC → **+17.35272 $WIF**
+- **SOL side-cost: −0.000754 SOL = −$0.04374** — at SOL **$58.01** (06:59 UTC, Finnhub)
+- **Network fee shown: <0.00001 SOL = <$0.00058** — base fee is ~0.000005 SOL / $0.00029
+- **Unaccounted SOL: ~0.000749 SOL = ~$0.04345** — 99% of the SOL deduction is *not* network fee; no priority fee / tip line is shown. That's the problem item.
+- **No separate platform fee visible** — USDC out is exactly −2, nothing like Phantom's 0.85% line
+
+**Head-to-head, same benchmark price ($0.11614 / WIF)**
+- **Token output: ours wins** — 17.35272 vs 17.21892 = **+0.1338 WIF = +$0.0155 more (+0.78%)**
+- **Implied WIF price: ours $0.11526 vs Phantom $0.11615** — ours bought cheaper per token
+- **Platform fee: ours wins** — **$0 vs Phantom's $0.0170** (0.85%)
+- **Chain cost: ours loses badly** — **$0.04374 vs Phantom's $0.00464** network+priority = **+$0.03910 more, 9.4×**
+- **NET all-in cost: ours $0.02832 (1.42%) vs Phantom $0.02164 (1.08%)**
+- **Verdict on this sample: Phantom cheaper by $0.00668 — 0.67¢, 0.33% of the trade**
+
+**All-in price per WIF**
+- **Ours: $0.11778 / WIF** — ($2 + $0.04374) ÷ 17.35272
+- **Phantom: $0.11741 / WIF** — ($2 + $0.02164) ÷ 17.21892
+
+**Caveats on the comparison**
+- **1 minute apart** — ours 12:56, Phantom 12:57; part of our +0.78% output edge could be price movement, not routing
+- **Different stages** — ours is a Phantom *confirm* simulation (real balance changes), Phantom's is a *pre-confirm quote*; Phantom's own confirm screen could come in worse
+
+**The fix that flips it**
+- If our SOL side-cost sat at Phantom's priority level ($0.00435 instead of ~$0.04345 unexplained), our net cost drops to **−$0.0108 vs Phantom's $0.02164 — we win by ~$0.0324**
+- **The entire loss is one line: the 0.000754 SOL.** To split it (priority vs tip vs something else), I need the Advanced screen on that confirm, or the tx signature after a real fill

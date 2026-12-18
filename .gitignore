@@ -1,0 +1,14 @@
+data/send-cover-key.json
+data/coingecko-key.json
+.linkkey
+links.json
+outlinks.json
+
+node_modules
+.vercel
+dist
+.output
+.env
+.env.*
+*.log
+

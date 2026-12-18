@@ -1,0 +1,9 @@
+[package]
+name = "senda-bear"
+version = "0.1.0"
+edition = "2021"
+description = "Bearer fee split. Same 10 bps integer as the app, the Python engine, and BearerTicket.sol."
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"

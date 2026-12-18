@@ -1,0 +1,11 @@
+/workspace/chain/treasury/target/sbpf-solana-solana/release/deps/solana_message-195c67215245b081.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_instruction.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_keys.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/inner_instruction.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/legacy.rs
+
+/workspace/chain/treasury/target/sbpf-solana-solana/release/deps/libsolana_message-195c67215245b081.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_instruction.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_keys.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/inner_instruction.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/legacy.rs
+
+/workspace/chain/treasury/target/sbpf-solana-solana/release/deps/libsolana_message-195c67215245b081.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_instruction.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_keys.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/inner_instruction.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/legacy.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_instruction.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/compiled_keys.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/inner_instruction.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-message-2.4.0/src/legacy.rs:

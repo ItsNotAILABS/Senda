@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/payments/mexico",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1577,
+      "bodyTextHash": "7af8ab45ab4bcc240bd28712f121cfe88ac25a330536a3bfcd48ad7382856d49",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/peso.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 897,
+      "bodyTextHash": "440b223035227d4fa3b35073048614df840ee2d6a62ab44e7e28a7202c24514b",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/peso-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/peso.json"
+}

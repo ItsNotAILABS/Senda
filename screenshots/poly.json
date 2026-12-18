@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/invest?desk=poly",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 599,
+      "bodyTextHash": "a3e08b6ea2a55c0e671c32dd0e25e6ff16ee838e6968781977f5db54fea1b0cb",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/poly.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 386,
+      "bodyTextHash": "947a690c7fe94b2af98788e95a0623ae0cf18a1aabc8442bf67eccf51b7fb830",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/poly-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/poly.json"
+}

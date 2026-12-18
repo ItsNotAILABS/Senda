@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/wire",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1476,
+      "bodyTextHash": "df2b999f72d7f1e68fee19e6447678bad7d9dcdd4200a9e1ae2e18b05c030417",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/markets-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1266,
+      "bodyTextHash": "ea3616eee295418578aafe8d57e12b4c302324e3febed06e93e5fcbaaa2dbf69",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/markets-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/markets-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

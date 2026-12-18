@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/passport",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1957,
+      "bodyTextHash": "e351437714de71ed2c81706b8c831f6a45541b7fdc49081a17fafa07ee875878",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/passport-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1744,
+      "bodyTextHash": "df3b36595a296afbe70f68b65b2c14915c00a9cefa9c9aff891c058eca649a8f",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/passport-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/passport-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/wallet",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1472,
+      "bodyTextHash": "d83d0b9a45234c6644fa47ea568e6ea28ba63b33aadfc90bf3cbbabacfa5ace0",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/wallet-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1234,
+      "bodyTextHash": "fe2ee6d7993e2528c61225e2d3f01ba085be5b8fc264b20ffeb54b53663c21b1",
+      "bodyTextPrefix": "LIVE Pulling every coin… $0.00 Not connected Deposit Connect Pha",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/wallet-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/wallet-preview.json"
+}

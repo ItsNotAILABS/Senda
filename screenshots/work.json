@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/work",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1608,
+      "bodyTextHash": "c80f064c02b3f8636ef8195e2885fddac52bb532ea40511da4daadf2fd4712bf",
+      "bodyTextPrefix": "Senda Home PreStocks Convert Wallets Play Shop Make AI Agent Sen",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/work.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1543,
+      "bodyTextHash": "a7a3fd75c3f3c105fe71df9d462a51d8dae74fa5b17df618e7641022c8ea48a4",
+      "bodyTextPrefix": "Home PreStocks Convert Wallets Play Shop Make AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/work-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/work.json"
+}

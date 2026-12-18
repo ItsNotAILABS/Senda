@@ -1,0 +1,40 @@
+{
+  "url": "http://127.0.0.1:8080/passport",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1957,
+      "bodyTextHash": "e351437714de71ed2c81706b8c831f6a45541b7fdc49081a17fafa07ee875878",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\n%s%s https://react.dev/link/hydration-mismatch \n\n  ...\n    <MatchImpl routeId=\"/passport\">\n      <MatchView router={{...}} match={{id:\"/passp...\", ...}}>\n        <CatchBoundary getResetKey={function getResetKey} errorComponent={function AppErrorComponent} ...>\n          <MatchInnerImpl match={{id:\"/passp...\", ...}}>\n            <Lazy>\n              <Page>\n                <AppShell>\n                  <div className=\"flex min-h...\">\n                    <aside>\n                    <div className=\"senda-stag...\">\n                      <div className=\"sticky top...\">\n                        <CoinTicker>\n                        <ChainChip>\n                        <header className=\"bg-[#05050...\">\n                          <div className=\"flex items...\">\n                            <form className=\"relative m...\" onSubmit={function onSubmit}>\n                              <input\n                                value=\"\"\n                                onChange={function onChange}\n                                placeholder=\"Search markets, names, products\"\n                                className=\"min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none\"\n-                               style={{caret-color:\"transparent\"}}\n                              >\n                            ...\n                      ...\n                    ...\n"
+      ],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/passport.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1744,
+      "bodyTextHash": "df3b36595a296afbe70f68b65b2c14915c00a9cefa9c9aff891c058eca649a8f",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\n%s%s https://react.dev/link/hydration-mismatch \n\n  ...\n    <MatchImpl routeId=\"/passport\">\n      <MatchView router={{...}} match={{id:\"/passp...\", ...}}>\n        <CatchBoundary getResetKey={function getResetKey} errorComponent={function AppErrorComponent} ...>\n          <MatchInnerImpl match={{id:\"/passp...\", ...}}>\n            <Lazy>\n              <Page>\n                <AppShell>\n                  <div className=\"flex min-h...\">\n                    <aside>\n                    <div className=\"senda-stag...\">\n                      <div className=\"sticky top...\">\n                        <CoinTicker>\n                        <ChainChip>\n                        <header className=\"bg-[#05050...\">\n                          <div className=\"flex items...\">\n                            <form className=\"relative m...\" onSubmit={function onSubmit}>\n                              <input\n                                value=\"\"\n                                onChange={function onChange}\n                                placeholder=\"Search markets, names, products\"\n                                className=\"min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none\"\n-                               style={{caret-color:\"transparent\"}}\n                              >\n                            ...\n                      ...\n                    ...\n"
+      ],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/passport-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/passport.json"
+}

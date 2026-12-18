@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/invest?desk=stack",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1416,
+      "bodyTextHash": "9a5439146c9b485b87098fa40fc2c74b238b6a2c05534c19890715418305616a",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/stack-smoke.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1206,
+      "bodyTextHash": "316a7fa2b08e799d1140a741a21240e0c2cf0d079f5a0b43da5bf854b574c229",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/stack-smoke-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/stack-smoke.json"
+}

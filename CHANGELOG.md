@@ -1,0 +1,104 @@
+# Senda
+
+## 1.0.17
+
+- The intro was playing a second time because the page put the video back after it had finished, and the desk hid while that happened. Once the clip ends, the video node is removed and a later render cannot start it again. The desk only hides while that video is actually on screen.
+- News and a story open below the preview close button. A long source name no longer runs through the headline.
+- Send, the pockets, and activity use the dark glass surface.
+
+## 1.0.16
+
+- The intro file was fine. The page was not. A script built a black cover and a video element after the fact, and the phone never started that element. The clip is now a normal `<video autoplay muted playsinline>` in the document, in front of the desk. Enter skips it. It closes on its own when the clip ends. If the phone blocks autoplay, the ink still is there and a tap starts the file.
+
+## 1.0.15
+
+- The clip is on screen again. The last cover left it at opacity 0 under a black plate, so the phone sat on Enter and never showed the picture. The video is full screen, muted, and set to play. Enter stays on top. A tap on the picture starts it if the phone blocked autoplay.
+
+## 1.0.14
+
+- The intro was starting its clock while the phone still showed an empty screen, so the first thing people saw was the middle of the clip. It now waits, rewinds to the first frame, and only then comes up. Enter stays on the black plate the whole time.
+- The black cover is the first thing in the page. Stripe no longer sits in front of it. The market pictures are not preloaded ahead of the clip.
+
+## 1.0.13
+
+- The intro video stays off the visible layer until a frame is playing. On a phone an unloaded video paints white and covers the plate, including Enter. A black plate and Enter stay up. A load error removes the video. It does not open the desk.
+- The EVM book reads the connected Ethereum address. An ERC-20 balance lives in the token contract on that chain, not inside the wallet. Native gas is a separate balance. If a chain holds a listed token and has no gas, the line says so.
+
+## 1.0.12
+
+- The intro loads `/intro.mp4?v=11` so a phone does not keep the old HEVC file. A video error leaves the black plate and Enter. It does not open an empty desk.
+- The home book keeps the last prices. SOL, BTC, and ETH fall back to a second source. An empty pull does not wipe the list.
+- News adds Blockworks, CoinJournal, Yahoo Finance, WSJ, Bloomberg, and Reuters. Two headlines per wire come first.
+- EVM markets that can be signed: PEPE, SHIB, LDO, ONDO, ENA, CRV, AERO, DEGEN, cbBTC, VIRTUAL, GMX, PENDLE, CAKE, and POL. Base and Polygon are on that list. Home has an EVM book.
+
+## 1.0.11
+
+- The intro is H.264 on an opaque black plate. A frame that has not painted cannot show the desk.
+- The home book prices its names on the phone. A missed call does not replace the list with an error.
+- Headlines are mixed across CoinDesk, Cointelegraph, Decrypt, The Block, CNBC, and the rest. One wire cannot fill the list.
+
+## 1.0.10
+
+- The intro starts from the document head, before the desk is parsed. The file is 10 seconds.
+- Enter sits on the clip. A load error no longer pulls the empty home forward.
+
+## 1.0.9
+
+- The intro is the first frame. The home is hidden until Enter or the end of the clip.
+- Prices load while the clip plays. Empty market cards are not painted in their place.
+
+## 1.0.8
+
+- Enter no longer sits on the dock while the clip is still loading.
+- If the intro is not playing within a moment, it stays off. The markets are not covered by a late video.
+- The clip is not preloaded ahead of the prices.
+
+## 1.0.7
+
+- Home Deposit opens. The listener was not mounted.
+- Add money is two lists. Into this wallet is USDC, SOL, Apple Pay, debit, and Robinhood. On this phone is the pocket.
+- A pocket credit does not change the trading wallet.
+
+## 1.0.6
+
+- The portfolio number is the account that can sign. Other wallets are listed under it, with their own totals.
+- Phantom, Solflare, Backpack, and Coffer are named. The sum of every wallet is not the tradable balance.
+- News is its own tab. The headlines stay on home. The swap path was not rewritten.
+
+## 1.0.5
+
+- Agents open on a desk. Three questions are ready. Cheap and rich still queue, and the wallet still signs.
+- Portfolio holdings are cards. The bar is the share of the book. The day change is on the name.
+- The signing path did not move.
+
+## 1.0.4
+
+- A transfer's account reads and blockhash leave together, not one after another. A warm hash is reused for a second and a half.
+- Under 200 ms is that build. The signature is the person's. Landing on Solana is not that number.
+- A quote is timed the same way. Python has the same 200 / 215 budget. Solidity is not on this path.
+
+## 1.0.3
+
+- Send takes USDC or any other token the wallet holds. A name search finds it.
+- While the wallet signs, the token flies to the address. A signature stamps the amount. A refusal brings it back.
+- `go/substrate` profiles that send. The desk stores the same span, with no address and no amount.
+
+## 1.0.2
+
+- Send opens on a wallet transfer. USDC is the default. Another token you hold is what they receive.
+- The QR bearer is second, in one short explanation. Venmo, Cash App, and the other apps come after.
+
+## 1.0.1
+
+- Chart tools place on the tap, including beside the live price. A two-point tool shows the line before the second tap.
+- SMA, EMA, and Bollinger still draw after the last candle moves.
+- Send shows Private, House, Cash, Shop, Mexico, Swap, and Notes on the same row as Send.
+
+## 1.0.0
+
+First numbered build for people already using the desk.
+
+- A USDC send still opens the wallet when the fee cover cannot write.
+- Messages holds a wallet thread and an agent in the same inbox. An agent is marked.
+- Pro is armed on this phone. It is not a charge. An agent may queue inside the spend cap, up to $500. The wallet still signs.
+- Notes takes a line and a picture. The reply stays on that page.

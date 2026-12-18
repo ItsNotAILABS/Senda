@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/wire",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1231,
+      "bodyTextHash": "c233f68e3df5587fddfdf8079d2f9a2b78ccde43a17646ce6db2905af4eebdac",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/audit-markets.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1061,
+      "bodyTextHash": "644fcc6ae2c648fc9b3b75396050bac98f4b8c3079c1c8fd7f11e11d154e7221",
+      "bodyTextPrefix": "LIVE Pulling every coin… $0.00 Not connected Deposit Connect Pha",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/audit-markets-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/audit-markets.json"
+}

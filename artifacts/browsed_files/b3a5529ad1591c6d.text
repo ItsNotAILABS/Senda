@@ -1,0 +1,113 @@
+# Ostium
+
+- [Welcome to Ostium](https://docs.ostium.com/traders/welcome.md): What Ostium is, how it works, and where to start trading.
+- [Connect Your Account](https://docs.ostium.com/traders/getting-started/connect-account.md): Get started on Ostium with email login or Web3 wallet. Choose your preferred connection method and enable 1-click trading.
+- [Fund Your Account](https://docs.ostium.com/traders/getting-started/fund-account.md): Get USDC on Arbitrum to start trading. Your funds stay in your wallet; the Ostium smart contracts lock margin when you open a trade and return it when you close.
+- [Opening a Trade](https://docs.ostium.com/traders/trading/opening-a-trade.md): Walkthrough for opening your first position on Ostium, with fee math and a worked example.
+- [Managing Positions](https://docs.ostium.com/traders/trading/managing-positions.md): Adjustments to open positions: TP/SL bounds, collateral mechanics, and worked examples.
+- [Closing a Trade](https://docs.ostium.com/traders/trading/closing-a-trade.md): Manual closes, automated TP/SL, liquidation, and what happens to your collateral on each path.
+- [Order Types](https://docs.ostium.com/traders/trading/order-types.md): Reference for Market, Limit, Stop, TP, SL, Liquidation, and Close Market orders on Ostium.
+- [Liquidation](https://docs.ostium.com/traders/trading/liquidation.md): How liquidation works on Ostium: thresholds, formulas, worked examples, and how to avoid it.
+- [Stocks: Day Trading](https://docs.ostium.com/traders/trading/stocks-day-trading.md): Day-trading rules for stocks on Ostium: leverage tiers, auto-close timing, and overnight transitions.
+- [Fees](https://docs.ostium.com/traders/reference/fees.md): Every cost you'll pay trading on Ostium: opening, oracle, rollover, and liquidation fees in one page.
+- [Markets](https://docs.ostium.com/traders/reference/markets.md): All 75 perpetual instrument trading pairs on Ostium across Stocks, ETFs, Commodities, Indices, Forex, and Crypto, with leverage caps, fees, and trading hours.
+- [Glossary](https://docs.ostium.com/traders/reference/glossary.md): Key terms and definitions used throughout the Ostium protocol documentation
+- [Support & Community](https://docs.ostium.com/traders/community/support.md): Where to get help, report issues, and stay connected as Ostium evolves
+- [Vault Overview](https://docs.ostium.com/vault/overview.md): How the Ostium Vault settles every trade onchain, and where OLP sits in the protocol's loss order.
+- [How to Deposit](https://docs.ostium.com/vault/getting-started/deposit.md): Deposit USDC and receive OLP tokens representing your share of the vault
+- [How to Withdraw](https://docs.ostium.com/vault/getting-started/withdraw.md): Request withdrawal of OLP and redeem USDC from the vault
+- [OLP Token](https://docs.ostium.com/vault/reference/olp-token.md): Reference for OLP pricing, share mechanics, deposits, withdrawals, and yield.
+- [How Ostium Works](https://docs.ostium.com/protocol/how-ostium-works.md): A comprehensive explanation of the Ostium protocol: the onchain vault, the offchain hedge, how they settle daily, and the three core participants.
+- [Smart Contract Audits](https://docs.ostium.com/protocol/security/audits.md): Comprehensive security audits of Ostium's smart contracts by Zellic, ThreeSigma, and Pashov
+- [Ostium API & SDK](https://docs.ostium.com/developer/sdk/overview.md): The official Ostium TypeScript SDK and Builder API for reading market data, streaming prices, and placing trades programmatically on Ostium.
+- [Examples](https://docs.ostium.com/developer/sdk/examples.md): Runnable @ostium/builder-sdk programs shipped with the package: an order ticket, a live positions view, and a complete trade loop.
+- [Errors](https://docs.ostium.com/developer/sdk/errors.md): Reference for Ostium SDK error classes and error codes.
+- [Changelog](https://docs.ostium.com/developer/sdk/changelog.md): Versioned changes for @ostium/builder-sdk.
+- [Client Modes](https://docs.ostium.com/developer/client-modes/overview.md): Choose the correct Ostium SDK mode based on who owns funds, who signs, and whether your app submits transactions or only builds them.
+- [Client Configuration](https://docs.ostium.com/developer/client-modes/configuration.md): Every parameter you can pass when initializing an Ostium SDK client — shared options, per-mode fields, and build-only variants.
+- [Self + Self](https://docs.ostium.com/developer/client-modes/self-and-self.md): Trader-owned, trader-signed, directly submitted transactions with the Ostium SDK.
+- [Self + Gasless](https://docs.ostium.com/developer/client-modes/self-and-gasless.md): Trader-owned positions with trader signatures and Safe-based gasless submission in the Ostium SDK.
+- [Delegated + Self](https://docs.ostium.com/developer/client-modes/delegated-and-self.md): Backend-controlled delegated execution where a delegate EOA signs and pays gas on behalf of a trader.
+- [Delegated + Gasless](https://docs.ostium.com/developer/client-modes/delegated-and-gasless.md): Backend-controlled delegated execution with Safe-based gasless submission in the Ostium SDK.
+- [Read-only](https://docs.ostium.com/developer/client-modes/read-only.md): Use createReadOnly when your app only needs market or account data and does not need to build or submit transactions.
+- [Testnet](https://docs.ostium.com/developer/client-modes/testnet.md): Use the Ostium SDK on Arbitrum Sepolia by enabling the testnet option on any client mode.
+- [transaction builders](https://docs.ostium.com/developer/reference/transaction-builders.md): Build unsigned Ostium SDK transactions with the get*Tx helpers for EOA or Safe-based client applications.
+- [getTraderAddress](https://docs.ostium.com/developer/reference/get-trader-address.md): Return the connected trader address for a write-enabled Ostium client.
+- [isReadOnly](https://docs.ostium.com/developer/reference/is-read-only.md): Check whether an Ostium client was created in read-only mode.
+- [getSmartAccountAddress](https://docs.ostium.com/developer/reference/get-smart-account-address.md): Return the Safe smart-account address used by gasless Ostium client modes.
+- [checkUsdcAllowance](https://docs.ostium.com/developer/reference/check-usdc-allowance.md): Check whether the connected trader has enough USDC allowance for a required amount.
+- [getBalances](https://docs.ostium.com/developer/reference/get-balances.md): Fetch USDC balance, ETH balance, and USDC allowance for an Ostium trader.
+- [approveUsdc](https://docs.ostium.com/developer/reference/approve-usdc.md): Approve TradingStorage to spend trader USDC through the Ostium Builder SDK.
+- [setupGaslessDelegation](https://docs.ostium.com/developer/reference/setup-gasless-delegation.md): Register the Safe delegate required for self gasless Ostium trading.
+- [setDelegate](https://docs.ostium.com/developer/reference/set-delegate.md): Register a delegate address on Ostium through the Builder SDK.
+- [removeDelegate](https://docs.ostium.com/developer/reference/remove-delegate.md): Remove the currently registered delegate on Ostium through the Builder SDK.
+- [previewOpenTrade](https://docs.ostium.com/developer/reference/preview-open-trade.md): Everything an Ostium order ticket shows before a trade is signed: execution price, fees, liquidation price, and preflight warnings.
+- [previewCloseTrade](https://docs.ostium.com/developer/reference/preview-close-trade.md): What closing all or part of an Ostium position would return: exit price, rollover settled, net PnL, and proceeds.
+- [getMaxCollateral](https://docs.ostium.com/developer/reference/get-max-collateral.md): The largest collateral an Ostium trade can use, and which limit is stopping it going higher.
+- [getOnboardingStatus](https://docs.ostium.com/developer/reference/get-onboarding-status.md): What still stands between a trader and their first Ostium trade, with the transaction that clears each step.
+- [getVaultBalance](https://docs.ostium.com/developer/reference/get-vault-balance.md): Protocol vault balance in USDC — the liquidity backing trader PnL on Ostium.
+- [getPairs](https://docs.ostium.com/developer/reference/get-pairs.md): Fetch all Ostium pairs, leverage limits, live prices, and market-state fields.
+- [getAllPrices](https://docs.ostium.com/developer/reference/get-all-prices.md): Fetch current mid, bid, and ask prices for all Ostium pairs.
+- [getOpenPositions](https://docs.ostium.com/developer/reference/get-open-positions.md): Fetch live Ostium positions, margin summary, and withdrawable collateral.
+- [getOpenOrders](https://docs.ostium.com/developer/reference/get-open-orders.md): Fetch active Ostium limit orders for a trader.
+- [getLimitOrderHistory](https://docs.ostium.com/developer/reference/get-limit-order-history.md): Fetch a trader's limit and stop order events, including orders that are no longer open.
+- [getOrders](https://docs.ostium.com/developer/reference/get-orders.md): Fetch pending, executed, or cancelled Ostium orders by hash, id, or recent trader activity.
+- [getBuilderOrders](https://docs.ostium.com/developer/reference/get-builder-orders.md): Fetch orders routed through a builder, including sibling close, TP, and SL orders on the same positions.
+- [getFills](https://docs.ostium.com/developer/reference/get-fills.md): Fetch executed Ostium fills for one trader or across all traders.
+- [getFillsByTime](https://docs.ostium.com/developer/reference/get-fills-by-time.md): Fetch executed Ostium fills within a time range.
+- [getSimSlippage](https://docs.ostium.com/developer/reference/get-sim-slippage.md): Fetch simulated long and short slippage for Ostium pairs at different notionals.
+- [getSimOrderbook](https://docs.ostium.com/developer/reference/get-sim-orderbook.md): Fetch a synthetic bid/ask orderbook for an Ostium pair.
+- [getCandles](https://docs.ostium.com/developer/reference/get-candles.md): Fetch OHLC candle data for an Ostium pair.
+- [getPriceChanges24h](https://docs.ostium.com/developer/reference/get-price-changes-24h.md): Fetch each pair's price change over the last 24 hours, the same figure the Ostium app shows.
+- [getRolloverHistory](https://docs.ostium.com/developer/reference/get-rollover-history.md): Fetch a pair's rollover accumulators and average 8-hour rates over time.
+- [streamPrices](https://docs.ostium.com/developer/reference/stream-prices.md): Open a live WebSocket price stream from the Ostium Builder SDK.
+- [streamPositionUpdates](https://docs.ostium.com/developer/reference/stream-position-updates.md): Subscribe to live price-driven changes for an existing open positions payload.
+- [streamAccountUpdates](https://docs.ostium.com/developer/reference/stream-account-updates.md): Stream low-latency account confirmations, pending orders, active limits, and open trades.
+- [createStore](https://docs.ostium.com/developer/reference/create-store.md): One subscribable object holding Ostium pairs, live prices, and a trader's positions — kept current for you.
+- [Math helpers](https://docs.ostium.com/developer/reference/math-helpers.md): Ostium liquidation price, PnL, and rollover fee as pure functions — no client, no network.
+- [openTrade](https://docs.ostium.com/developer/reference/open-trade.md): Open market, limit, or stop trades on Ostium with the Builder SDK.
+- [closeTrade](https://docs.ostium.com/developer/reference/close-trade.md): Fully or partially close an Ostium position with the Builder SDK.
+- [modifyOrder](https://docs.ostium.com/developer/reference/modify-order.md): Update take profit, stop loss, or limit-order price on Ostium with the Builder SDK.
+- [updateCollateral](https://docs.ostium.com/developer/reference/update-collateral.md): Add or remove collateral from an Ostium position with the Builder SDK.
+- [cancelOrder](https://docs.ostium.com/developer/reference/cancel-order.md): Cancel pending limit, market open, or market close orders with the Ostium Builder SDK.
+- [Builder API Overview](https://docs.ostium.com/developer/builder-api/overview.md): Use the Builder API directly for live prices, candles, and streaming, or consume the same data through the Builder SDK.
+- [GET /v1/prices](https://docs.ostium.com/developer/builder-api/get-prices.md): Fetch the current Ostium live price snapshot directly from the Builder API.
+- [POST /v1/ohlc](https://docs.ostium.com/developer/builder-api/post-ohlc.md): Fetch OHLC candles directly from the Builder API.
+- [WS /v1/prices/stream](https://docs.ostium.com/developer/builder-api/ws-prices-stream.md): Subscribe to live Ostium price updates directly through the Builder API WebSocket feed.
+- [POST /v1/trade](https://docs.ostium.com/developer/builder-api/post-trade.md): Report an Ostium trading transaction hash to the Builder API for SDK usage attribution.
+- [/v1/subgraph/gn](https://docs.ostium.com/developer/builder-api/subgraph.md): Default mainnet GraphQL subgraph endpoint used by @ostium/builder-sdk read methods.
+- [POST /v1/pimlico/sponsor](https://docs.ostium.com/developer/builder-api/pimlico-sponsor.md): Default Pimlico-compatible sponsorship endpoints used by SDK gasless modes.
+- [Builder Set Up](https://docs.ostium.com/developer/builders/overview.md): Set up an Ostium builder integration, configure builder fees, and choose the right client mode for your application.
+- [Getting keys from the App](https://docs.ostium.com/developer/builders/getting-keys-from-the-app.md): Use the Ostium app to generate a delegated gasless SDK account and export the delegate private key for Builder SDK integrations.
+- [React Example](https://docs.ostium.com/developer/builders/react-quickstart.md): Example React integration using Ostium transaction builders, order polling, and live position updates.
+- [Traders Overview](https://docs.ostium.com/developer/traders/overview.md): Start here if you are using the Ostium Builder SDK to automate trading, run bots, or manage positions programmatically.
+- [Trader Quickstart](https://docs.ostium.com/developer/traders/approvals-and-first-trade.md): Approve USDC and place a first Ostium trade with the Builder SDK.
+- [Overview](https://docs.ostium.com/api-reference/overview.md): Ostium Builder API: endpoints, rate limits, errors, and the full market list.
+- [Latest price for every pair](https://docs.ostium.com/api-reference/prices/latest-price-for-every-pair.md): A point-in-time snapshot of the most recent bid/mid/ask for every pair. Each entry is the last price received for that pair, so a quiet market returns an older timestamp rather than no price at all.
+- [Latest price for one pair](https://docs.ostium.com/api-reference/prices/latest-price-for-one-pair.md): The most recent bid/mid/ask for a single pair, given as `BASE-QUOTE` (e.g. `BTC-USD`). Identical to `/v1/prices` but scoped to one symbol — use it for a single-market view, or for a quick quote before submitting an order, rather than fetching every pair and discarding the rest.
+- [OHLC candles](https://docs.ostium.com/api-reference/prices/ohlc-candles.md): Historical candles for one pair over a time range — chart history, and the backfill to sit behind the live stream.
+- [Price Stream](https://docs.ostium.com/api-reference/price-stream.md): Live prices over a WebSocket.
+- [Price for a given trade size](https://docs.ostium.com/api-reference/liquidity/price-for-a-given-trade-size.md): Ostium has no central-limit order book. The price a trade actually gets comes from the **dynamic price-impact model**: quotes widen as net directional volume pushes past a per-pair threshold, and that volume decays over time. This prices a given size against the live model — the same one behind the…
+- [Price across a range of trade sizes](https://docs.ostium.com/api-reference/liquidity/price-across-a-range-of-trade-sizes.md): The same impact model as `/v1/depth/{pair}/quote`, walked into a ladder so it reads like an order book. `asks` is buying (long), `bids` is selling (short); both ascend in notional out to `maxNotionalUsd`.
+- [Markets](https://docs.ostium.com/api-reference/markets.md): What is listed and when it trades.
+- [Every listed pair and its live state](https://docs.ostium.com/api-reference/markets/every-listed-pair-and-its-live-state.md): What is tradeable, and the limits that apply to it. Use it to build a market list, or to check leverage bounds and remaining capacity before sending an order.
+- [When each market is open](https://docs.ostium.com/api-reference/markets/when-each-market-is-open.md): When each market is tradeable. Returns `schedules` (unique schedule definitions keyed by numeric id), `markets` (pair symbol → schedule id), and `lastUpdated`.
+- [Open positions for a wallet](https://docs.ostium.com/api-reference/portfolio/open-positions-for-a-wallet.md): What the wallet is holding right now, newest first. A position appears the moment it fills and disappears the moment it closes — its closing fill then shows up in `GET /v1/orders`.
+- [Limit/stop orders for a wallet](https://docs.ostium.com/api-reference/portfolio/limitstop-orders-for-a-wallet.md): Orders the wallet has placed that have not filled or been cancelled — its resting book.
+- [Order history for a wallet](https://docs.ostium.com/api-reference/portfolio/order-history-for-a-wallet.md): Everything that has already happened, newest first: fills of every kind and the orders that were cancelled. Pending orders are excluded — they have not happened yet.
+- [One-time onboarding (gasless)](https://docs.ostium.com/api-reference/orders/one-time-onboarding-gasless.md): A one-time setup step, done gaslessly. Sign two EIP-712 messages offline, post the signatures here, and we relay them on chain and pay for it — the partner never sends a transaction or needs ETH.
+- [Submit an order](https://docs.ostium.com/api-reference/orders/submit-an-order.md): One endpoint, three actions. `type` picks between opening a position, closing one (fully or partially), and withdrawing collateral from one. Pick the variant in the request body below to see the fields each needs.
+- [Service status](https://docs.ostium.com/api-reference/status/service-status.md): Whether the API can answer usefully right now — not merely whether it is running. `status` is `ok` while the price feed is delivering ticks; `degraded` when none have arrived yet or the feed has gone quiet past its staleness window. Market data endpoints are unreliable while degraded, and quotes sho…
+
+## OpenAPI Specs
+
+- [openapi](/api-reference/openapi.json)
+
+## Optional
+
+- [Website](https://ostium.com)
+- [Blog](https://www.ostium.com/blog)
+- [X/Twitter](https://www.x.com/Ostium)
+
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.

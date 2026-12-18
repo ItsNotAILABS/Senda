@@ -1,0 +1,44 @@
+# Peer Docs
+
+> Peer (app.peer.xyz) is a peer-to-peer marketplace connecting everyday payment apps (Venmo, Revolut, Wise, Cash App, PayPal, Zelle, and more) with onchain crypto, built on the ZKP2P protocol on Base. Payments are verified cryptographically via TEE-backed attestations; escrow is non-custodial.
+
+## Agent-ready guides
+
+- [Onramp integration for LLMs](https://docs.peer.xyz/onramp-llm.md): self-contained guide to verifying a buyer's payment with the Peer extension and @zkp2p/sdk
+- [Build a vault for LLMs](https://docs.peer.xyz/create-a-vault-llm.md): self-contained guide to creating and operating a rate-management vault
+
+## User guides
+
+- [What is Peer?](https://docs.peer.xyz/guides/introduction/zkp2p)
+- [Send USDC to any payment app](https://docs.peer.xyz/guides/send): send Base USDC to a Venmo, Cash App, Zelle, PayPal, Wise, Revolut, UPI or other handle from the mobile app, the web app or the SDK (Alipay sends are SDK-only for now); handle formats per platform
+- [Buying crypto with Peer](https://docs.peer.xyz/guides/for-buyers/complete-guide-to-onboarding)
+- [Provide liquidity and sell USDC](https://docs.peer.xyz/guides/for-sellers/provide-liquidity-sell-usdc)
+- [Automated Rate Management](https://docs.peer.xyz/guides/for-sellers/automated-rate-management)
+- [Choose an Earning Strategy](https://docs.peer.xyz/guides/for-sellers/choose-an-earning-strategy)
+- [Run a vault](https://docs.peer.xyz/guides/for-vault-managers/run-a-vault)
+- [Order sizes and fees](https://docs.peer.xyz/guides/for-buyers/tiers)
+
+## Developer
+
+- [SDK overview (@zkp2p/sdk)](https://docs.peer.xyz/developer/sdk)
+- [Client reference](https://docs.peer.xyz/developer/sdk/client-reference)
+- [React hooks](https://docs.peer.xyz/developer/sdk/react-hooks)
+- [React Native SDK](https://docs.peer.xyz/developer/sdk/react-native)
+- [Onramp integration](https://docs.peer.xyz/developer/integrate-zkp2p/integrate-redirect-onramp): verify a buyer's payment with the Peer extension
+- [Offramp integration](https://docs.peer.xyz/developer/offramp): create and manage USDC deposits as a liquidity provider
+- [Sell USDC with the Peer SDK](https://docs.peer.xyz/developer/sell): createPeer() and peer.sell() in @zkp2p/sdk sell Base USDC for fiat in the seller's payment app
+- [Send USDC with the Peer SDK](https://docs.peer.xyz/developer/send): peer.sell() with the recipient's handle as payee, handle table per platform, Alipay account ID + alipayFirstName, speeds, unsigned plans and an agent checklist
+- [Sell integration guide](https://docs.peer.xyz/developer/sell/guide): signed and unsigned (prepare, finalizePrepared) sales, watch, withdraw, top up and typed errors
+- [Optional receipt linking](https://docs.peer.xyz/developer/sell/guide#optional-receipt-linking): register the handle, open the hosted Gmail, Outlook or iCloud Mail flow from a click, and check status on return; a sale never requires linking
+- [Migrate from @zkp2p/cash](https://docs.peer.xyz/developer/sell/migrate-from-cash): name mapping, intended differences and Cash features not in the SDK
+- [iCloud Mail seller credentials](https://docs.peer.xyz/developer/sdk/client-reference#uploadicloudmailsellercredential): uploadICloudMailSellerCredential, ICloudMailCredentialError reasons and isMailboxSellerCredentialType
+- [Intent hooks](https://docs.peer.xyz/developer/post-intent-hooks): historical pre- and post-intent hooks on the retired OrchestratorV3
+- [Build your own extension](https://docs.peer.xyz/developer/build-your-own-extension): page contract, provider templates and capture flows for a branded extension
+
+## Protocol
+
+- [ZKP2P protocol overview](https://docs.peer.xyz/protocol/zkp2p-protocol)
+- [V3 overview](https://docs.peer.xyz/protocol/v3/v3-overview)
+- [Smart contracts](https://docs.peer.xyz/protocol/v3/v3-smart-contracts)
+- [Deployments (contract addresses)](https://docs.peer.xyz/protocol/v3/v3-deployments)
+- [Attestation service](https://docs.peer.xyz/protocol/v3/v3-attestation-service)

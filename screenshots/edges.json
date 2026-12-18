@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/solana/edges",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 3421,
+      "bodyTextHash": "462e9717e3262566860fb9076e84783ed727e8fc1ecbf26651eecc9911d535e7",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/edges.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 3101,
+      "bodyTextHash": "af9db5af586e22836c36cf579190295c0689a368f9f5652e1be598812191ff83",
+      "bodyTextPrefix": "LIVE SOL $68.79 -5.7% USDC $0.9993 -0.0% USDT $0.9976 -0.1% cbBT",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/edges-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/edges.json"
+}

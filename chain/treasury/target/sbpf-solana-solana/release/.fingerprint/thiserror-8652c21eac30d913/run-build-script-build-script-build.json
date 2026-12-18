@@ -1,0 +1,1 @@
+{"rustc":5855824701838235088,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[1957009224993739128,"build_script_build",false,13553152266895314958]],"local":[{"RerunIfChanged":{"output":"sbpf-solana-solana/release/build/thiserror-8652c21eac30d913/output","paths":["build/probe.rs"]}}],"rustflags":["-Zremap-cwd-prefix="],"config":0,"compile_kind":0}

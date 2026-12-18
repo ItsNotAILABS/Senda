@@ -1,0 +1,40 @@
+{
+  "url": "http://127.0.0.1:8080/invest",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 838,
+      "bodyTextHash": "ff8bf131ef599581f77409b0d961f0f59f84148d43427d4a6f8908215c21c9ca",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/audit-trade.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 668,
+      "bodyTextHash": "590a633ad0761bbf1470bfc812ea932c4e25b713e186a13a2b5077dd899c5e3f",
+      "bodyTextPrefix": "LIVE Pulling every coin… $0.00 Not connected Deposit Connect Pha",
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "%o\n\n%s\n\n%s\n ReferenceError: Buffer is not defined\n    at http://127.0.0.1:8080/node_modules/.vite/deps/@solana_spl-token.js?v=a2636f52:9220:1 The above error occurred in the <Lazy> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary."
+      ],
+      "pageErrors": [
+        "There was an error during concurrent rendering but React was able to recover by instead synchronously rendering the entire root."
+      ],
+      "screenshot": "/workspace/screenshots/audit-trade-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/audit-trade.json"
+}

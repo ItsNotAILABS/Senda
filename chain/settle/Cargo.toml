@@ -1,0 +1,12 @@
+[package]
+name = "senda-settle"
+version = "0.1.0"
+edition = "2021"
+description = "A work is an account. A buy moves USDC to the maker and the parent inside this program."
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program = "=2.2.1"

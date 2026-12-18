@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 2543,
+      "bodyTextHash": "700dd585a60116cf870c533b812fd2e3ba90860e0e2a917686db40a6d9fcc216",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/audit-home.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1646,
+      "bodyTextHash": "ebfb095213c28d46129c65ed0d83a4a7f6fc43ea703f1629b30f61d2de17d5d2",
+      "bodyTextPrefix": "LIVE Pulling every coin… $0.00 Not connected Deposit Connect Pha",
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\n%s%s https://react.dev/link/hydration-mismatch \n\n  ...\n    <CatchBoundary getResetKey={function getResetKey} errorComponent={function Lazy} onCatch={function onCatch}>\n      <MatchInnerImpl match={{id:\"//\",ssr:true, ...}}>\n        <Lazy>\n          <Home>\n            <AppShell>\n              <div className=\"flex min-h...\">\n                <aside>\n                <div className=\"senda-stag...\">\n                  <header>\n                  <div className=\"senda-rise\">\n                    <HomeDesk names={[...]}>\n                      <main className=\"space-y-3 ...\">\n                        <section>\n                        <CompanyAccount>\n                        <div>\n                        <div>\n                        <section>\n                        <a>\n                        <PositionsBook>\n                        <FuturesDesk names={[...]}>\n                          <section className=\"overflow-h...\">\n                            <div>\n                            <div>\n                            <div className=\"grid gap-p...\">\n                              <div className=\"bg-[#0c0e1...\">\n                                <div>\n                                <label className=\"mt-5 block\">\n                                  <span>\n                                  <input\n                                    value=\"25\"\n                                    onChange={function onChange}\n                                    inputMode=\"decimal\"\n                                    aria-label=\"Margin\"\n                                    className=\"mt-2 min-h-14 w-full rounded-2xl bg-black/40 px-4 font-mono text-3xl ou...\"\n-                                   style={{caret-color:\"transparent\"}}\n                                  >\n                                ...\n                              ...\n                        <section>\n                        <section>\n                        <section>\n                        <section>\n                        <section className=\"grid gap-3...\">\n                          <div className=\"overflow-h...\">\n                            <div className=\"grid sm:gr...\">\n                              <video>\n                              <div className=\"p-4\">\n                                <p>\n                                <p>\n                                <div className=\"mt-3 flex ...\">\n                                  <input\n                                    value=\"\"\n                                    onChange={function onChange}\n                                    placeholder=\"Store\"\n                                    className=\"min-h-11 flex-1 rounded-2xl bg-black/40 px-3 text-sm outline-none\"\n-                                   style={{caret-color:\"transparent\"}}\n                                  >\n                                  <input\n                                    value=\"40\"\n                                    onChange={function onChange}\n                                    inputMode=\"decimal\"\n                                    aria-label=\"Cap\"\n                                    className=\"min-h-11 w-20 rounded-2xl bg-black/40 px-3 font-mono text-sm outline-none\"\n-                                   style={{caret-color:\"transparent\"}}\n                                  >\n                                ...\n                          ...\n                  ...\n                ...\n"
+      ],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/audit-home-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/audit-home.json"
+}

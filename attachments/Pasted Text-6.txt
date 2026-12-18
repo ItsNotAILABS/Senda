@@ -1,0 +1,15 @@
+**Fee-wallet, merchant, and Paper Arena cross-check**
+- **Incompatible `SENDA_FEE_ACCOUNT` (`src/lib/desk-fee.ts:7-12`):** `jup-sign.ts` expects a SOL wallet address, while `send-cover.ts` sends a USDC token transfer there. If you set a normal wallet address, every $5+ USDC send fails on-chain (and other errors are silently caught, dropping the fee to `$0`). Split it into `SENDA_FEE_WALLET` and `SENDA_FEE_USDC_ATA` and log skipped fees.
+- **Client-controlled & uncollected fees:** `coverUsdc` (`send-cover.ts:93-104`) trusts a `deskFee` boolean from the browser (so callers can skip it), and the swap UI claims "Desk keeps 8 bps" even though `feeSwapBody`/`feeQuoteParam` are never wired up — nothing reaches the fee wallet.
+- **Stripe credit & webhooks:** There's no Stripe webhook (`constructEvent`); Grok credit is granted in the browser (`routes/agents/index.tsx:22-34`), so a paid session ID can be forged or replayed across devices. In `money-settlement-core.mjs`, `amountCents` is optional on settled events and `createMoneyIntent` isn't wired to a live flow yet.
+- **Other Paper Arena bug matches:** Clearing perps have no server-side stop or liquidation worker (only evaluated on calls), clearing marks come from a manipulable $10 Jupiter quote (and predictions let the first caller bind any mint to a symbol like "SOL"), `coverUsdc`'s sponsor wallet has no auth (anyone can drain its 0.08 SOL/day budget), and `money-move.ts` / `house-rails.ts` / clearing payouts still use cent-rounded JS `Number` math instead of integer minor units.
+- **What's already solid:** `services/senda-gateway/merchant.mjs` (integer cents, scoped hashed keys, finalized-only proof, unique refs — just note it's non-custodial with no Senda platform fee built in yet), the settlement-webhook HMAC, the Liquify/Jupiter path, and the 5% swap impact cap. Also double-check that the hardcoded Mayan referrer (`4mwAngh…GG4fF`) and devnet treasury (`D7ZbAbJ…vSQEvJb`) are yours.
+
+**Recommended fix order before going live:**
+1. Put auth, ownership checks, admin allow-lists, and idempotency keys on `stripe-payout.ts`, `mc-send.ts`, `stripe-issue.ts`, `solana-native.ts`, and `clearing-desk.ts` (or disable them).
+2. Split `SENDA_FEE_WALLET` vs. `SENDA_FEE_USDC_ATA`, compute fees server-side, and wire up or remove the 8 bps swap fee display.
+3. Move the clearing desk to Postgres + KMS and fix `confirmFlight` and repeat payouts (or keep `/clearing` off for now).
+4. Add a verified Stripe webhook and move credit grants server-side.
+5. Switch remaining money math to integer minor units / `BigInt`.
+
+Note: this covers GitHub `main` (the live grok.me site may differ). The Paper Arena bot upgrades are still wrapping up — I'll ping you as soon as those finish.

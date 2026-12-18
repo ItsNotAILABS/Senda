@@ -1,0 +1,40 @@
+{
+  "url": "http://127.0.0.1:8080/invest",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1265,
+      "bodyTextHash": "07767428a8ae5a41ff4a768414d44aeeb05c6d747a78e2bdddfbe659baa7cd52",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\n%s%s https://react.dev/link/hydration-mismatch \n\n  ...\n    <Suspense fallback={null}>\n      <MatchImpl routeId=\"/invest\">\n        <MatchView router={{...}} match={{id:\"/inves...\", ...}}>\n          <CatchBoundary getResetKey={function getResetKey} errorComponent={function AppErrorComponent} ...>\n            <MatchInnerImpl match={{id:\"/inves...\", ...}}>\n              <Lazy>\n                <Layout>\n                  <AppShell>\n                    <div className=\"flex min-h...\">\n                      <aside>\n                      <div className=\"senda-stag...\">\n                        <header className=\"sticky top...\">\n                          <LiveTape>\n                          <MoneyLine>\n                          <div className=\"flex items...\">\n                            <form className=\"hidden min...\" onSubmit={function onSubmit}>\n                              <input\n                                value=\"\"\n                                onChange={function onChange}\n                                placeholder=\"Search companies, tickers, or anything…\"\n                                className=\"min-h-9 w-full rounded-full border border-white/10 bg-black/40 px-4 text-[1...\"\n-                               style={{caret-color:\"transparent\"}}\n                              >\n                            ...\n                        ...\n                          <TradeBoard>\n                            <section className=\"grid min-h...\">\n                              <div className=\"border-b b...\">\n                                <div className=\"p-2\">\n                                  <input\n                                    value=\"\"\n                                    onChange={function onChange}\n                                    placeholder=\"Search the book\"\n                                    className=\"min-h-10 w-full rounded-full border border-white/10 bg-black/40 px-3 te...\"\n-                                   style={{caret-color:\"transparent\"}}\n                                  >\n                                ...\n                              ...\n                        ...\n                      ...\n",
+        "Failed to load resource: the server responded with a status of 429 ()",
+        "Failed to load resource: the server responded with a status of 429 ()"
+      ],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/audit-trade2.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1095,
+      "bodyTextHash": "ead6462289f80fedb95cedf2550e5bf1960f1de37b89c235d439a56c5f872e1b",
+      "bodyTextPrefix": "LIVE Pulling every coin… $0.00 Not connected Deposit Connect Pha",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/audit-trade2-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/audit-trade2.json"
+}

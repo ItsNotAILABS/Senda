@@ -1,0 +1,64 @@
+# Liquid
+
+> Guides and reference for Liquid.
+
+- [What is Liquid?](https://docs.liquid.trade/about-liquid/what-is-liquid.md): Trade any market, any time, from anywhere.
+- [Liquid team](https://docs.liquid.trade/about-liquid/team.md): The people and investors behind Liquid.
+- [What are perpetual futures?](https://docs.liquid.trade/about-liquid/what-are-perpetual-futures.md): How perpetual futures let you go long or short without owning the underlying asset.
+- [Quickstart guide](https://docs.liquid.trade/about-liquid/quickstart-guide.md): Go from sign-up to your first trade on Liquid in about five minutes.
+- [Create your account](https://docs.liquid.trade/about-liquid/create-account.md): Sign up for Liquid with email, Google, Apple, or a crypto wallet, and set up your profile.
+- [Deposit](https://docs.liquid.trade/account/deposit.md): Fund your Liquid account with a card, Apple Pay, a bank transfer, Cash App, another app, or crypto.
+- [Withdraw](https://docs.liquid.trade/account/withdraw.md): Withdraw USDC from Liquid to your own wallet or exchange address.
+- [Move funds and send money](https://docs.liquid.trade/account/move-funds.md): How your Liquid balance works, how to move funds between accounts, and how to send money to another Liquid user.
+- [Security and your wallet](https://docs.liquid.trade/account/security.md): How Liquid keeps your funds in your control: non-custodial wallets, Face ID, key export, and recovery.
+- [Markets on Liquid](https://docs.liquid.trade/markets/markets-overview.md): The markets you can trade on Liquid: crypto, US stocks, pre-IPO companies, indices, commodities, FX, and prediction markets.
+- [Search and watchlists](https://docs.liquid.trade/markets/search-and-watchlists.md): Find any market, trader, or prediction, and keep your favorite markets in watchlists.
+- [Order types](https://docs.liquid.trade/trading/order-types.md): Market, limit, trigger, and TWAP orders on Liquid, plus time-in-force and reduce-only options.
+- [Spot trading](https://docs.liquid.trade/trading/spot-trading.md): Buying and selling the asset itself on Liquid: how spot differs from perps, how to place a spot order, and what it costs.
+- [Manage and close positions](https://docs.liquid.trade/trading/managing-positions.md): Close a position in full or in part, close everything at once, and add or remove margin.
+- [Take profit and stop loss](https://docs.liquid.trade/trading/take-profit-stop-loss.md): Close a position automatically at a profit target or a maximum loss.
+- [TWAP](https://docs.liquid.trade/trading/twap.md): Minimize price slippage with TWAP orders on Liquid.
+- [Leverage and margin](https://docs.liquid.trade/trading/leverage.md): How the multiplier, margin modes, and margin requirements work on Liquid.
+- [Funding rates](https://docs.liquid.trade/trading/funding-rates.md): How funding keeps perp prices close to the underlying asset, and how it affects your position on Liquid.
+- [Liquidations](https://docs.liquid.trade/trading/liquidations.md): What triggers a liquidation on Liquid, what happens to your position, and how to avoid it.
+- [Fees](https://docs.liquid.trade/trading/fees.md): Liquid's trading fees: tiered perps and spot schedules, perps on Lighter, prediction market fees, discounts, and other costs.
+- [Trade links and PnL cards](https://docs.liquid.trade/trading/trade-links-and-pnl-cards.md): Share a ready-to-go trade setup with anyone, or share your results as a PnL card.
+- [Paper trading](https://docs.liquid.trade/trading/paper-trading.md): Practice on live markets with simulated funds.
+- [How prediction markets work](https://docs.liquid.trade/predictions/how-predictions-work.md): Trade the outcome of real-world events with YES and NO shares priced between $0 and $1.
+- [Trade prediction markets](https://docs.liquid.trade/predictions/trade-predictions.md): Find a prediction market, buy YES or NO shares, and cash out before the event resolves.
+- [What is Liquid Earn?](https://docs.liquid.trade/earn/what-is-liquid-earn.md): Liquid Earn puts idle USDC to work in two programs: the Gauntlet vault and Hyperliquid's HLP vault.
+- [Gauntlet vault](https://docs.liquid.trade/earn/gauntlet.md): Earn yield on idle USDC in the Gauntlet x Liquid LP Vault.
+- [HLP vault](https://docs.liquid.trade/earn/hlp.md): HLP is Hyperliquid's community-owned protocol vault that provides liquidity and performs liquidations.
+- [What is Co-Invest?](https://docs.liquid.trade/co-invest/overview.md): Co-Invest is Liquid's AI trading analyst, available in the app, in your AI assistant, by text, and in Chrome.
+- [Co-Invest in the app](https://docs.liquid.trade/co-invest/in-app.md): Chat with Co-Invest inside the Liquid app on iOS and web.
+- [What is Co-Invest Agents?](https://docs.liquid.trade/co-invest/agents.md): Co-Invest Agents is the AI agent inside the Liquid app: chat about markets and your portfolio, and add routines that run on a schedule.
+- [Routines](https://docs.liquid.trade/co-invest/agents-routines.md): Add routines that run on a schedule: portfolio reviews, market briefings, trade ideas, and trading within limits you set.
+- [Auto Trade](https://docs.liquid.trade/co-invest/agents-auto-trade.md): Let Co-Invest Agents routines place orders within a per-order limit, a total limit, and an end date you set.
+- [Plans and credits](https://docs.liquid.trade/co-invest/agents-plans.md): Co-Invest Agents starts with 100 free credits. Paid plans add monthly credits, more active routines, and faster schedules.
+- [Connect your AI assistant](https://docs.liquid.trade/co-invest/connect-ai-assistant.md): Add Co-Invest to ChatGPT, Claude, Grok, Meta Muse, Cursor, or any MCP client.
+- [Co-Invest in Claude](https://docs.liquid.trade/co-invest/claude.md): Add Co-Invest to claude.ai, Claude Desktop, the Claude mobile app, or Claude Code.
+- [Co-Invest in ChatGPT](https://docs.liquid.trade/co-invest/chatgpt.md): Add Co-Invest to ChatGPT to research markets and set up trades.
+- [Co-Invest in Grok](https://docs.liquid.trade/co-invest/grok.md): Add Co-Invest to Grok as a custom connector.
+- [Co-Invest Grok bot](https://docs.liquid.trade/co-invest/grok-bot.md): Install the Co-Invest bot in Grok.
+- [Co-Invest in Meta Muse](https://docs.liquid.trade/co-invest/meta-muse.md): Add Co-Invest to Meta Muse as a custom connector.
+- [Developers and other MCP clients](https://docs.liquid.trade/co-invest/developers.md): Connect Cursor, Codex, Gemini CLI, Windsurf, or your own agent to the Co-Invest MCP server.
+- [Tool reference](https://docs.liquid.trade/co-invest/tool-reference.md): Every Co-Invest MCP tool: inputs, annotations and an example call.
+- [Changelog](https://docs.liquid.trade/co-invest/changelog.md): Every change to the Co-Invest MCP tools, newest first.
+- [Co-Invest Computer](https://docs.liquid.trade/co-invest/co-invest-computer.md): Let AI agents like Claude Code, Codex, Hermes, and Cursor trade on Liquid within limits you set.
+- [Co-Invest by text](https://docs.liquid.trade/co-invest/text.md): Check markets, track your portfolio, and confirm trades over iMessage or SMS.
+- [Co-Invest for Chrome](https://docs.liquid.trade/co-invest/chrome-extension.md): Trade any ticker you see on X, Reddit, TradingView, and more without leaving the page.
+- [Leaderboard and profiles](https://docs.liquid.trade/social/leaderboard-and-profiles.md): See the top traders on Liquid, open their profiles, and follow them.
+- [Feed and news](https://docs.liquid.trade/social/feed-and-news.md): Follow other traders' moves in real time, copy a trade in one tap, and trade the news.
+- [Earnings and events calendar](https://docs.liquid.trade/calendar/earnings-and-events.md): See upcoming company earnings and major economic releases, and trade the markets they move.
+- [Notifications](https://docs.liquid.trade/alerts/notifications.md): Choose which push notifications you get from Liquid.
+- [Referral bonuses](https://docs.liquid.trade/referrals/referral-bonuses.md): Earn a share of the Liquid fees from friends who join Liquid with your referral code.
+- [Rewards Hub](https://docs.liquid.trade/referrals/rewards-hub.md): Track your referral rewards, invited friends, and referral code in one place.
+- [Refer traders](https://docs.liquid.trade/referrals/refer-traders.md): Invite friends to Liquid with a referral link or your referral code.
+- [Claim rewards](https://docs.liquid.trade/referrals/claim-rewards.md): Claim your referral rewards to your Liquid account as USDC.
+- [Points](https://docs.liquid.trade/trading/points.md): How Liquid points work and where to see your balance.
+- [Affiliates](https://docs.liquid.trade/referrals/affiliates.md): Liquid's affiliate programs for creators and communities.
+- [FAQ](https://docs.liquid.trade/faq.md): Answers to common questions about Liquid.
+- [Contact support](https://docs.liquid.trade/support/contact-support.md): How to reach the Liquid team for help with your account or a trade.
+
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.

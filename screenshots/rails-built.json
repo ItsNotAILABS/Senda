@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/payments/rails",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 2306,
+      "bodyTextHash": "549905f6d37579d88d088e1d1558c91db213dcf3269af9ef21aafdaa4501bb70",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/rails-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1626,
+      "bodyTextHash": "aba77c0961e2381bf76a98da2b97430519bb01bc06df16264ce7c7083f668531",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/rails-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/rails-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

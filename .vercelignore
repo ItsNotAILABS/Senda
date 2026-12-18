@@ -1,0 +1,5 @@
+chain/**/target
+screenshots
+attachments
+artifacts
+**/*.mp4

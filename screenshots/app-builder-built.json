@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1311,
+      "bodyTextHash": "1d24362cd1381f8c99b192de17fd901cdfd0699e1131a6d3239a3208095450ce",
+      "bodyTextPrefix": "Senda Home PreStocks Convert Wallets Play Shop Make AI Agent Sen",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1302,
+      "bodyTextHash": "3531488836e4bfa4fc062b85ab0d1e5a312ac617bb9f0397289d1b6c6427e917",
+      "bodyTextPrefix": "Senda Home PreStocks Convert Wallets Play Shop Make AI Agent Sen",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

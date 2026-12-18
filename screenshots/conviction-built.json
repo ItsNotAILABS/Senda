@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/invest?desk=vow",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1220,
+      "bodyTextHash": "04b75f6e0dd4988d7dfe1141318bbc8d08833ac9e7b54fe31d97c18bc954de33",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/conviction-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1010,
+      "bodyTextHash": "47edc04e8a23ce4c6514cf4fc4ad5ca7cc22d5ebe658f55eee8d101588047851",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/conviction-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/conviction-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

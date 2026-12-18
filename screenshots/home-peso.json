@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1493,
+      "bodyTextHash": "c02532f361f3a173d9a411bca7979960d56a9cb53936eba524cdf704bd61b673",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/home-peso.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1283,
+      "bodyTextHash": "988e06cc203d0d2534d571399ab28d91025f8ceb68a26dd32ae0bd486ebf2918",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\n%s%s https://react.dev/link/hydration-mismatch \n\n  ...\n    <MatchView router={{...}} match={{id:\"//\",ssr:true, ...}}>\n      <Suspense fallback={null}>\n        <CatchBoundary getResetKey={function getResetKey} errorComponent={function Lazy} onCatch={function onCatch}>\n          <MatchInnerImpl match={{id:\"//\",ssr:true, ...}}>\n            <Lazy>\n              <Home>\n                <AppShell>\n                  <div className=\"flex min-h...\">\n                    <aside>\n                    <div className=\"senda-stag...\">\n                      <div className=\"sticky top...\">\n                        <CoinTicker>\n                        <ChainChip>\n                        <header className=\"bg-[#05050...\">\n                          <div className=\"flex items...\">\n                            <form className=\"relative m...\" onSubmit={function onSubmit}>\n                              <input\n                                value=\"\"\n                                onChange={function onChange}\n                                placeholder=\"Search markets, names, products\"\n                                className=\"min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none\"\n-                               style={{caret-color:\"transparent\"}}\n                              >\n                            ...\n                      ...\n                    ...\n"
+      ],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/home-peso-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/home-peso.json"
+}

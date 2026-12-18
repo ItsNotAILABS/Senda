@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/payments",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 949,
+      "bodyTextHash": "04ad63187b3849f2e4255704a1409fcc915c98aecbada146271881303c99979c",
+      "bodyTextPrefix": "Senda Home PreStocks Convert Wallets Play Shop Make AI Agent Sen",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/payments.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 884,
+      "bodyTextHash": "e59ee0988d0a645f2b5a5a3feca75427056972b918300a9b23611ce743f1d8be",
+      "bodyTextPrefix": "Home PreStocks Convert Wallets Play Shop Make AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/payments-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/payments.json"
+}

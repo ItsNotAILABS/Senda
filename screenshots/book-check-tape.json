@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/invest?desk=tape",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 794,
+      "bodyTextHash": "6153834f679e6705f4f46f0531bc05197ac3573386f44d3f1b8a79c0e5b8e2d5",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Play Pay Work AI Agent Send Port",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/book-check-tape.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 584,
+      "bodyTextHash": "7a88417cd0c4801935a536ed60171b5eab1e7e64350e5de18dcd726dbc8a5fb8",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/book-check-tape-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/book-check-tape.json"
+}

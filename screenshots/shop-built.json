@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/payments/shop",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1629,
+      "bodyTextHash": "9d7d8da432e429cdf4a20a335a8b0b2bf4a2c81cc0b85fbee5ea276297b68f6c",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/shop-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 942,
+      "bodyTextHash": "b9a44057a094efffa5c64f85b66336b883fee06a8498a13d92fd4ddf14b338c5",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/shop-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/shop-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

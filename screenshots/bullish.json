@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8080/equities/bullish",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1418,
+      "bodyTextHash": "312b53e8891083bdfb11654a445a93432fa206861a69215cc8f9f693fd1a8bf2",
+      "bodyTextPrefix": "Senda Home Trade + Markets Swap Predict Pay Work AI Agent Send P",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/bullish.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Senda",
+      "hasCanvas": false,
+      "bodyTextLen": 1056,
+      "bodyTextHash": "4b75ef12ad616c2c4a8a8528f6e74ca42619df235f10c3d0ea0870520972bfee",
+      "bodyTextPrefix": "LIVE Pulling every coin… Your money Not connected Connect Phanto",
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\n%s%s https://react.dev/link/hydration-mismatch \n\n  ...\n    <MatchImpl routeId=\"/equities\">\n      <MatchView router={{...}} match={{id:\"/equit...\", ...}}>\n        <CatchBoundary getResetKey={function getResetKey} errorComponent={function AppErrorComponent} ...>\n          <MatchInnerImpl match={{id:\"/equit...\", ...}}>\n            <Lazy>\n              <Layout>\n                <AppShell>\n                  <div className=\"flex min-h...\">\n                    <aside>\n                    <div className=\"senda-stag...\">\n                      <div className=\"sticky top...\">\n                        <CoinTicker>\n                        <ChainChip>\n                        <header className=\"bg-[#05050...\">\n                          <div className=\"flex items...\">\n                            <form className=\"relative m...\" onSubmit={function onSubmit}>\n                              <input\n                                value=\"\"\n                                onChange={function onChange}\n                                placeholder=\"Search markets, names, products\"\n                                className=\"min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none\"\n-                               style={{caret-color:\"transparent\"}}\n                              >\n                            ...\n                      ...\n                    ...\n"
+      ],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/bullish-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/bullish.json"
+}
