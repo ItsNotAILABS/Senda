@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUp, ArrowUpRight, Plus, Send, TrendingUp } from "lucide-react";
 import { openArticle } from "@/components/article-sheet";
 import { CashWithdraw } from "@/components/cash-withdraw";
-import { MarkFace } from "@/components/holding-cards";
+import { HoldingCards, MarkFace, type HoldingRow } from "@/components/holding-cards";
 import { HoldingSheet } from "@/components/holding-sheet";
 import { MarketMap } from "@/components/market-map";
 import { WalletMark } from "@/components/wallet-mark";
@@ -823,34 +823,23 @@ function Positions({ pic, tape, owner, marks, moves, cover, holdNote, onOpen }: 
               </p>
             </div>
           </div>
-          <ul className="mt-1">
-            {rows.map((row) => {
-              const move = moves[row.mint];
-              const day = move?.day ?? row.change;
-              const dollars = row.usd > 0 ? (row.usd * day) / 100 : 0;
-              const mark = marks[row.mint];
-              return (
-                <li key={row.mint} className="border-b border-white/10">
-                  <button type="button" onClick={() => onOpen(row)} className="flex w-full items-center gap-3 py-3 text-left">
-                    <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={40} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-[16px] font-semibold">{row.symbol}</span>
-                        <span className="font-mono text-[16px] tabular-nums">{money(row.usd)}</span>
-                      </span>
-                      <span className="mt-0.5 flex items-baseline justify-between gap-2 text-[12px]">
-                        <span className="truncate text-white/40">{mark?.name && mark.name !== row.symbol ? mark.name : `${qty(row.ui)} @ ${px(row.price)}`}</span>
-                        <span className={cn("font-mono tabular-nums", day < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
-                          {dollars >= 0 ? "+" : "−"}{money(Math.abs(dollars))}
-                        </span>
-                      </span>
-                    </span>
-                    <Spark line={mark?.line || []} down={day < 0} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <HoldingCards
+            rows={rows.map((row): HoldingRow => ({
+              mint: row.mint,
+              symbol: row.symbol,
+              name: marks[row.mint]?.name || row.symbol,
+              qty: row.ui,
+              value: row.usd,
+              where: row.group === "listed" ? "share" : row.group === "company" ? "pre" : "coin",
+            }))}
+            moves={moves}
+            marks={marks}
+            className="mt-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+            onOpen={(row) => {
+              const hit = rows.find((held) => held.mint === row.mint);
+              if (hit) onOpen(hit);
+            }}
+          />
         </>
       )}
     </section>
