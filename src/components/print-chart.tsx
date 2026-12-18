@@ -22,7 +22,36 @@ const TV: Record<string, string> = {
   JTO: "BINANCE:JTOUSDT",
   RENDER: "BINANCE:RENDERUSDT",
   PENGU: "BINANCE:PENGUUSDT",
+  ORCA: "BINANCE:ORCAUSDT",
+  JLP: "BINANCE:JLPUSDT",
+  WBTC: "BINANCE:BTCUSDT",
+  WETH: "BINANCE:ETHUSDT",
+  WSOL: "BINANCE:SOLUSDT",
 };
+
+const STOCK: Record<string, string> = {
+  SPY: "AMEX:SPY", QQQ: "NASDAQ:QQQ", SQQQ: "NASDAQ:SQQQ", USO: "AMEX:USO", EWZ: "AMEX:EWZ", EWJ: "AMEX:EWJ",
+  AAPL: "NASDAQ:AAPL", NVDA: "NASDAQ:NVDA", TSLA: "NASDAQ:TSLA", MSFT: "NASDAQ:MSFT", AMZN: "NASDAQ:AMZN",
+  GOOGL: "NASDAQ:GOOGL", META: "NASDAQ:META", AMD: "NASDAQ:AMD", NFLX: "NASDAQ:NFLX", COIN: "NASDAQ:COIN",
+  HOOD: "NASDAQ:HOOD", PLTR: "NASDAQ:PLTR", MSTR: "NASDAQ:MSTR", AVGO: "NASDAQ:AVGO", INTC: "NASDAQ:INTC",
+  ASML: "NASDAQ:ASML", SBUX: "NASDAQ:SBUX", COST: "NASDAQ:COST", PYPL: "NASDAQ:PYPL", MARA: "NASDAQ:MARA",
+  IBM: "NYSE:IBM", JPM: "NYSE:JPM", V: "NYSE:V", MA: "NYSE:MA", LLY: "NYSE:LLY", UNH: "NYSE:UNH", ORCL: "NYSE:ORCL",
+  UBER: "NYSE:UBER", BAC: "NYSE:BAC", CVX: "NYSE:CVX", PG: "NYSE:PG", WMT: "NYSE:WMT", XOM: "NYSE:XOM",
+  JNJ: "NYSE:JNJ", PFE: "NYSE:PFE", MRK: "NYSE:MRK", ABT: "NYSE:ABT", TMO: "NYSE:TMO", CRM: "NYSE:CRM",
+  NKE: "NYSE:NKE", HD: "NYSE:HD", BA: "NYSE:BA", GE: "NYSE:GE", CAT: "NYSE:CAT", GME: "NYSE:GME", BLK: "NYSE:BLK",
+  SPOT: "NYSE:SPOT", SHOP: "NYSE:SHOP", AZN: "NASDAQ:AZN", CRCL: "NYSE:CRCL",
+};
+
+function tvPair(symbol: string): string {
+  const raw = symbol.trim().toUpperCase().replace(/^\$/, "");
+  if (TV[raw]) return TV[raw];
+  if (raw.endsWith("X") && raw.length > 2) {
+    const ticker = raw.slice(0, -1);
+    return STOCK[ticker] || `NASDAQ:${ticker}`;
+  }
+  const bare = raw.replace(/[^A-Z0-9]/g, "");
+  return bare ? `BINANCE:${bare}USDT` : "";
+}
 
 const TF = ["1", "3", "5", "15", "30", "60", "120", "240", "480", "720"] as const;
 type Tf = (typeof TF)[number];
@@ -212,7 +241,7 @@ function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] 
 }
 
 function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
-  const listed = TV[symbol.toUpperCase()];
+  const listed = tvPair(symbol);
   if (!listed) return null;
   const src = `https://www.tradingview.com/widgetembed/?${new URLSearchParams({
     symbol: listed,
@@ -231,6 +260,7 @@ function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
   }).toString()}`;
   return (
     <iframe
+      key={listed}
       title={`${symbol} on TradingView`}
       src={src}
       style={{ display: "block", width: "100%", height: 640, border: 0, background: "#050508" }}
@@ -271,11 +301,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
   }, [mint]);
 
   useEffect(() => {
-    if (!TV[symbol.toUpperCase()]) {
-      setShot((cur) => (cur === "tv" ? null : cur));
-      return;
-    }
-    if (source === "tv") setShot("tv");
+    if (source === "tv" && tvPair(symbol)) setShot("tv");
   }, [symbol, source]);
 
   useEffect(() => {
@@ -500,7 +526,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
             onChange={(e) => {
               const next = e.target.value;
               if (next === "binance") {
-                setShot(TV[symbol.toUpperCase()] ? "tv" : "no-book");
+                setShot(tvPair(symbol) ? "tv" : "no-book");
                 return;
               }
               setKind(next as "candles" | "line" | "volume");
@@ -621,7 +647,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
           ))}
         </div>
       ) : null}
-      {shot === "tv" && TV[symbol.toUpperCase()] ? (
+      {shot === "tv" && tvPair(symbol) ? (
         <TvChart symbol={symbol} interval={span} />
       ) : bars.length > 1 ? (
         <div className="relative" ref={skin}>
