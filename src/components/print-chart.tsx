@@ -220,7 +220,7 @@ function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
     node.replaceChildren();
     const widget = document.createElement("div");
     widget.className = "tradingview-widget-container__widget";
-    widget.style.height = "100%";
+    widget.style.height = "640px";
     widget.style.width = "100%";
     node.append(widget);
     const script = document.createElement("script");
@@ -228,7 +228,9 @@ function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
     script.async = true;
     script.type = "text/javascript";
     script.text = JSON.stringify({
-      autosize: true,
+      width: "100%",
+      height: 640,
+      autosize: false,
       symbol: listed,
       interval,
       timezone: "Etc/UTC",
@@ -584,7 +586,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
           ) : null}
         </div>
       ) : null}
-      {tape ? (
+      {shot === "tv" ? null : tape ? (
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 px-3 py-1 font-mono text-[11px] text-[#b2b5be]">
           <span>RSI {tape.rsi == null ? "—" : tape.rsi.toFixed(1)}</span>
           <span>MACD {tape.hist == null ? "—" : tape.hist.toFixed(4)}</span>
@@ -592,6 +594,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
           <span className={tape.bias === "short" ? "text-[#f23645]" : tape.bias === "long" ? "text-[#089981]" : "text-[#787b86]"}>{tape.bias}</span>
         </p>
       ) : null}
+      {shot === "tv" ? null : (
+      <>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 pb-1 pt-2 text-[12px]">
         <span className="inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight text-[#d1d4dc]"><MarkFace symbol={symbol} mint={mint} size={22} />{symbol}</span>
         {fresh && livePx > 0 ? <span className="text-[11px] text-[#089981]">Live</span> : null}
@@ -613,6 +617,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
         {feed === "gecko-pool" ? "Volume is the Solana pool. " : feed === "jup-chart" ? "Volume is Jupiter’s chart. " : feed === "venue" ? "The Solana pool did not answer. This print is the CoinGecko mark, not the pool. " : ""}
         The line is {TF_LABEL[span]} bars. The price above them is the live mark.
       </p>
+      </>
+      )}
       {zone ? (
         <div className="flex items-center gap-2 px-3 pb-1 font-mono text-[11px] text-[#089981]">
           <span>Zone {px(zone.low)} – {px(zone.high)}</span>
