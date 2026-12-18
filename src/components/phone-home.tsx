@@ -353,7 +353,7 @@ export function PhoneHome({
     if (!focusKey) return;
     let live = true;
     const mints = focusKey.split(",");
-    loadMarks({ data: { mints, lines: false } })
+    loadMarks({ data: { mints } })
       .then((list) => {
         if (!live) return;
         const next: Record<string, TokenMark> = {};
@@ -1062,11 +1062,11 @@ function Spark({ line, down }: { line: number[]; down: boolean }) {
 function focusMints(tape: TapeRow[], pic: Picture | null): string[] {
   const ids: string[] = [];
   const add = (mint: string | undefined) => {
-    if (mint && mint.length >= 32 && !ids.includes(mint) && ids.length < 12) ids.push(mint);
+    if (mint && mint.length >= 32 && !ids.includes(mint) && ids.length < 24) ids.push(mint);
   };
-  for (const symbol of INDEXES) add(tape.find((row) => row.symbol === symbol)?.mint);
   if (pic && pic.sol > 0) add(tape.find((row) => row.symbol === "SOL")?.mint);
   for (const line of pic?.lines || []) add(line.mint);
+  for (const symbol of INDEXES) add(tape.find((row) => row.symbol === symbol)?.mint);
   const live = tape.filter((row) => row.price > 0 && row.change !== 0).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
   for (const row of live.slice(0, 4)) add(row.mint);
   return ids;
