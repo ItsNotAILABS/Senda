@@ -66,7 +66,7 @@ function VolumeBars({ points }: { points: number[] }) {
   if (points.filter((n) => n > 0).length < 2) return null;
   const max = Math.max(...points, 1);
   return (
-    <span className="mt-2 flex h-8 items-end gap-px" aria-hidden>
+    <span className="flex h-full w-full items-end gap-px" aria-hidden>
       {points.map((n, i) => (
         <span key={i} className="min-w-0 flex-1 rounded-sm bg-white/35" style={{ height: `${Math.max(8, (n / max) * 100)}%` }} />
       ))}
@@ -201,10 +201,12 @@ export function HoldingCards({
             {mark?.line && mark.line.length > 1 ? (
               <LineGlance points={mark.line} />
             ) : (
-              <span className="mt-3 block h-8 text-[10px] text-white/30">No hourly print</span>
+              <span className="mt-3 block h-8" />
             )}
-            <VolumeBars points={mark?.volume || []} />
-            <span className="mt-1 block font-mono text-[10px] text-white/40">
+            <span className="mt-2 block h-8">
+              <VolumeBars points={mark?.volume || []} />
+            </span>
+            <span className="mt-1 block h-4 font-mono text-[10px] text-white/40">
               {mark?.poolVol ? `24h ${mark.poolDex || "pool"} ${money(mark.poolVol)}` : mark?.vol24 ? `24h chart ${money(mark.vol24)}` : "No 24h volume"}
             </span>
             <span className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-2 font-mono text-[11px] tabular-nums">
@@ -224,12 +226,12 @@ export function HoldingCards({
           </>
         );
         const cls = cn(
-          "block w-full rounded-2xl border bg-[#12151e] px-3 py-3 text-left",
+          "flex h-full w-full flex-col rounded-2xl border bg-[#12151e] px-3 py-3 text-left",
           on ? "border-accent" : "border-white/10 hover:border-white/25",
         );
         if (onOpen) {
           return (
-            <li key={row.mint} className="min-w-[230px] snap-start lg:min-w-0">
+            <li key={row.mint} className="flex h-full min-w-[230px] snap-start lg:min-w-0">
               <button type="button" onClick={() => onOpen(row)} className={cls}>{body}</button>
             </li>
           );

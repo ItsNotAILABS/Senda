@@ -140,8 +140,8 @@ function ArticleSheet({ row, onClose }: { row: ArticleOpen; onClose: () => void 
     };
   }, [row.url, row.blurb, row.image]);
   return (
-    <div className="fixed inset-0 z-[120] flex bg-[#101210] text-[#e7e2d6]" role="dialog" aria-label={row.title}>
-      <article className="flex h-full w-full flex-col lg:ml-auto lg:max-w-2xl lg:border-l lg:border-white/10">
+    <div className="fixed inset-0 z-[120] flex bg-[#101210] text-[#e7e2d6] lg:items-center lg:justify-center lg:bg-black/70 lg:p-8" role="dialog" aria-label={row.title}>
+      <article className="flex h-full w-full flex-col lg:h-[min(88dvh,820px)] lg:max-w-3xl lg:overflow-hidden lg:rounded-[28px] lg:border lg:border-white/10 lg:bg-[#101210]">
         <div className="flex items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <p className="text-[11px] tracking-[0.16em] text-[#d6ff4a] uppercase">{row.source}</p>
           <button type="button" onClick={onClose} className="min-h-11 rounded-full px-3 text-sm text-white/70">Close</button>

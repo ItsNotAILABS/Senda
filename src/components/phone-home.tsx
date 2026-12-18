@@ -203,7 +203,6 @@ export function PhoneHome({
         if (!live) return;
         const rows = pulse?.rows || [];
         if (!live) return;
-        if (rows.length) setTape(keepTape(rows));
         if (!owner) {
           setPic(null);
           setHoldNote("");
@@ -211,6 +210,9 @@ export function PhoneHome({
         }
         if (!chain) return;
         setHoldNote("");
+        const tapeNow = rows.length ? rows : tape;
+        if (rows.length) setTape(keepTape(rows));
+        if (!tapeNow.length) return;
         const paint = (tapeNow: TapeRow[]) =>
           buildPicture({
             owner,
@@ -220,11 +222,9 @@ export function PhoneHome({
             cash: 0,
             house: null,
           });
-        const first = paint(rows);
-        setPic(first);
-        const priced = await priceBag((chain.tokens || []).map((token) => token.mint), rows).catch(() => rows);
+        const priced = await priceBag((chain.tokens || []).map((token) => token.mint), tapeNow).catch(() => tapeNow);
         if (!live) return;
-        const next = paint(priced);
+        const next = paint(priced.length ? priced : tapeNow);
         setPic(next);
         const named = new Map<string, string>();
         const seated = injectedSeat();
@@ -347,32 +347,57 @@ export function PhoneHome({
     };
   }, []);
 
-  const focus = focusMints(tape, pic);
-  const focusKey = focus.join(",");
+  const heldKey = [
+    pic && pic.sol > 0 ? "So11111111111111111111111111111111111111112" : "",
+    ...(pic?.lines || []).map((line) => line.mint),
+  ]
+    .filter((mint) => mint.length >= 32)
+    .slice(0, 24)
+    .join(",");
   useEffect(() => {
-    if (!focusKey) return;
+    if (!heldKey) return;
     let live = true;
-    const mints = focusKey.split(",");
+    const mints = heldKey.split(",");
     loadMarks({ data: { mints } })
       .then((list) => {
         if (!live) return;
-        const next: Record<string, TokenMark> = {};
-        for (const row of list) next[row.mint] = row;
-        setMarks(next);
+        setMarks((cur) => {
+          const next = { ...cur };
+          for (const row of list) {
+            const prev = cur[row.mint];
+            next[row.mint] = prev
+              ? {
+                  ...prev,
+                  ...row,
+                  icon: row.icon || prev.icon,
+                  name: row.name || prev.name,
+                  symbol: row.symbol || prev.symbol,
+                  line: row.line.length > 1 ? row.line : prev.line,
+                  volume: row.volume.some((n) => n > 0) ? row.volume : prev.volume,
+                  vol24: row.vol24 || prev.vol24,
+                  poolVol: row.poolVol || prev.poolVol,
+                  poolDex: row.poolDex || prev.poolDex,
+                }
+              : row;
+          }
+          return next;
+        });
       })
       .catch(() => undefined);
     loadHoldTape({ data: { mints } })
       .then((list) => {
         if (!live) return;
-        const next: Record<string, HoldMove> = {};
-        for (const row of list) next[row.mint] = row;
-        setMoves(next);
+        setMoves((cur) => {
+          const next = { ...cur };
+          for (const row of list) next[row.mint] = row;
+          return next;
+        });
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [focusKey]);
+  }, [heldKey]);
 
   const power = (pic?.usdc || 0) + (pic?.phantomCash || 0);
   const day = dayMove(pic, tape);
@@ -1057,19 +1082,6 @@ function Spark({ line, down }: { line: number[]; down: boolean }) {
       <path d={d} fill="none" stroke={down ? "#ff5d73" : "#c6f56a"} strokeWidth="1.6" />
     </svg>
   );
-}
-
-function focusMints(tape: TapeRow[], pic: Picture | null): string[] {
-  const ids: string[] = [];
-  const add = (mint: string | undefined) => {
-    if (mint && mint.length >= 32 && !ids.includes(mint) && ids.length < 24) ids.push(mint);
-  };
-  if (pic && pic.sol > 0) add(tape.find((row) => row.symbol === "SOL")?.mint);
-  for (const line of pic?.lines || []) add(line.mint);
-  for (const symbol of INDEXES) add(tape.find((row) => row.symbol === symbol)?.mint);
-  const live = tape.filter((row) => row.price > 0 && row.change !== 0).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
-  for (const row of live.slice(0, 4)) add(row.mint);
-  return ids;
 }
 
 function pct(n: number | null | undefined) {
