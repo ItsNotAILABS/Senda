@@ -212,46 +212,30 @@ function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] 
 }
 
 function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
-  const host = useRef<HTMLDivElement>(null);
   const listed = TV[symbol.toUpperCase()];
-  useEffect(() => {
-    const node = host.current;
-    if (!node || !listed) return;
-    node.replaceChildren();
-    const widget = document.createElement("div");
-    widget.className = "tradingview-widget-container__widget";
-    widget.style.height = "640px";
-    widget.style.width = "100%";
-    node.append(widget);
-    const script = document.createElement("script");
-    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
-    script.async = true;
-    script.type = "text/javascript";
-    script.text = JSON.stringify({
-      width: "100%",
-      height: 640,
-      autosize: false,
-      symbol: listed,
-      interval,
-      timezone: "Etc/UTC",
-      theme: "dark",
-      style: "1",
-      locale: "en",
-      hide_top_toolbar: false,
-      hide_side_toolbar: false,
-      hide_legend: false,
-      allow_symbol_change: false,
-      withdateranges: true,
-      details: false,
-      support_host: "https://www.tradingview.com",
-    });
-    node.append(script);
-    return () => {
-      node.replaceChildren();
-    };
-  }, [listed, interval]);
   if (!listed) return null;
-  return <div ref={host} className="tradingview-widget-container h-[min(72dvh,720px)] min-h-[560px] w-full" />;
+  const src = `https://www.tradingview.com/widgetembed/?${new URLSearchParams({
+    symbol: listed,
+    interval,
+    hidesidetoolbar: "0",
+    hidetoptoolbar: "0",
+    symboledit: "0",
+    saveimage: "0",
+    toolbarbg: "050508",
+    theme: "dark",
+    style: "1",
+    timezone: "Etc/UTC",
+    withdateranges: "1",
+    locale: "en",
+    hideideas: "1",
+  }).toString()}`;
+  return (
+    <iframe
+      title={`${symbol} on TradingView`}
+      src={src}
+      style={{ display: "block", width: "100%", height: 640, border: 0, background: "#050508" }}
+    />
+  );
 }
 
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
