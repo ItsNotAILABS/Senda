@@ -5,6 +5,7 @@ import { hostJson } from "@/lib/host-io";
 type Hit = { at: number; status: number; body: unknown };
 
 const mem = new Map<string, Hit>();
+const flight = new Map<string, Promise<{ ok: boolean; status: number; body: unknown }>>();
 
 function headerMap(headers: RequestInit["headers"]): Record<string, string> | undefined {
   if (!headers) return undefined;
@@ -26,8 +27,25 @@ export async function cachedJson(
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
   const key = `${init?.method || "GET"} ${url} ${typeof init?.body === "string" ? init.body : ""}`;
   const hit = mem.get(key);
-  const fresh = hit && Date.now() - hit.at < ttlMs;
-  if (fresh && hit) return { ok: hit.status < 400, status: hit.status, body: hit.body };
+  if (hit && Date.now() - hit.at < ttlMs) return { ok: hit.status < 400, status: hit.status, body: hit.body };
+  const running = flight.get(key);
+  if (running) return hit && hit.status < 400 ? { ok: true, status: hit.status, body: hit.body } : running;
+  const job = readJson(key, url, ttlMs, init, hit).finally(() => flight.delete(key));
+  flight.set(key, job);
+  if (hit && hit.status < 400) {
+    void job;
+    return { ok: true, status: hit.status, body: hit.body };
+  }
+  return job;
+}
+
+async function readJson(
+  key: string,
+  url: string,
+  ttlMs: number,
+  init: RequestInit | undefined,
+  hit: Hit | undefined,
+): Promise<{ ok: boolean; status: number; body: unknown }> {
   if ((init?.method || "GET") === "GET" && typeof window === "undefined") {
     const via = await hostJson(url, ttlMs, headerMap(init?.headers));
     if (via && (via.ok || via.status === 429)) {

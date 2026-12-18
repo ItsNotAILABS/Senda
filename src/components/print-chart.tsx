@@ -211,6 +211,47 @@ function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] 
   return [...base.slice(0, -1), { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) }];
 }
 
+function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const listed = TV[symbol.toUpperCase()];
+  useEffect(() => {
+    const node = host.current;
+    if (!node || !listed) return;
+    node.replaceChildren();
+    const widget = document.createElement("div");
+    widget.className = "tradingview-widget-container__widget";
+    widget.style.height = "100%";
+    widget.style.width = "100%";
+    node.append(widget);
+    const script = document.createElement("script");
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+    script.async = true;
+    script.type = "text/javascript";
+    script.text = JSON.stringify({
+      autosize: true,
+      symbol: listed,
+      interval,
+      timezone: "Etc/UTC",
+      theme: "dark",
+      style: "1",
+      locale: "en",
+      hide_top_toolbar: false,
+      hide_side_toolbar: false,
+      hide_legend: false,
+      allow_symbol_change: false,
+      withdateranges: true,
+      details: false,
+      support_host: "https://www.tradingview.com",
+    });
+    node.append(script);
+    return () => {
+      node.replaceChildren();
+    };
+  }, [listed, interval]);
+  if (!listed) return null;
+  return <div ref={host} className="tradingview-widget-container h-[min(72dvh,720px)] min-h-[560px] w-full" />;
+}
+
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
 export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, source = "pool" }: { mint: string; symbol: string; className?: string; onSeek?: () => void; source?: "pool" | "tv" }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
@@ -591,7 +632,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
         </div>
       ) : null}
       {shot === "tv" && TV[symbol.toUpperCase()] ? (
-        <iframe title={`${symbol} on TradingView`} src={`https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify({ autosize: true, symbol: TV[symbol.toUpperCase()], interval: span, timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en", hide_top_toolbar: false, hide_legend: false, hide_side_toolbar: false, allow_symbol_change: false, withdateranges: true, details: false, save_image: false, support_host: "https://www.tradingview.com" }))}`} className={`w-full border-0 bg-[#050508] ${className}`} />
+        <TvChart symbol={symbol} interval={span} />
       ) : bars.length > 1 ? (
         <div className="relative" ref={skin}>
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[42px] font-semibold tracking-[0.18em] text-white/[0.045]">{symbol}</span>
