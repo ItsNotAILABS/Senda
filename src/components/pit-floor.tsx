@@ -12,7 +12,6 @@ import { BasketDesk } from "@/components/basket-desk";
 import { BasketsDesk } from "@/components/baskets-desk";
 import { EcosystemDesk } from "@/components/ecosystem-desk";
 import { LaunchDesk } from "@/components/launch-desk";
-import { LendDesk } from "@/components/lend-desk";
 import { PerpDesk } from "@/components/perp-desk";
 import { RadarDesk } from "@/components/radar-desk";
 import { NftRail } from "@/components/nft-rail";
@@ -111,11 +110,16 @@ export function PitFloor({
   onCredit: (amount: number, ref: string) => Promise<{ ok: boolean; error?: string }>;
   onDebit: (amount: number, ref: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
+  const navigate = useNavigate();
   const [addOpen, setAddOpen] = useState(false);
   const [desk, setDesk] = useState<DeskMode>(start ?? "tape");
   useEffect(() => {
+    if (start === "lend" || start === "loans") {
+      void navigate({ to: "/vault/loans" });
+      return;
+    }
     if (start) setDesk(start);
-  }, [start]);
+  }, [start, navigate]);
   const [armed, setArmed] = useState(0);
   const [house, setHouse] = useState<HouseListing[]>(HOUSE_FALLBACK);
   const [book, setBook] = useState<HouseBook>({});
@@ -278,13 +282,10 @@ export function PitFloor({
     ["prog", "Programs"],
     ["book", "Protect"],
     ["basket", "Index"],
-    ["lend", "Rates"],
-    ["minty", "Launch"],
     ["curve", "Curve"],
     ["wrap", "Radar"],
     ["eco", "Rails"],
     ["futures", "Futures"],
-    ["loans", "Loans"],
     ["hedge", "Hedge"],
     ["cover", "Cover"],
     ["smart", "Smart"],
@@ -353,18 +354,12 @@ export function PitFloor({
       {desk === "perps" ? <PerpDesk /> : null}
       {desk === "basket" ? <BasketDesk house={pre} cash={chips} onDebit={onDebit} /> : null}
       {desk === "baskets" ? <BasketsDesk /> : null}
-      {desk === "lend" ? <LendDesk house={pre} onCredit={onCredit} onDebit={onDebit} /> : null}
 
       {desk === "book" ? <MarketStream house={pre} cash={chips} onDebit={onDebit} onCredit={onCredit} /> : null}
       {desk === "wrap" ? <RadarDesk house={pre} /> : null}
       {desk === "nft" ? <NftRail /> : null}
       {desk === "eco" ? <EcosystemDesk house={pre} /> : null}
       {desk === "futures" ? <FuturesDesk names={pre} /> : null}
-      {desk === "loans" ? (
-        <p className="px-3 py-6 text-sm text-white/60">
-          Kamino and Aave sign from Vault. <a href="/vault/loans" className="text-[#e6c15a]">Open loans</a>
-        </p>
-      ) : null}
       {desk === "bridge" ? <OpenBridge /> : null}
       {desk === "hedge" ? <HedgeMount /> : null}
       {desk === "cover" ? <CoverDesk names={pre} /> : null}

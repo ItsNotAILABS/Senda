@@ -828,7 +828,6 @@ function Positions({ pic, tape, owner, marks, moves, cover, holdNote, onOpen }: 
               const move = moves[row.mint];
               const day = move?.day ?? row.change;
               const dollars = row.usd > 0 ? (row.usd * day) / 100 : 0;
-              const share = total > 0 ? Math.min(100, (row.usd / total) * 100) : 0;
               const mark = marks[row.mint];
               return (
                 <li key={row.mint} className="border-b border-white/10">
@@ -844,9 +843,6 @@ function Positions({ pic, tape, owner, marks, moves, cover, holdNote, onOpen }: 
                         <span className={cn("font-mono tabular-nums", day < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
                           {dollars >= 0 ? "+" : "−"}{money(Math.abs(dollars))}
                         </span>
-                      </span>
-                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/10">
-                        <span className="block h-full bg-[#d6ff4a]" style={{ width: `${share}%` }} />
                       </span>
                     </span>
                     <Spark line={mark?.line || []} down={day < 0} />

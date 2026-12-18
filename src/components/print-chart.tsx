@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { createPortal } from "react-dom";
 import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
 import { MarketMatrix } from "@/components/market-matrix";
@@ -213,7 +212,7 @@ function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] 
 }
 
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
-export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek }: { mint: string; symbol: string; className?: string; onSeek?: () => void }) {
+export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, source = "pool" }: { mint: string; symbol: string; className?: string; onSeek?: () => void; source?: "pool" | "tv" }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
   const [state, setState] = useState<"ask" | "empty" | "ready">("ask");
   const [levels, setLevels] = useState<number[]>([]);
@@ -224,10 +223,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek }: { 
   const [saved, setSaved] = useState(false);
   const [studies, setStudies] = useState<Set<string>>(() => new Set(["sma", "ema20"]));
   const [zone, setZone] = useState<{ low: number; high: number } | null>(null);
-  const [shot, setShot] = useState<string | null>(null);
+  const [shot, setShot] = useState<string | null>(source === "tv" ? "tv" : null);
   const [tool, setTool] = useState<DrawTool>("");
-  const [menu, setMenu] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ left: number; top: number } | null>(null);
   const [hold, setHold] = useState<{ id: string; base: Plot; price: number; time: number } | null>(null);
   const [plots, setPlots] = useState<Plot[]>([]);
   const [draft, setDraft] = useState<Pt | null>(null);
@@ -239,7 +236,6 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek }: { 
   const [fresh, setFresh] = useState(false);
   const chartRef = useRef<ChartHandle>(null);
   const skin = useRef<HTMLDivElement>(null);
-  const menuBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setPlots(readPlots(mint));
@@ -248,8 +244,12 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek }: { 
   }, [mint]);
 
   useEffect(() => {
-    if (shot === "tv" && !TV[symbol.toUpperCase()]) setShot(null);
-  }, [symbol, shot]);
+    if (!TV[symbol.toUpperCase()]) {
+      setShot((cur) => (cur === "tv" ? null : cur));
+      return;
+    }
+    if (source === "tv") setShot("tv");
+  }, [symbol, source]);
 
   useEffect(() => {
     if (!mint) return;
@@ -534,35 +534,6 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek }: { 
             {label}
           </button>
         ))}
-        <div className="relative shrink-0">
-          <button
-            ref={menuBtn}
-            type="button"
-            onClick={() => {
-              const rect = menuBtn.current?.getBoundingClientRect();
-              setMenuAt(rect ? { left: rect.left, top: rect.bottom + 6 } : null);
-              setMenu((open) => !open);
-            }}
-            className={`h-7 rounded-full px-2.5 text-[11px] ${DRAW_TOOLS.some(([id]) => id === tool) ? "bg-[#d1d4dc] text-[#131722]" : "text-[#787b86]"}`}
-          >
-            {DRAW_TOOLS.find(([id]) => id === tool)?.[1] || "Draw"}
-          </button>
-          {menu && menuAt && typeof document !== "undefined"
-            ? createPortal(
-                <div className="fixed z-[120] max-h-[70dvh] w-[220px] overflow-y-auto rounded-lg border border-[#1a1c24] bg-[#050508] py-1 shadow-2xl" style={{ left: Math.min(menuAt.left, window.innerWidth - 232), top: menuAt.top }}>
-                  {DRAW_TOOLS.map(([id, label]) => (
-                    <button key={id} type="button" onClick={() => { setTool(id); setDraft(null); setAim(null); setMenu(false); }} className="block w-full px-3 py-1.5 text-left text-[12px] text-[#d1d4dc] hover:bg-white/10">
-                      {label}
-                    </button>
-                  ))}
-                  <p className="px-3 py-1.5 text-[10px] leading-snug text-[#787b86]">Tap the chart to place it. Drag a drawing to move it.</p>
-                </div>,
-                document.body,
-              )
-            : null}
-        </div>
-        <button type="button" disabled={!plots.length} onClick={() => keep(plots.slice(0, -1))} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Undo</button>
-        <button type="button" disabled={!plots.length} onClick={() => keep([])} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Clear</button>
       </div>
       {tool ? (
         <div className="flex items-center gap-2 border-b border-[#1a1c24] px-3 py-1.5">

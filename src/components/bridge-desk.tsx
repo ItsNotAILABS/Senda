@@ -52,13 +52,16 @@ export function BridgeDesk() {
       <div className="mt-5">
         <SwapDesk />
       </div>
-      <div className="mt-3">
-        <MoveWidget owner={owner} />
-      </div>
-      <div className="mt-3">
-        <CctpLane />
-      </div>
-      <BridgeMechanics />
+      <details className="mt-3 rounded-2xl border border-white/10 bg-[#0c0e14] px-4 py-3">
+        <summary className="cursor-pointer text-sm font-semibold text-white/80">Other lanes</summary>
+        <div className="mt-3">
+          <MoveWidget owner={owner} />
+        </div>
+        <div className="mt-3">
+          <CctpLane />
+        </div>
+        <BridgeMechanics />
+      </details>
 
       <div className="mt-6 flex gap-1 rounded-full bg-white/5 p-1">
         {(

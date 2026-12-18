@@ -1213,7 +1213,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
                       : "Their book. This wallet does not sign it, and Senda does not hold the position."}
               </p>
             </div>
-          ) : chosen?.mint ? <PrintChart mint={chosen.mint} symbol={chosen.symbol} className="h-[min(52dvh,480px)]" onSeek={() => { setTyped(chosen.symbol || ""); setEditing(true); }} /> : null}
+          ) : chosen?.mint ? <PrintChart mint={chosen.mint} symbol={chosen.symbol} source="tv" className="h-[min(52dvh,480px)]" onSeek={() => { setTyped(chosen.symbol || ""); setEditing(true); }} /> : null}
         </div>
       </div>
 

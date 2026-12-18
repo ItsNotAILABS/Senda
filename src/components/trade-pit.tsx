@@ -20,7 +20,6 @@ import { EcosystemDesk } from "@/components/ecosystem-desk";
 import { LaunchDesk } from "@/components/launch-desk";
 import { EarnDesk } from "@/components/earn-desk";
 import { ReflectDesk } from "@/components/reflect-desk";
-import { LendDesk } from "@/components/lend-desk";
 import { WorldDesk } from "@/components/world-desk";
 import { OptionChain } from "@/components/option-chain";
 import { OfferingBook } from "@/components/offering-book";
@@ -75,7 +74,6 @@ const DESKS = [
   ["stake", "Stakes"],
   ["book", "Protect"],
   ["basket", "Index"],
-  ["lend", "Borrow"],
   ["minty", "Launch"],
   ["curve", "Curve"],
   ["wrap", "Radar"],
@@ -90,7 +88,7 @@ const GROUPS: { label: string; ids: Desk[] }[] = [
   { label: "Names", ids: ["pre", "xstock", "futures", "minty", "basket", "options"] },
   { label: "Derivatives", ids: ["perps", "phoenix", "ostium", "hl", "deriv", "pairs", "cover", "book", "wrap"] },
   { label: "World", ids: ["world", "comms", "kalshi", "poly", "news"] },
-  { label: "Yield", ids: ["earn", "stake", "vaults", "lend", "reflect"] },
+  { label: "Yield", ids: ["earn", "stake", "vaults", "reflect"] },
   { label: "Networks", ids: ["chains", "solana", "bridge", "eco", "registry", "products", "curve"] },
 ];
 
@@ -233,7 +231,6 @@ export function TradePit({ initial }: { initial?: string }) {
         {desk === "book" ? <RadarDesk house={pre} /> : null}
         {desk === "basket" ? <BasketDesk house={pre} /> : null}
         {desk === "bundle" ? <BundleDesk /> : null}
-        {desk === "lend" ? <LendDesk house={pre} /> : null}
         {desk === "minty" ? <LaunchDesk /> : null}
         {desk === "curve" ? <CurveDesk /> : null}
         {desk === "wrap" ? <RadarDesk house={pre} /> : null}

@@ -125,7 +125,7 @@ const MORE = [
   { to: "/esim", label: "eSIM", icon: Smartphone },
 ] as const;
 
-const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/bridge" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
+const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/bridge" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/vault/loans" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
   { label: "Private", where: "Cash", keys: "private sendaprivate bearer alpha notes", to: "/private" },
   { label: "Tickets", where: "Cash", keys: "tickets bearer cash notes claim voucher", to: "/tickets" },
   { label: "Pay", where: "Cash", keys: "pay handle email venmo cash app revolut zelle claim link loofta", to: "/pay" },
@@ -144,7 +144,7 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "PreStocks", where: "Trade", keys: "pre ipo prestocks", to: "/invest", search: { desk: "pre" } },
   { label: "xStocks", where: "Trade", keys: "stocks etf spy", to: "/invest", search: { desk: "xstock" } },
   { label: "Futures", where: "Trade", keys: "futures fdv", to: "/invest", search: { desk: "futures" } },
-  { label: "Loans", where: "Vault", keys: "borrow kamino aave loans", to: "/vault" },
+  { label: "Loans", where: "Vault", keys: "borrow kamino aave loans", to: "/vault/loans" },
   { label: "Bridge", where: "Bridge", keys: "bridge swap chains networks protocols debridge relay lifi mayan wormhole cctp", to: "/bridge" },
   { label: "Hedge", where: "Trade", keys: "hedge short", to: "/invest", search: { desk: "hedge" } },
   { label: "Cover", where: "Trade", keys: "cover insure", to: "/invest", search: { desk: "cover" } },
