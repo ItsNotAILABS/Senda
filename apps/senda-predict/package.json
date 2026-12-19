@@ -1,0 +1,29 @@
+{
+  "name": "senda-predict",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node server.mjs",
+    "build": "node --check public/app.js && node --check public/payout.mjs && node --check api/markets.mjs && node --check api/card.mjs && node --check api/share-art.mjs && node --check api/native.mjs && node build-wallet.mjs"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "1.2.2",
+    "@pm-amm/sdk": "0.2.0",
+    "@solana/spl-token": "0.4.14",
+    "@solana/web3.js": "1.98.4",
+    "@vercel/og": "1.4.0",
+    "buffer": "6.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  },
+  "overrides": {
+    "@solana/web3.js": {
+      "rpc-websockets": "9.3.8"
+    }
+  }
+}
