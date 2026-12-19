@@ -12,7 +12,7 @@ import {
   Banknote,
   X,
 } from "lucide-react";
-import { formatMoney, formatPan, sendaDeposit, type FundSource, type PayMethod } from "@/lib/wallet";
+import { formatMoney, formatPan, type FundSource, type PayMethod } from "@/lib/wallet";
 import { sealFunding } from "@/lib/card-mask";
 import { liveSolAddress } from "@/lib/phantom";
 import { robinhoodBuyingPowerUrl } from "@/lib/robinhood";
@@ -219,7 +219,7 @@ export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
               }}
             />
           ) : null}
-          {step === "ach" ? <AchDetails tag={w.w.tag} onDone={() => toAmount("ach")} /> : null}
+          {step === "ach" ? <AchDetails /> : null}
           {step === "cash" ? (
             <p className="text-sm text-muted">Enter how much you’ll drop at a deposit point. It credits when you confirm.</p>
           ) : null}
@@ -546,29 +546,11 @@ function BankForm({
   );
 }
 
-function AchDetails({ tag, onDone }: { tag: string; onDone: () => void }) {
-  const d = sendaDeposit(tag);
+function AchDetails() {
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted">These are your Senda deposit details — not a bank you already have. Wire or ACH here, then enter the amount.</p>
-      <dl className="rounded-2xl bg-elevated px-4 py-4 text-sm">
-        <div className="flex justify-between py-2">
-          <dt className="text-muted">Bank</dt>
-          <dd className="font-medium">{d.bank}</dd>
-        </div>
-        <div className="flex justify-between border-t border-border py-2">
-          <dt className="text-muted">Routing</dt>
-          <dd className="font-mono tabular-nums">{d.routing}</dd>
-        </div>
-        <div className="flex justify-between border-t border-border py-2">
-          <dt className="text-muted">Account</dt>
-          <dd className="font-mono tabular-nums">{d.account}</dd>
-        </div>
-      </dl>
-      <button type="button" onClick={onDone} className="min-h-12 rounded-full bg-fg text-base font-semibold text-bg">
-        I’ve sent it
-      </button>
-    </div>
+    <p role="status" className="text-sm text-muted">
+      ACH deposits aren’t available. Do not send a bank transfer to Senda from this screen.
+    </p>
   );
 }
 

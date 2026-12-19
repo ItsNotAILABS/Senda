@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { FilmBand } from "@/components/film-band";
 import { MoneyBar } from "@/components/money-bar";
 import { TabLead } from "@/components/tab-lead";
-import { BIC, sendaIban } from "@/lib/iso20022";
 import { formatMoney, sendaDeposit } from "@/lib/wallet";
 import { shortPk } from "@/lib/senda-keys";
 import { OfferingBook } from "@/components/offering-book";
@@ -88,7 +87,6 @@ function PhoneNotices() {
 
 export function MoreDesk() {
   const { w, usd } = useWallet();
-  const ach = sendaDeposit(w.tag);
 
   return (
     <div className="space-y-3 px-3 py-3 lg:px-4">
@@ -241,9 +239,8 @@ export function MoreDesk() {
           <h2 className="text-lg">How cash is addressed</h2>
           <p className="mt-1 text-sm text-muted">Labels on this account. Not an account at a bank.</p>
           <dl className="mt-3 space-y-2 text-sm">
-            <Rail k="ACH" v={`${ach.routing} ${ach.account}`} />
-            <Rail k="BIC" v={BIC} />
-            <Rail k="EUR" v={sendaIban(w.tag, "EUR")} />
+            <Rail k="ACH" v="Not connected" />
+            <Rail k="EUR" v="Not connected" />
             {w.senda ? <Rail k="Senda" v={shortPk(w.senda.pubkey)} /> : null}
             <Rail k="Swaps" v="Jupiter. No Senda program." />
           </dl>
