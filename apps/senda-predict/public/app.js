@@ -1,5 +1,6 @@
 import {scenario,formatMoney,formatCents} from './payout.mjs';
 import {walk} from './depth.mjs';
+import {phantomBrowseUrl} from './mobile.mjs';
 (() => {
  const $=id=>document.getElementById(id), model=JSON.parse($('boot').textContent);
  const {mode,id}=model, native=mode==='senda', poly=mode==='polymarket', permissions=model.permissions||[], test=mode==='devnet', embedded=new URL(location.href).searchParams.get('embed')==='1';
@@ -18,6 +19,26 @@ import {walk} from './depth.mjs';
  const available=()=>current?.open&&Date.now()<current.close&&Date.now()-observed<75_000;
  const marketUrl=m=>{const u=new URL('/',location.origin);if(mode!=='senda')u.searchParams.set('mode',mode);if(m)u.searchParams.set('market',m.id);return u;};
  for(const a of $('modes').children)if(a.dataset.mode===mode)a.setAttribute('aria-current','page');
+ const phoneRules=$('phone-rules'), phoneWallet=$('phone-wallet');
+ phoneRules.addEventListener('click',()=>{$('evidence').open=true;});
+ const narrow=matchMedia('(max-width:680px)');
+ const touchBrowse=matchMedia('(max-width:1024px) and (any-pointer:coarse)');
+ const phantomBrowse=$('native-phantom-browse');
+ function offerPhantom(){
+  const provider=window.phantom?.solana||window.solana;
+  const href=phantomBrowseUrl({origin:location.origin,approvedOrigin:model.origin,publicSharing:model.publicSharing,
+   mode,embedded,mobile:touchBrowse.matches,hasProvider:!!provider?.isPhantom,market:current});
+  phantomBrowse.hidden=!href;
+  if(href)phantomBrowse.href=href;else phantomBrowse.removeAttribute('href');
+ }
+ touchBrowse.addEventListener('change',offerPhantom);
+ function alignVenue(){
+  if(!narrow.matches)return;
+  const rail=$('modes'), selected=rail.querySelector('[aria-current]');
+  if(selected)rail.scrollLeft=selected.offsetLeft-8;
+ }
+ requestAnimationFrame(alignVenue);
+ narrow.addEventListener('change',alignVenue);
  if(test){document.body.classList.add('test');$('mode-switch').href='/';set('mode-switch','Return to Senda ↗');}
  $('copy').hidden=!shareAllowed;
  for(const id of ['x-share','telegram'])$(id).hidden=true;
@@ -129,6 +150,7 @@ import {walk} from './depth.mjs';
   stash();invalidateReview();current=m;observed=at;side=null;
   if(test&&!embedded){$('native-workspace').hidden=!m||m.capability!=='devnet-wallet';nativeWallet?.market(m);}
 
+  phoneRules.hidden=!m||embedded;phoneWallet.hidden=embedded||$('native-workspace').hidden;offerPhantom();
   $('inspect').hidden=true;$('evidence').hidden=!m;$('distribution').hidden=!m||embedded||(!shareAllowed&&!exportAllowed);
   set('kicker',test?'SENDA / TEST-TOKEN NETWORK':'SENDA / '+(mode==='jupiter'?'SOLANA':'EVENT MARKETS'));
   set('question',m?.title||marketName);
