@@ -2,8 +2,8 @@
  * Nitro's Vercel chunk split breaks the server two ways, and every request
  * then returns {"error":true,"status":500,"unhandled":true}:
  * 1. `_ssr/ssr.mjs` exports `ssr_exports`, which was never defined.
- *    The renderer loads that export (`n.s`) as the server. Point it at
- *    `server_default`, which is the real fetch handler.
+ *    The renderer loads that export (`n.s`) for both fetch and metadata.
+ *    Expose the real fetch handler and the generated server exports together.
  * 2. `ssr2.mjs` imports `__exportAll` from `ssr.mjs` while `ssr.mjs` imports
  *    `ssr2.mjs`, so the helper is still unset. Inline it.
  * Also copy the PGLite wasm next to the bundle. The server looks for it there.
@@ -23,17 +23,61 @@ const helper = `function __exportAll$1(all, no_symbols) {
 }
 `;
 
-let ssr = await readFile(ssrPath, "utf8");
-if (ssr.includes("ssr_exports as s")) {
-  ssr = ssr.replace("ssr_exports as s", "server_default as s");
-  await writeFile(ssrPath, ssr);
-  console.log("[patch-ssr] pointed export s at server_default");
-} else if (!ssr.includes("server_default as s")) {
-  ssr = ssr.replace("server_exports as t };", "server_default as s, server_exports as t };");
-  await writeFile(ssrPath, ssr);
-  console.log("[patch-ssr] added server_default as s");
+const ssrCompat =
+  "const senda_ssr_compat = { fetch: (...args) => server_default.fetch(...args), t: server_exports };";
+
+function patchSsrExport(source) {
+  // Match only the final generated ESM export, never a re-export, comment or string.
+  const block = /^([ \t]*)export[ \t]+\{([^{}]+)\}[ \t]*;[ \t]*(?:\r?\n[ \t]*)*$(?![\s\S])/m.exec(source);
+  const unexpected = () => {
+    throw new Error("[patch-ssr] unexpected final SSR export shape; refusing to guess");
+  };
+  if (!block) unexpected();
+
+  const members = block[2].split(",");
+  const exports = new Map();
+  for (const [index, member] of members.entries()) {
+    if (index === members.length - 1 && !member.trim()) continue;
+    const specifier = /^\s*([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?\s*$/.exec(member);
+    if (!specifier) unexpected();
+    const [, local, explicitName] = specifier;
+    const name = explicitName ?? local;
+    if (exports.has(name)) unexpected();
+    exports.set(name, { index, local });
+  }
+
+  const s = exports.get("s");
+  if (
+    exports.get("default")?.local !== "server_default" ||
+    exports.get("t")?.local !== "server_exports" ||
+    !s || !["ssr_exports", "server_default", "senda_ssr_compat"].includes(s.local)
+  ) unexpected();
+
+  const prefix = source.slice(0, block.index);
+  const eol = (prefix.match(/\r?\n$/) ?? block[0].match(/\r?\n/) ?? ["\n"])[0];
+  const definition = block[1] + ssrCompat + eol;
+  const compatName = /\bsenda_ssr_compat\b/;
+  if (s.local === "senda_ssr_compat") {
+    if (!prefix.endsWith(definition) || compatName.test(prefix.slice(0, -definition.length))) unexpected();
+    return source;
+  }
+  if (compatName.test(prefix) || members.some((member) => compatName.test(member))) unexpected();
+
+  members[s.index] = members[s.index].replace(s.local, "senda_ssr_compat");
+  const membersStart = block[0].indexOf("{") + 1;
+  const declaration =
+    block[0].slice(0, membersStart) + members.join(",") +
+    block[0].slice(membersStart + block[2].length);
+  return prefix + definition + declaration;
+}
+
+const ssr = await readFile(ssrPath, "utf8");
+const patchedSsr = patchSsrExport(ssr);
+if (patchedSsr !== ssr) {
+  await writeFile(ssrPath, patchedSsr);
+  console.log("[patch-ssr] wrapped export s with fetch and server exports");
 } else {
-  console.log("[patch-ssr] export s already points at server_default");
+  console.log("[patch-ssr] export s already wraps fetch and server exports");
 }
 
 let ssr2 = await readFile(ssr2Path, "utf8");
