@@ -1,7 +1,12 @@
+import {scenario,formatMoney,formatCents} from './payout.mjs';
+import {walk} from './depth.mjs';
 (() => {
  const $=id=>document.getElementById(id), model=JSON.parse($('boot').textContent);
  const {mode,id}=model, test=mode==='devnet', embedded=new URL(location.href).searchParams.get('embed')==='1';
  const name=test?'Devnet Lab':mode==='jupiter'?'Jupiter':'Live';
+ let entrySource='',plans=new Map(),reviewVersion=0,reviewDeadline=0,latestScenario=null;
+ const planFields=['size-mode','position-size','entry-price','entry-fee','settle-price','target-price','exit-percent','exit-fee'];
+ const planKey=()=>current?.id+':'+side;
  let current=null,observed=0,listObserved=0,wasExpired=false,rows=[],side=null,limit=9,seq=0;
  const safe=(url,hosts)=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&hosts.includes(u.hostname)?u.href:null;}catch{return null;}};
  const set=(id,text)=>{$(id).textContent=text;};
@@ -12,6 +17,78 @@
  for(const a of $('modes').children)if(a.dataset.mode===mode)a.setAttribute('aria-current','page');
  if(test){document.body.classList.add('test');$('mode-switch').href='/';set('mode-switch','Return to Live ↗');}
  if(embedded){document.body.classList.add('embed');$('directory').hidden=true;$('distribution').hidden=true;}
+ function stash(){
+  if(!current||!side)return;
+  plans.set(planKey(),{values:planFields.map(id=>$(id).value),entrySource});
+  if(plans.size>32)plans.delete(plans.keys().next().value);
+ }
+ function copyAsk(){
+  const p=available()?current[side]:null;
+  if(typeof p!=='number')return;
+  $('entry-price').value=(p*100).toFixed(4).replace(/\.?0+$/g,'');
+  entrySource='Displayed ask copied at '+new Date(observed).toLocaleTimeString()+'. Planning input only; not an execution quote.';
+  calculate();
+ }
+ function calculate(){
+  if(!current||!side)return;
+  const v=id=>$(id).value.trim();
+  const p=v('position-size'),entry=v('entry-price');
+  set('size-label',v('size-mode')==='budget'?'Budget ($)':'Whole contracts');
+  $('use-ask').disabled=!(available()&&typeof current[side]==='number');
+  set('entry-origin',entrySource||(test?'Use hypothetical prices in test mode.':'Enter your own price or copy the displayed ask.'));
+  const bid=available()?current[side==='yes'?'bidYes':'bidNo']:null;
+  set('exit-bid',typeof bid==='number'?'Displayed sell-side bid: '+money(bid)+'. Not a guaranteed fill.':'No current venue bid shown. Exit targets are hypothetical.');
+  latestScenario=null;
+  $('check-depth').disabled=mode!=='live'||!available();
+  if(mode!=='live')set('review-status','Fresh depth is not connected for this source. The scenario calculator still works.');
+  $('scenario-results').hidden=true;$('exit-results').hidden=true;
+  if(!p||!entry){set('scenario-message','Enter a size and entry price to compare outcomes.');set('exit-message','');return;}
+  const q=scenario({mode:v('size-mode'),amount:p,entry,entryFee:v('entry-fee'),exit:v('target-price'),exitFee:v('exit-fee'),exitPercent:v('exit-percent'),payout:v('settle-price')});
+  if(!q.ok){set('scenario-message',q.reason);set('exit-message','');return;}
+  latestScenario=q;
+  const fmt=n=>test?formatMoney(n).replace('$','')+' test units':formatMoney(n);
+  set('scenario-message',v('entry-fee')?'Scenario includes your entry-fee assumption.':'Entry fees not included. Confirm actual costs at the venue.');
+  $('scenario-results').hidden=false;
+  set('calc-cost',q.quantity.toString()+' / '+fmt(q.cost));set('calc-unused',q.unused===null?'':fmt(q.unused)+' budget unused');
+  set('calc-win',fmt(q.win));set('calc-win-net','Net if held: '+fmt(q.winNet));set('calc-loss',fmt(q.loss));
+  set('exit-message',q.exitError||(q.exit?(v('exit-fee')?'Includes your exit-fee assumption.':'Exit fees not included.'):'Enter an exit target to see the result.'));
+  if(q.exit){
+   const o=q.exit;$('exit-results').hidden=false;set('calc-exit-net',fmt(o.net));
+   set('calc-break-even',o.breakEven>=1_000_000n?'Break-even outside normal price range':'Break-even '+formatCents(o.breakEven));
+   set('calc-proceeds',fmt(o.proceeds));set('calc-remaining',o.sold+' sold, '+o.remaining+' remaining');
+   set('calc-rest',fmt(o.ifRestWins)+' / '+fmt(o.ifRestLoses));
+  }
+  stash();
+ }
+ for(const id of planFields)$(id).addEventListener('input',()=>{invalidateReview();if(id==='entry-price')entrySource='Manually entered scenario price.';calculate();stash();});
+ function invalidateReview(){
+  reviewVersion++;reviewDeadline=0;
+  if(mode==='live')set('review-status','Enter a size below, then check the book.');
+ }
+ $('review-action').addEventListener('change',invalidateReview);
+ $('use-ask').addEventListener('click',()=>{invalidateReview();copyAsk();});
+ $('check-depth').addEventListener('click',async()=>{
+  const q=latestScenario,m=current,s=side,kind=$('review-action').value;
+  if(mode!=='live'||!available()||!m||!s||!q||(kind==='sell'&&!q.exit)){
+   set('review-status',kind==='sell'?'Enter a size and valid exit target first.':'Enter a size and entry price first.');return;
+  }
+  const n=++reviewVersion;reviewDeadline=0;set('review-status','Checking the exact market book…');$('check-depth').disabled=true;
+  const px=Number($(kind==='buy'?'entry-price':'target-price').value)*10000;
+  const limit=Math.round(px);
+  try{
+   const u=new URL('/api/markets',location.origin);u.search=new URLSearchParams({mode,market:m.id,view:'review'});
+   const r=await fetch(u,{signal:AbortSignal.timeout(10000),cache:'no-store'});const j=await r.json();
+   if(n!==reviewVersion||m!==current||s!==side)return;
+   if(!r.ok||j.id!==m.id||j.execution!=='not-enabled'||!Number.isSafeInteger(j.expiresAt)||j.expiresAt<=Date.now())throw Error();
+   const total=Number(kind==='sell'?q.exit.sold:q.quantity);
+   const result=walk(j.book,s,kind,total,limit);
+   if(!result)throw Error();
+   reviewDeadline=j.expiresAt;
+   const msg=result.filled?formatMoney(BigInt(result.gross))+' gross before fees; average '+formatCents(BigInt(Math.round(result.average)))+'.':'No displayed depth at your price.';
+   set('review-status',result.filled+' of '+total+' contracts visible at your limit. '+msg+' Public depth snapshot, not an executable quote.');
+  }catch{if(n===reviewVersion)set('review-status','The exact market book is unavailable or expired. No quote was created.');}
+  finally{if(n===reviewVersion)$('check-depth').disabled=!available();}
+ });
  function paint(){
   if(!current||!side)return;
   const p=Number($('confidence').value), marketPrice=available()?current[side]:null;
@@ -19,9 +96,16 @@
   set('confidence-value',p+'%');
   set('side-description',marketPrice===null?'No current ask is available for this outcome.':'Displayed ask '+money(marketPrice)+' per contract. Not a probability or an execution quote.');
   $('save').disabled=!available();
+  calculate();
  }
  function select(s,{restore=false}={}){
+  stash();
+  invalidateReview();
   side=s;
+  const previous=plans.get(planKey());
+  for(const [i,id] of planFields.entries())$(id).value=previous?.values[i]??['budget','','','','100','','100',''][i];
+  entrySource=previous?.entrySource||'';
+  if(!previous&&available()&&typeof current[side]==='number')copyAsk();
   for(const v of ['yes','no'])$(v).setAttribute('aria-pressed',String(s===v));
   $('inspect').hidden=false;$('confidence').value='50';set('notice','');
   if(restore){
@@ -30,7 +114,8 @@
   paint();
  }
  function show(m,at){
-  current=m;observed=at;side=null;
+  const resume=m?.id===current?.id?side:null;
+  stash();invalidateReview();current=m;observed=at;side=null;
   $('inspect').hidden=true;$('evidence').hidden=!m;$('distribution').hidden=!m||embedded;
   set('kicker',test?'SENDA / TEST-TOKEN NETWORK':'SENDA / '+(mode==='jupiter'?'SOLANA':'EVENT MARKETS'));
   set('question',m?.title||'The market is asking.');
@@ -39,28 +124,35 @@
   for(const s of ['yes','no']){$(s).disabled=!m;$(s).setAttribute('aria-pressed','false');$(s).querySelector('b').textContent=available()?money(m[s]):'—';}
   if(!m)return;
   set('provenance',m.source+' · '+(available()?'Read ':'Last read ')+new Date(at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'}));
-  const evidence=[m.result?'Recorded outcome: '+m.result.toUpperCase()+'.':'', 'Trading closes '+new Date(m.close).toLocaleString()+'.', ...(m.rules.length?m.rules:['Resolution criteria were not returned. Verify with the original source.'])];
-  set('rules',evidence.filter(Boolean).join('\n\n'));
+  set('market-close',new Date(m.close).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
+  set('market-status',m.result?'Resolved: '+m.result.toUpperCase():m.open&&Date.now()<m.close?'Open':'Closed or not trading');
+  set('market-id',m.id);
+  set('rules',m.primary||m.rules[0]||'The source did not provide resolution terms for this contract. Check the original market before relying on it.');
+  $('secondary-rules-panel').hidden=!m.secondary;
+  set('secondary-rules',m.secondary||'');
   const src=safe(m.verify,['external-api.kalshi.com','explorer.solana.com','docs.jup.ag']);
   $('source').hidden=!src;if(src)$('source').href=src;
-  const venue=safe(m.venue,['kalshi.com','jup.ag','call-for-wallets.vercel.app']);
-  $('venue').hidden=!venue;
-  if(venue){$('venue').href=venue;set('venue',test?'Open test market ↗':mode==='jupiter'?'Open Jupiter Predict ↗':'Review event on Kalshi ↗');}
   $('forecast').hidden=embedded||!m.open;
   const share=marketUrl(m);
   $('x-share').href='https://twitter.com/intent/tweet?'+new URLSearchParams({url:share.href,text:m.title});
   $('telegram').href='https://t.me/share/url?'+new URLSearchParams({url:share.href,text:m.title});
+  if(resume){select(resume,{restore:true});return;}
   try{const saved=JSON.parse(localStorage.getItem(key()));if(!embedded&&['yes','no'].includes(saved?.side))select(saved.side,{restore:true});}catch{}
  }
  function listing(){
   $('cards').replaceChildren();
   const q=$('search').value.toLowerCase().trim(),fresh=Date.now()-listObserved<75_000;
-  const results=rows.filter(r=>[r.title,r.subtitle,r.id].some(s=>s.toLowerCase().includes(q))&&Date.now()<r.close);
+  const now=Date.now(),filter=$('market-filter').value,sort=$('market-sort').value;
+  const crypto=r=>r.category==='crypto'||/\b(sol|solana|bitcoin|btc|eth|ethereum|dogecoin|xrp)\b/i.test(r.title+' '+r.subtitle);
+  const results=rows.filter(r=>[r.title,r.subtitle,r.id].some(s=>s.toLowerCase().includes(q))&&now<r.close&&
+    (filter==='all'||(filter==='crypto'&&crypto(r))||(filter==='closing'&&r.close-now<=86400000)||(filter==='two'&&fresh&&r.yes!==null&&r.no!==null)));
+  if(sort==='close')results.sort((a,b)=>a.close-b.close);
+  if(sort==='active')results.sort((a,b)=>b.activity-a.activity);
   set('count',results.length?results.length+' markets in this feed':rows.length?'No markets match.':'');
   $('more').hidden=results.length<=limit;
   for(const m of results.slice(0,limit)){
    const a=document.createElement('a');a.href=marketUrl(m).href;a.className='market';
-   const provider=document.createElement('small');provider.textContent=m.source;
+   const provider=document.createElement('small');provider.textContent=m.source+' · closes '+new Date(m.close).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'});
    const title=document.createElement('strong');title.textContent=m.title;
    const prices=document.createElement('span');prices.textContent=(mode==='devnet'?'View contract':'YES '+money(fresh?m.yes:null)+'  /  NO '+money(fresh?m.no:null))+'  ↗';
    a.append(provider,title,prices);$('cards').append(a);
@@ -93,6 +185,7 @@
   if(embedded||!available()||!side)return;
   try{localStorage.setItem(key(),JSON.stringify({side,confidence:Number($('confidence').value),at:Date.now()}));set('notice','Saved to this browser. No order placed.');}catch{set('notice','This browser blocked storage. Forecast not saved.');}
  });
+ for(const id of ['market-filter','market-sort'])$(id).addEventListener('change',()=>{limit=9;listing();});
  $('search').addEventListener('input',()=>{limit=9;listing();});
  $('more').addEventListener('click',()=>{limit+=9;listing();});
  $('copy').addEventListener('click',async()=>{
@@ -125,6 +218,7 @@
   canvas.toBlob(blob=>{if(!blob){set('shared','Image export unavailable.');return;}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='senda-predict-'+m.id+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);set('shared','Card exported. Use the market link with the image to keep it interactive.');},'image/png');
  });
  setInterval(()=>{
+  if(reviewDeadline&&Date.now()>=reviewDeadline){reviewDeadline=0;set('review-status','Book snapshot expired. Check the book again.');}
   if(listObserved&&!wasExpired&&Date.now()-listObserved>=75_000){wasExpired=true;listing();}
   if(current&&!available()){for(const s of ['yes','no'])$(s).querySelector('b').textContent='—';if(side)paint();set('badge',test?'SOLANA DEVNET · TEST TOKENS':'SNAPSHOT EXPIRED OR MARKET CLOSED');}
  },5000);

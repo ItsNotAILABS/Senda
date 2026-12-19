@@ -1,1 +1,1 @@
-{"name":"senda-predict","private":true,"type":"module","engines":{"node":"24.x"},"scripts":{"test":"node --test tests/*.test.mjs","start":"node server.mjs","build":"node --check public/app.js && node --check api/markets.mjs && node --check api/card.mjs"}}
+{"name":"senda-predict","private":true,"type":"module","engines":{"node":"24.x"},"scripts":{"test":"node --test tests/*.test.mjs","start":"node server.mjs","build":"node --check public/app.js && node --check public/payout.mjs && node --check api/markets.mjs && node --check api/card.mjs"}}

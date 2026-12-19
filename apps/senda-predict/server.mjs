@@ -2,7 +2,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import market from './api/markets.mjs';
 import card from './api/card.mjs';
-const assets=new Map([['/style.css','text/css'],['/app.js','text/javascript'],['/senda-art.webp','image/webp'],['/senda-predict-card.jpg','image/jpeg'],['/senda-predict.gif','image/gif']]);
+const assets=new Map([['/style.css','text/css'],['/app.js','text/javascript'],['/payout.mjs','text/javascript'],['/depth.mjs','text/javascript'],['/senda-art.webp','image/webp'],['/senda-predict-card.jpg','image/jpeg'],['/senda-predict.gif','image/gif']]);
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');req.query=Object.fromEntries(url.searchParams);
  res.status=(n)=>{res.statusCode=n;return res;};res.send=(data)=>res.end(data);

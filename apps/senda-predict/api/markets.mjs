@@ -1,3 +1,4 @@
+import {parseBook} from '../public/depth.mjs';
 const K='https://external-api.kalshi.com/trade-api/v2';
 const D='https://call-for-wallets.vercel.app/api/arena';
 const J='https://api.jup.ag/prediction/v1';
@@ -21,7 +22,7 @@ export function normalize(mode,r,now=Date.now()){
   if(!close||!title)return null;
   const open=r.status==='active'&&close>now;
   return {id:r.ticker,title,subtitle:clean(r.yes_sub_title,150),close,open,result:['yes','no'].includes(r.result)?r.result:null,
-    yes:open?price(r.yes_ask_dollars):null,no:open?price(r.no_ask_dollars):null,rules:[clean(r.rules_primary,4000),clean(r.rules_secondary,4000)].filter(Boolean),
+    yes:open?price(r.yes_ask_dollars):null,no:open?price(r.no_ask_dollars):null,bidYes:open?price(r.yes_bid_dollars):null,bidNo:open?price(r.no_bid_dollars):null,category:/^KX(?:BTC|ETH|SOL|XRP|DOGE|CRYPTO)/.test(r.ticker)?'crypto':null,primary:clean(r.rules_primary,4000),secondary:clean(r.rules_secondary,4000),rules:[clean(r.rules_primary,4000),clean(r.rules_secondary,4000)].filter(Boolean),
     source:'Kalshi',venue:'https://kalshi.com/markets/'+r.event_ticker.toLowerCase(),verify:K+'/markets/'+r.ticker,
     activity:Math.max(0,Number(r.volume_24h_fp)||0)};
  }
@@ -32,7 +33,7 @@ export function normalize(mode,r,now=Date.now()){
   if(!title||!close)return null;
   const open=r.status==='open'&&close>now;
   return {id:r.marketId,title,subtitle:clean(r.eventTitle,150),close,open,result:['yes','no'].includes(r.result)?r.result:null,
-   yes:open?micro(r.pricing?.buyYesPriceUsd):null,no:open?micro(r.pricing?.buyNoPriceUsd):null,rules:[clean(r.rulesPrimary,4000),clean(r.rulesSecondary,4000)].filter(Boolean),
+   yes:open?micro(r.pricing?.buyYesPriceUsd):null,no:open?micro(r.pricing?.buyNoPriceUsd):null,bidYes:open?micro(r.pricing?.sellYesPriceUsd):null,bidNo:open?micro(r.pricing?.sellNoPriceUsd):null,category:clean(r.category,50).toLowerCase()||null,primary:clean(r.rulesPrimary,4000),secondary:clean(r.rulesSecondary,4000),rules:[clean(r.rulesPrimary,4000),clean(r.rulesSecondary,4000)].filter(Boolean),
    source:'Jupiter · '+(r.provider==='kalshi'?'Kalshi (legacy)':'Polymarket'),venue:r.provider==='kalshi'?null:'https://jup.ag/prediction',verify:'https://docs.jup.ag/user-docs/trade/predict',activity:0};
  }
  if(!identity(mode,r.address))return null;
@@ -67,7 +68,7 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
    }else if(mode==='jupiter'){
     const token=key();
     const j=await get(fetcher,id?J+'/markets/'+encodeURIComponent(id):J+'/events?includeMarkets=true&start=0&end=30',token?{'x-api-key':token}:{});
-    raw=id?[j]:j.data?.flatMap(ev=>Array.isArray(ev.markets)?ev.markets.map(m=>({...m,eventTitle:ev.metadata?.title,closeTime:m.closeTime??(Date.parse(ev.metadata?.closeTime)/1000)})):[]);
+    raw=id?[j]:j.data?.flatMap(ev=>Array.isArray(ev.markets)?ev.markets.map(m=>({...m,eventTitle:ev.metadata?.title,category:ev.category,closeTime:m.closeTime??(Date.parse(ev.metadata?.closeTime)/1000)})):[]);
    }else{
     const j=await get(fetcher,id?D+'?op=market&market='+id:D+'?op=markets');
     if(j.network!=='devnet'||j.program!==PROGRAM||(id&&j.collateralMint!==MINT))throw Error('Unexpected test network');
@@ -88,10 +89,23 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
  };
 }
 export const readMarkets=createReader();
+export async function readReview(id,fetcher=fetch,now=Date.now){
+ if(!identity('live',id))throw Object.assign(new Error('Invalid market identifier'),{status:400});
+ const base=K+'/markets/'+encodeURIComponent(id);
+ const fresh=await get(fetcher,base);
+ const m=normalize('live',fresh?.market,now());
+ if(!m||m.id!==id||!m.open)throw Object.assign(new Error('This contract is not open for review.'),{status:409});
+ const raw=await get(fetcher,base+'/orderbook?depth=10');
+ const book=parseBook(raw),t=now();
+ if(t>=m.close)throw Object.assign(new Error('This contract closed during review.'),{status:409});
+ if(!book)throw Error('Book unavailable');
+ return {id:m.id,source:m.source,book,observedAt:t,expiresAt:Math.min(m.close,t+12000),execution:'not-enabled'};
+}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='GET')return res.status(405).json({error:'Read only'});
  const id=req.query?.market??null,mode=req.query?.mode??'live';
- try{const j=await readMarkets(mode,id);res.setHeader('Cache-Control','public, max-age=0, s-maxage=15, must-revalidate');return res.json(j);}
- catch(e){return res.status([400,404].includes(e.status)?e.status:503).json({error:e.status===400?'Invalid market identifier':e.status===404?'Contract unavailable':'Market source unavailable'});}
+ try{if(req.query?.view==='review'){if(mode!=='live')return res.status(400).json({error:'No verified depth review for this source.'});return res.json(await readReview(id));}
+ const j=await readMarkets(mode,id);res.setHeader('Cache-Control','public, max-age=0, s-maxage=15, must-revalidate');return res.json(j);}
+ catch(e){return res.status([400,404,409].includes(e.status)?e.status:503).json({error:e.status===400?'Invalid market identifier':e.status===404?'Contract unavailable':e.status===409?'This contract is no longer open.':'Market source unavailable'});}
 }
