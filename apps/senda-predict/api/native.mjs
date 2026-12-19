@@ -196,7 +196,8 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
    // Do not turn a transient read failure into permission to resend.
    if(Number.isSafeInteger(q.lastValidBlockHeight)&&q.lastValidBlockHeight>0){
     const status=await connection.getSignatureStatuses([q.signature],{searchTransactionHistory:true});
-    if(status.value[0]?.err)return {status:'failed',network:'devnet',signature:q.signature};
+    // A signature status alone does not prove this exact order failed.
+    // Only the matched finalized transaction below can certify failure.
     if(status.value[0]===null&&await connection.getBlockHeight('finalized')>q.lastValidBlockHeight){
      const valid=await connection.isBlockhashValid(address(q.blockhash).toBase58(),{commitment:'finalized'});
      if(valid.value===false)return {status:'expired',network:'devnet',signature:q.signature};

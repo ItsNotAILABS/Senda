@@ -108,6 +108,14 @@ test('Sell uses exact requested quantity; every receipt must reconcile both side
  assert.equal(reconcile([0n,10n,0n],[5n,7n,1n],1,0,3n,4n),null);
  assert.equal(routeAccounts('claim',null),null);
 });
+test('A signature-only error is not an exact-order failure or retry signal',async()=>{
+ for(const confirmationStatus of ['processed','confirmed','finalized']){
+  const {native}=opts({getSignatureStatuses:async()=>({value:[{slot:92,err:{InstructionError:[0,'Custom']},confirmationStatus}]}),
+   getBlockHeight:async()=>{throw Error('known signature cannot expire based on absent status');}});
+  const r=await native('POST','receipt',{}, {...req(),signature:'1'.repeat(88),minimum:'1000000',lastValidBlockHeight:200,blockhash:authority.toBase58()});
+  assert.equal(r.status,'pending');
+ }
+});
 test('Failed simulation and unresolved claim cannot become signable orders',async()=>{
  const {native}=opts({simulateTransaction:async()=>({value:{err:{InstructionError:true}}})});
  await assert.rejects(native('POST','quote',{},req()),{status:409});
