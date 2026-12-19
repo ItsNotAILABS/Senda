@@ -7,8 +7,14 @@ import { encodeNote, makeCode, type NearbyPayload } from "@/lib/nearby";
 import { issueSendaKey } from "@/lib/senda-keys";
 import { paperLedgerEnabled, UNSETTLED_PAYMENT_MESSAGE } from "@/lib/paper-money-policy.mjs";
 
+declare const __SENDA_DEV_SERVER__: boolean;
+
 function localPaperLedgerAllowed() {
-  return paperLedgerEnabled(import.meta.env?.MODE, import.meta.env?.VITE_SENDA_PAPER_LEDGER_ENABLED);
+  return paperLedgerEnabled(
+    import.meta.env?.MODE,
+    import.meta.env?.VITE_SENDA_PAPER_LEDGER_ENABLED,
+    typeof __SENDA_DEV_SERVER__ !== "undefined" && __SENDA_DEV_SERVER__ === true,
+  );
 }
 import { endToEndOf, pain001, uetrOf } from "@/lib/iso20022";
 import { authRequest, authResponse, reasonToRc } from "@/lib/iso8583";
