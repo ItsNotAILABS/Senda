@@ -32,5 +32,12 @@ test("provider response cannot certify chain finality",()=>{
  assert.equal(chainOutcome({slot:42,err:null,confirmationStatus:"processed"}).status,"pending");
  assert.equal(chainOutcome({slot:42,err:null,confirmationStatus:"confirmed"}).status,"confirmed");
  assert.equal(chainOutcome({slot:42,err:null,confirmationStatus:"finalized"}).status,"finalized");
- assert.equal(chainOutcome({slot:42,err:{InstructionError:[0,"Custom"]},confirmationStatus:"confirmed"}).status,"failed");
+});
+test("a non-finalized RPC error cannot terminate recovery",()=>{
+ const err={InstructionError:[0,"Custom"]};
+ for(const confirmationStatus of ["processed","confirmed",null,undefined]){
+  assert.deepEqual(chainOutcome({slot:42,err,confirmationStatus}),{status:"pending",slot:null});
+ }
+ assert.deepEqual(chainOutcome({slot:43,err:null,confirmationStatus:"finalized"}),{status:"finalized",slot:43});
+ assert.deepEqual(chainOutcome({slot:44,err,confirmationStatus:"finalized"}),{status:"failed",slot:44});
 });
