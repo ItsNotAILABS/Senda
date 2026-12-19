@@ -37,3 +37,15 @@ Four other lanes are independent:
 
 Set a server-side provider scope only after written authorization is checked:
 `SENDA_PREDICT_KALSHI_SCOPES`, `SENDA_PREDICT_POLYMARKET_SCOPES`, and `SENDA_PREDICT_JUPITER_SCOPES`. Supported comma-separated values: `display`, `share`, `embed`, `export`. Without `display` all public venue reads and review routes are disabled. Deep-link metadata, framing and export are independently scoped; none turns on execution. Jupiter requires applicable upstream rights. No external feed is an automatic substitute for a disabled one. Existing mode-less Kalshi ticker URLs still resolve to the Kalshi lane, subject to the same gate.
+
+## Solana-native market desk
+
+The Solana Markets lane has an on-chain market directory (open, closed, resolved), shareable market pages, Phantom wallet review, wallet positions across markets, buy, manual partial exit, and claim review after a finalized outcome. The market card is another entrance, not another app. Embeds never request wallet signatures.
+
+- The server checks the Solana Devnet genesis hash, exact PM-AMM program and fixed mock-USDC mint. It does not fall back to mainnet or switch to a third-party venue. This uses the existing SDK and Senda's existing Devnet deployment. No claim of verified sponsor mainnet identity.
+- Review simulates the exact wallet/mint route, checks raw input/output deltas, and includes a minimum output, short expiry, and network fee/rent estimates. No quote or wallet signing prompt is produced if the RPC, assets, market or simulation cannot be verified. A curve mark is indicative only.
+- Phantom signs only after a separate user click. The browser checks the instruction data and all expected account addresses; the server rebuilds the exact signed message and rejects a mismatch. The app never creates or stores keys or trades without the individual wallet confirmation.
+- A signature is persisted before submission. If the response is ambiguous, the app retains the same signature instead of resubmitting. Receipt status uses finalized exact message and wallet-token deltas, not merely a transaction mentioning the program. Verified receipts are retained in the local browser. No automated exits or funded positions are implied.
+- `SENDA_PREDICT_DEVNET_WRITE=false` disables quote and broadcast while leaving position and receipt inspection available. `SENDA_PREDICT_DEVNET_RPC` is an optional server-side Devnet endpoint. No provider credentials are exposed to the browser.
+
+Do not claim buy/exit/claim is network-certified until a funded test wallet completes each in a verified browser and the resulting balances and signatures match. The deterministic tests use a local test signer and injected RPC responses for those paths; wallet/collateral/liquidity provisioning is not faked.

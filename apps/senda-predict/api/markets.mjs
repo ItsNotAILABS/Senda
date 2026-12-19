@@ -65,7 +65,7 @@ async function get(fetcher,url,headers={},deadline=8500){
  if(!response.ok)throw Object.assign(new Error('Provider unavailable'),{status:response.status});
  return response.json();
 }
-export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUPITER_API_KEY||process.env.JUP_API_KEY,featured=fetcher===fetch,scopes=venueScopes}={}){
+export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUPITER_API_KEY||process.env.JUP_API_KEY,featured=fetcher===fetch,scopes=venueScopes,nativeReader=fetcher===fetch?async id=>(await import('./native.mjs')).readNativeMarkets(id):null}={}){
  const running=new Map(), cache=new Map();
  return async function markets(mode,id){
   if(!MODES.includes(mode)||(id!==null&&!identity(mode,id)))throw Object.assign(new Error('Invalid market'),{status:400});
@@ -96,6 +96,22 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
     const token=key();
     const j=await get(fetcher,id?J+'/markets/'+encodeURIComponent(id):J+'/events?includeMarkets=true&start=0&end=30',token?{'x-api-key':token}:{});
     raw=(id?[j]:j.data?.flatMap(ev=>Array.isArray(ev.markets)?ev.markets.map(m=>({...m,eventTitle:ev.metadata?.title,category:ev.category,closeTime:m.closeTime??(Date.parse(ev.metadata?.closeTime)/1000)})):[]))?.filter(m=>m?.provider==='polymarket');
+   }else if(nativeReader){
+    const j=await nativeReader(id);
+    if(j.network!=='devnet'||j.program!==PROGRAM||j.collateralMint!==MINT||!Array.isArray(j.markets))throw Error('Unexpected PM-AMM directory');
+    const t=now(),marks=j.markets.filter(x=>identity('devnet',x.id)&&(!id||x.id===id)).map(x=>({
+     id:x.id,title:x.title,subtitle:'Solana PM-AMM · test tokens only',source:'Senda PM-AMM · Devnet',
+     close:x.close,open:x.open,result:x.winning,marketStatus:x.resolved?'resolved':x.open?'open':'closed',
+     yes:null,no:null,indicativeYes:x.mark,indicativeNo:x.mark===null?null:1-x.mark,
+     verify:'https://explorer.solana.com/address/'+x.id+'?cluster=devnet',rules:[],
+     primary:'The question is recorded on Solana Devnet. A final outcome is shown only when recorded by this market’s on-chain resolution authority.',
+     secondary:'Resolution authority: '+x.authority+'. No independent oracle or dispute process is asserted for this test market.',
+     activity:0,capability:'devnet-wallet'
+    }));
+    if(id&&!marks.length)throw Object.assign(new Error('Market not found'),{status:404});
+    const out={mode,observedAt:t,markets:marks,permissions};
+    if(cache.size>=72)cache.delete(cache.keys().next().value);
+    cache.set(k,out);return out;
    }else{
     const j=await get(fetcher,id?D+'?op=market&market='+id:D+'?op=markets');
     if(j.network!=='devnet'||j.program!==PROGRAM||(id&&j.collateralMint!==MINT))throw Error('Unexpected test network');

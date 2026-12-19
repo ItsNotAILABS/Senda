@@ -3,6 +3,7 @@ import {walk} from './depth.mjs';
 (() => {
  const $=id=>document.getElementById(id), model=JSON.parse($('boot').textContent);
  const {mode,id}=model, native=mode==='senda', poly=mode==='polymarket', permissions=model.permissions||[], test=mode==='devnet', embedded=new URL(location.href).searchParams.get('embed')==='1';
+ let nativeWallet=null;
  const shareAllowed=permissions.includes('share'), exportAllowed=permissions.includes('export');
  const marketName={senda:'Senda Forecasts',live:'Kalshi',polymarket:'Polymarket Global',jupiter:'Jupiter',devnet:'Devnet Lab'}[mode]||'Market desk';
  let entrySource='',plans=new Map(),reviewVersion=0,reviewDeadline=0,latestScenario=null;
@@ -113,6 +114,7 @@ import {walk} from './depth.mjs';
   entrySource=previous?.entrySource||'';
   if(!previous&&available()&&typeof current[side]==='number')copyAsk();
   for(const v of ['yes','no'])$(v).setAttribute('aria-pressed',String(s===v));
+  if(test)nativeWallet?.market(current,s);
   $('inspect').hidden=false;$('confidence').value='50';set('notice','');
   if(restore){
    try{const parsed=JSON.parse(localStorage.getItem(key()));if(parsed?.side===s&&Number.isInteger(parsed?.confidence)&&parsed.confidence>=1&&parsed.confidence<=99){$('confidence').value=String(parsed.confidence);set('notice','Forecast restored from this browser. No order placed.');}}catch{}
@@ -122,6 +124,8 @@ import {walk} from './depth.mjs';
  function show(m,at){
   const resume=m?.id===current?.id?side:null;
   stash();invalidateReview();current=m;observed=at;side=null;
+  if(test&&!embedded){$('native-workspace').hidden=!m||m.capability!=='devnet-wallet';nativeWallet?.market(m);}
+
   $('inspect').hidden=true;$('evidence').hidden=!m;$('distribution').hidden=!m||embedded||(!shareAllowed&&!exportAllowed);
   set('kicker',test?'SENDA / TEST-TOKEN NETWORK':'SENDA / '+(mode==='jupiter'?'SOLANA':'EVENT MARKETS'));
   set('question',m?.title||marketName);
@@ -150,7 +154,8 @@ import {walk} from './depth.mjs';
   const q=$('search').value.toLowerCase().trim(),fresh=Date.now()-listObserved<75_000;
   const now=Date.now(),filter=$('market-filter').value,sort=$('market-sort').value;
   const crypto=r=>r.category==='crypto'||/\b(sol|solana|bitcoin|btc|eth|ethereum|dogecoin|xrp)\b/i.test(r.title+' '+r.subtitle);
-  const results=rows.filter(r=>[r.title,r.subtitle,r.id].some(s=>s.toLowerCase().includes(q))&&now<r.close&&
+  const phase=$('market-phase').value;
+  const results=rows.filter(r=>[r.title,r.subtitle,r.id].some(s=>s.toLowerCase().includes(q))&&(test?(phase==='all'||phase===r.marketStatus):now<r.close)&&
     (filter==='all'||(filter==='crypto'&&crypto(r))||r.category===filter||(filter==='closing'&&r.close-now<=86400000)||(filter==='two'&&fresh&&r.yes!==null&&r.no!==null)));
   if(sort==='close')results.sort((a,b)=>a.close-b.close);
   if(sort==='active')results.sort((a,b)=>b.activity-a.activity);
@@ -160,7 +165,7 @@ import {walk} from './depth.mjs';
    const a=document.createElement('a');a.href=marketUrl(m).href;a.className='market';
    const provider=document.createElement('small');provider.textContent=m.source+' · closes '+new Date(m.close).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'});
    const title=document.createElement('strong');title.textContent=m.title;
-   const prices=document.createElement('span');prices.textContent=(native?'Make a forecast':mode==='devnet'?'View contract':poly?'Indicative YES '+money(fresh?m.indicativeYes:null)+' / NO '+money(fresh?m.indicativeNo:null):'YES '+money(fresh?m.yes:null)+'  /  NO '+money(fresh?m.no:null))+'  ↗';
+   const prices=document.createElement('span');prices.textContent=(native?'Make a forecast':mode==='devnet'?(m.open&&fresh&&m.indicativeYes!=null?'Curve mark YES '+money(m.indicativeYes):m.marketStatus==='resolved'?'Resolved · '+(m.result||'unknown').toUpperCase():m.open?'Trading open':'Closed'):poly?'Indicative YES '+money(fresh?m.indicativeYes:null)+' / NO '+money(fresh?m.indicativeNo:null):'YES '+money(fresh?m.yes:null)+'  /  NO '+money(fresh?m.no:null))+'  ↗';
    a.append(provider,title,prices);$('cards').append(a);
   }
  }
@@ -192,7 +197,7 @@ import {walk} from './depth.mjs';
   if(embedded||!available()||!side)return;
   try{localStorage.setItem(key(),JSON.stringify({side,confidence:Number($('confidence').value),at:Date.now()}));set('notice','Saved to this browser. No order placed.');}catch{set('notice','This browser blocked storage. Forecast not saved.');}
  });
- for(const id of ['market-filter','market-sort'])$(id).addEventListener('change',()=>{limit=9;listing();});
+ for(const id of ['market-filter','market-sort','market-phase'])$(id).addEventListener('change',()=>{limit=9;listing();});
  $('search').addEventListener('input',()=>{limit=9;listing();});
  $('more').addEventListener('click',()=>{limit+=9;listing();});
  $('copy').addEventListener('click',async()=>{
@@ -230,6 +235,11 @@ import {walk} from './depth.mjs';
   if(listObserved&&!wasExpired&&Date.now()-listObserved>=75_000){wasExpired=true;listing();}
   if(current&&!available()){for(const s of ['yes','no'])$(s).querySelector('b').textContent='—';if(side)paint();if(!native)set('badge',test?'SOLANA DEVNET · TEST TOKENS':'SNAPSHOT EXPIRED OR MARKET CLOSED');}
  },5000);
+ if(test&&!embedded){
+  $('market-phase-wrap').hidden=false;
+  import('./pm-wallet.bundle.js').then(m=>{nativeWallet=m.mountWallet();nativeWallet.market(current,side);}).catch(()=>{textWalletFailure();});
+ }
+ function textWalletFailure(){set('native-status','Wallet controls could not load. No orders are enabled.');$('native-connect').disabled=true;}
  if(model.data)apply(model.data);
  void load({initial:true});
 })();

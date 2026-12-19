@@ -7,3 +7,12 @@
 .trade-review{border-bottom:1px solid var(--line);padding:0 0 12px;margin:0 0 14px}.trade-review select{margin-left:8px;border:1px solid var(--line);border-radius:7px;background:#111a14;color:#fff;padding:5px 9px}.trade-review label{font-size:.82rem;color:var(--muted)}.review-label{font:.72rem/1.4 system-ui;color:var(--green);letter-spacing:.13em}
 #modes{flex-wrap:wrap;row-gap:6px}
 #modes a{white-space:nowrap}
+.native-workspace{padding:clamp(14px,3vw,28px);margin:0 0 20px;border:1px solid #416087;border-radius:18px;background:linear-gradient(145deg,#101f31,#101923)}
+.native-workspace h2{margin:0}
+.native-workspace .native-line{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin:14px 0;color:#b2c4da}
+.native-workspace .actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.native-workspace .actions button:not(.ghost){border-radius:8px;background:#172a40;color:#d7e9ff;border:1px solid #416087;padding:6px 9px}
+.native-workspace .native-portfolio{margin-top:14px}
+#native-portfolio{display:grid;gap:8px}
+.native-workspace .native-inputs{grid-template-columns:repeat(auto-fit,minmax(126px,1fr))}
+#native-history{display:grid;gap:8px;padding:8px 0}
