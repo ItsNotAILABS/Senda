@@ -15,6 +15,7 @@ const server=http.createServer(async(req,res)=>{
    }
    return await (await import('./api/native.mjs')).default(req,res);
   }
+  if(url.pathname==='/api/share-art')return await (await import('./api/share-art.mjs')).default(req,res);
   if(url.pathname==='/api/markets')return await market(req,res);
   if(url.pathname==='/'||url.pathname==='/predict')return await card(req,res);
   if(assets.has(url.pathname)){res.setHeader('Content-Type',assets.get(url.pathname));return res.end(await readFile(new URL('./public'+url.pathname,import.meta.url)));}

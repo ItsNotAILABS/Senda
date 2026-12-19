@@ -1,3 +1,4 @@
+import {artPath} from './share-policy.mjs';
 import {parseBook} from '../public/depth.mjs';
 import {readSenda} from './senda-markets.mjs';
 import {MODES,envMode,venueScopes} from './venue-policy.mjs';
@@ -149,6 +150,6 @@ export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Read only'});
  const id=req.query?.market??null,mode=envMode(req.query?.mode,id);
  try{if(MODES.includes(mode)&&!venueScopes(mode).includes('display'))return res.status(403).json({error:'Market feed not enabled'});if(req.query?.view==='review'){if(mode!=='live')return res.status(400).json({error:'No verified depth review for this source.'});return res.json(await readReview(id));}
- const j=await readMarkets(mode,id);return res.json(j);}
+ const j=await readMarkets(mode,id);return res.json(venueScopes(mode).includes('export')?{...j,markets:j.markets.map(m=>({...m,art:artPath(mode,m)}))}:j);}
  catch(e){return res.status([400,403,404,409].includes(e.status)?e.status:503).json({error:e.status===400?'Invalid market identifier':e.status===404?'Contract unavailable':e.status===409?'This contract is no longer open.':'Market source unavailable'});}
 }

@@ -5,6 +5,7 @@ import {walk} from './depth.mjs';
  const {mode,id}=model, native=mode==='senda', poly=mode==='polymarket', permissions=model.permissions||[], test=mode==='devnet', embedded=new URL(location.href).searchParams.get('embed')==='1';
  let nativeWallet=null;
  const shareAllowed=permissions.includes('share'), exportAllowed=permissions.includes('export');
+ const socialAllowed=shareAllowed&&model.publicSharing===true;
  const marketName={senda:'Senda Forecasts',live:'Kalshi',polymarket:'Polymarket Global',jupiter:'Jupiter',devnet:'Devnet Lab'}[mode]||'Market desk';
  let entrySource='',plans=new Map(),reviewVersion=0,reviewDeadline=0,latestScenario=null;
  const planFields=['size-mode','position-size','entry-price','entry-fee','settle-price','target-price','exit-percent','exit-fee'];
@@ -18,7 +19,9 @@ import {walk} from './depth.mjs';
  const marketUrl=m=>{const u=new URL('/',location.origin);if(mode!=='senda')u.searchParams.set('mode',mode);if(m)u.searchParams.set('market',m.id);return u;};
  for(const a of $('modes').children)if(a.dataset.mode===mode)a.setAttribute('aria-current','page');
  if(test){document.body.classList.add('test');$('mode-switch').href='/';set('mode-switch','Return to Senda ↗');}
- for(const id of ['copy','x-share','telegram'])$(id).hidden=!shareAllowed;
+ $('copy').hidden=!shareAllowed;
+ for(const id of ['x-share','telegram'])$(id).hidden=true;
+ if(shareAllowed&&!socialAllowed)$('copy').textContent='Copy private review link';
  $('download-card').hidden=!exportAllowed;
  $('order-review').hidden=mode!=='live';
  set('close-label',native?'Forecast lock':'Market closes');
@@ -132,6 +135,9 @@ import {walk} from './depth.mjs';
   set('subtitle',m?.subtitle&&m.subtitle!==m.title?m.subtitle:test?'Same research tools. No real money.':native?'Original questions. Make a forecast.':'Browse this venue separately.');
   set('badge',native?'SENDA ORIGINAL · FORECAST ONLY':poly?'POLYMARKET GLOBAL · INDICATIVE':m?(test?'SOLANA DEVNET · TEST TOKENS':available()?'LIVE DATA':'MARKET SNAPSHOT'):(test?'DEVNET LAB':'PRODUCTION MARKET DATA'));
   for(const s of ['yes','no']){$(s).disabled=!m;$(s).setAttribute('aria-pressed','false');$(s).querySelector('b').textContent=available()?money(m[s]):'—';}
+  for(const id of ['x-share','telegram'])$(id).hidden=true;
+  const artwork=m&&(m.art||model.artById?.[m.id]);
+  $('download-card').hidden=!exportAllowed||!artwork;
   if(!m)return;
   set('provenance',m.source+' · '+(available()?'Read ':'Last read ')+new Date(at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'}));
   set('market-close',new Date(m.close).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
@@ -143,9 +149,12 @@ import {walk} from './depth.mjs';
   const src=safe(m.verify,['external-api.kalshi.com','explorer.solana.com','docs.jup.ag','gamma-api.polymarket.com','www.federalreserve.gov','www.bls.gov','www.bea.gov','www.eia.gov','www.nhc.noaa.gov']);
   $('source').hidden=!src;if(src)$('source').href=src;
   $('forecast').hidden=embedded||!m.open;
-  const share=marketUrl(m);
-  $('x-share').href='https://twitter.com/intent/tweet?'+new URLSearchParams({url:share.href,text:m.title});
-  $('telegram').href='https://t.me/share/url?'+new URLSearchParams({url:share.href,text:m.title});
+  if(socialAllowed&&artwork&&model.origin===location.origin){
+   const share=marketUrl(m);
+   $('x-share').href='https://twitter.com/intent/tweet?'+new URLSearchParams({url:share.href,text:m.title});
+   $('telegram').href='https://t.me/share/url?'+new URLSearchParams({url:share.href,text:m.title});
+   for(const id of ['x-share','telegram'])$(id).hidden=false;
+  }
   if(resume){select(resume,{restore:true});return;}
   try{const saved=JSON.parse(localStorage.getItem(key()));if(!embedded&&['yes','no'].includes(saved?.side))select(saved.side,{restore:true});}catch{}
  }
@@ -203,32 +212,22 @@ import {walk} from './depth.mjs';
  $('copy').addEventListener('click',async()=>{
   if(!shareAllowed||!current)return;
   const link=marketUrl(current);
-  try{await navigator.clipboard.writeText(link.href);set('shared','Market link copied.');}
+  try{await navigator.clipboard.writeText(link.href);set('shared',socialAllowed?'Market link copied.':'Private review link copied. Public previews are not enabled.');}
   catch{set('shared',link.href);}
  });
  $('download-card').addEventListener('click',async()=>{
   if(!current||!exportAllowed)return;
-  const m=current,at=observed, fresh=available();
-  const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=630;
-  const c=canvas.getContext('2d');if(!c){set('shared','Image export unavailable.');return;}
-  const backdrop=new Image();backdrop.src='/senda-art.webp';
-  try{await backdrop.decode();}catch{}
-  if(current!==m){set('shared','Market changed; reopen sharing.');return;}
-  c.fillStyle=test?'#101d2b':'#0d1811';c.fillRect(0,0,1200,630);
-  if(backdrop.naturalWidth){c.save();c.globalAlpha=.62;c.drawImage(backdrop,680,8,480,570);c.restore();}
-  const g=c.createLinearGradient(470,0,900,0);g.addColorStop(0,test?'#101d2b':'#0d1811');g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(0,0,900,630);
-  c.fillStyle=test?'#b9dcff':'#c0ff83';c.font='800 30px system-ui';c.fillText('SENDA  /  PREDICT',66,79);
-  c.fillStyle='#f4f7f2';c.font='800 49px system-ui';
-  const lines=[];let line='';
-  for(const word of m.title.split(/\s+/)){const next=line?line+' '+word:word;if(c.measureText(next).width>790&&line){lines.push(line);line=word;}else line=next;}
-  if(line)lines.push(line);
-  for(const [i,l] of lines.slice(0,5).entries())c.fillText(i===4&&lines.length>5?l+'…':l,66,161+i*57,790);
-  c.fillStyle='#b5c2b7';c.font='650 22px system-ui';
-  c.fillText(test?'DEVNET / TEST TOKENS':m.source.toUpperCase()+' / MARKET SNAPSHOT',66,490,820);
-  c.font='750 34px system-ui';c.fillStyle='#c0ff83';
-  if(fresh&&Date.now()-at<75_000&&Date.now()<m.close&&!test&&!native&&!poly)c.fillText('YES '+money(m.yes)+'   /   NO '+money(m.no),66,546,770);
-  c.font='500 20px system-ui';c.fillStyle='#a5b5aa';c.fillText('senda-predict.vercel.app',66,595);
-  canvas.toBlob(blob=>{if(!blob){set('shared','Image export unavailable.');return;}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='senda-predict-'+m.id+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);set('shared','Card exported. Use the market link with the image to keep it interactive.');},'image/png');
+  const m=current,path=m.art||model.artById?.[m.id];
+  if(typeof path!=='string'||!path.startsWith('/api/share-art?'))return;
+  try{
+   const response=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(20_000)});
+   if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))throw Error();
+   const blob=await response.blob();
+   if(current!==m){set('shared','Market changed. Reopen the card to export it.');return;}
+   const u=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=u;a.download='senda-predict-'+m.id+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);
+   set('shared','Market card downloaded.');
+  }catch{set('shared','This market card could not be verified. Refresh and try again.');}
  });
  setInterval(()=>{
   if(reviewDeadline&&Date.now()>=reviewDeadline){reviewDeadline=0;set('review-status','Book snapshot expired. Check the book again.');}

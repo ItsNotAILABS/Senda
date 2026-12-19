@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
 <title>%%TITLE%%</title><meta name="description" content="%%DESCRIPTION%%"><link rel="canonical" href="%%CANONICAL%%">
-<meta property="og:title" content="%%TITLE%%"><meta property="og:description" content="%%DESCRIPTION%%"><meta property="og:image" content="%%IMAGE%%"><meta property="og:url" content="%%CANONICAL%%">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="%%IMAGE%%">
+<meta property="og:title" content="%%TITLE%%"><meta property="og:description" content="%%DESCRIPTION%%">%%IMAGE_TAGS%%<meta property="og:url" content="%%CANONICAL%%">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/style.css"><script id="boot" type="application/json">%%DATA%%</script><script type="module" src="/app.js"></script></head>
 <body><main class="shell">
 <header><a href="/" class="logo"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 30 30"><path d="M4 20 18 5h8L12 20H4Zm1 5 6-6h8l-6 6H5Z" fill="currentColor"/></svg><strong>SENDA <span>PREDICT</span></strong></a><a href="https://senda.pocketnova.app" class="hush">Senda ↗</a></header>
 <nav id="modes" aria-label="Market source"><a data-mode="senda" href="/">Senda</a><a data-mode="live" href="/?mode=live">Kalshi</a><a data-mode="polymarket" href="/?mode=polymarket">Polymarket</a><a data-mode="jupiter" href="/?mode=jupiter">Jupiter</a><a data-mode="devnet" href="/?mode=devnet">Solana Markets · Devnet</a></nav>
 <article class="stage" aria-labelledby="question">
 <div class="hero"><div class="gridlines" aria-hidden="true"></div><div class="art" aria-hidden="true"></div>
-<div class="hero-copy"><p id="kicker" class="kicker">SENDA / MARKET DESK</p><h1 id="question">The market is asking.</h1><p id="subtitle" class="subtitle">Choose a side to investigate.</p><p id="badge" class="badge">LOADING MARKET</p></div></div>
+<div class="hero-copy"><p id="kicker" class="kicker">SENDA / MARKET DESK</p><h1 id="question">%%QUESTION%%</h1><p id="subtitle" class="subtitle">Choose a side to investigate.</p><p id="badge" class="badge">LOADING MARKET</p></div></div>
 <div class="deck"><div class="deck-head"><p id="provenance" role="status">Checking the market source…</p><button type="button" class="ghost" id="refresh">Refresh ↻</button></div>
 <section id="native-workspace" class="native-workspace" hidden aria-labelledby="native-title">
  <div class="panel-title"><div><p class="kicker">SOLANA DEVNET · TEST TOKENS</p><h2 id="native-title">PM-AMM trading desk</h2></div><button class="ghost" type="button" id="native-connect" data-native-busy>Connect Phantom</button></div>

@@ -1,10 +1,10 @@
 import {readMarkets,identity} from './markets.mjs';
 import {MODES,envMode,isExternal,venueScopes} from './venue-policy.mjs';
+import {artPath,marketPath,sharePolicy} from './share-policy.mjs';
 import {readFileSync} from 'node:fs';
 const shell=readFileSync(new URL('../public/shell.html',import.meta.url),'utf8');
 const esc=x=>String(x).replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
-const configured=()=>process.env.SENDA_PREDICT_ORIGIN||'https://senda-predict.vercel.app';
-export async function render(query={},read=readMarkets,scopes=venueScopes){
+export async function render(query={},read=readMarkets,scopes=venueScopes,env=process.env){
  const id=query.market??null, mode=envMode(query.mode,id);
  const bad=!MODES.includes(mode)||(id!==null&&!identity(mode,id));
  const permissions=bad?[]:scopes(mode);
@@ -12,16 +12,18 @@ export async function render(query={},read=readMarkets,scopes=venueScopes){
 
  let data=null;
  if(!bad&&!blocked)try{data=await read(mode,id);}catch{}
- const market=id&&permissions.includes('share')?data?.markets[0]:null;
+ const market=id&&permissions.includes('share')?data?.markets.find(x=>x.id===id):null;
  const title=market?market.title+' | Senda Predict':'Senda Predict | The event-market desk';
- const description=market?(mode==='devnet'?'Devnet · test tokens only. ':mode==='senda'?'Original Senda forecast. No real-money trading. ':'Production market data. ')+market.title:'Original forecasts and independent event-market feeds in one Senda desk.';
- let origin;try{origin=new URL(configured()).origin;}catch{origin='https://senda-predict.vercel.app';}
- const params=new URLSearchParams();
- if(!bad&&mode!=='senda')params.set('mode',mode);
- if(id&&!bad&&(!isExternal(mode)||permissions.includes('share')))params.set('market',id);
- const canonical=origin+'/'+(params.size?'?'+params:'');
- const model=JSON.stringify({mode,id:bad?null:id,bad,blocked,permissions,data}).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
- return shell.replace(/%%(TITLE|DESCRIPTION|IMAGE|CANONICAL|DATA)%%/g,(_,k)=>({TITLE:esc(title),DESCRIPTION:esc(description),IMAGE:origin+'/senda-predict-card.jpg',CANONICAL:esc(canonical),DATA:model})[k]);
+ const description=market?(mode==='devnet'?'Devnet · test tokens only. ':mode==='senda'?'Original Senda forecast. No real-money trading. ':'Market snapshot. ')+market.title:'Original forecasts and independent event-market feeds in one Senda desk.';
+ const {origin,publicSharing}=sharePolicy(env);
+ const path=marketPath(bad?'senda':mode,id&&!bad&&(!isExternal(mode)||permissions.includes('share'))?id:null);
+ const canonical=(origin||'')+path;
+ const art=market&&permissions.includes('export')?artPath(mode,market):null;
+ const previewImage=market?(art?(origin||'')+art:null):(origin||'')+'/senda-predict-card.jpg';
+ const imageTags=previewImage?'<meta property="og:image" content="'+esc(previewImage)+'"><meta name="twitter:image" content="'+esc(previewImage)+'">':'';
+ const artById=Object.fromEntries(permissions.includes('export')?(data?.markets??[]).map(m=>[m.id,artPath(mode,m)]):[]);
+ const model=JSON.stringify({mode,id:bad?null:id,bad,blocked,permissions,data,origin,publicSharing,artById}).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
+ return shell.replace(/%%(TITLE|DESCRIPTION|IMAGE_TAGS|CANONICAL|QUESTION|DATA)%%/g,(_,k)=>({TITLE:esc(title),DESCRIPTION:esc(description),IMAGE_TAGS:imageTags,CANONICAL:esc(canonical),QUESTION:esc(market?.title||'The market is asking.'),DATA:model})[k]);
 }
 export default async function handler(req,res){
  const embed=req.query?.embed==='1'&&venueScopes(envMode(req.query?.mode,req.query?.market)).includes('embed');
