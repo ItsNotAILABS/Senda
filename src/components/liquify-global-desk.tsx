@@ -3,6 +3,7 @@ import {Link} from "@tanstack/react-router";
 import {ArrowRight,Globe2,Search,ShieldCheck,ExternalLink} from "lucide-react";
 import {CyberDexDesk} from "@/components/cyber-dex-desk";
 import {CorridorCard} from "@/components/corridor-card";
+import {LiquifyHistoryPanel} from "@/components/liquify-history-panel";
 import {LiquifyCurve} from "@/components/liquify-curve";
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS,LIQUIFY_PRODUCTS,listMarkets,railsForMarket,classifyPath} from "@/lib/liquify-global.mjs";
 
@@ -27,6 +28,7 @@ export function LiquifyGlobalDesk(){
    <p className="mt-3 max-w-3xl text-sm leading-relaxed text-white/60">Find where token liquidity and money movement actually work. Compare regional market priorities, on-chain payment paths, real routing infrastructure and pending fiat partnerships. Your wallet stays the account.</p>
    <div className="mt-6 grid gap-2 md:grid-cols-4">{LIQUIFY_PRODUCTS.map(x=><Link key={x.id} to={x.path as "/invest"} className={`rounded-xl border p-3 transition hover:border-cyan-300/50 ${x.id==="liquify"?"border-cyan-300/35 bg-cyan-300/10":"border-white/10 bg-white/[.03]"}`}><p className="text-sm font-semibold">{x.name}</p><p className="mt-1 text-[11px] text-white/45">{x.promise}</p></Link>)}</div>
   </section>
+  <LiquifyHistoryPanel />
   <CorridorCard />
   <CyberDexDesk />
   <section className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,.9fr)]">

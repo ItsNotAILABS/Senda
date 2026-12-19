@@ -1,6 +1,6 @@
 # Liquify receipt history
 
-This is an optional account-history surface for the existing Liquify Jupiter V2 submission ledger. It is **not** general wallet history, an executable quote, or authority to repeat an order. Existing signing and submission behavior does not change.
+The signed-in **Recent Liquify receipts** panel on `/liquify` is an optional account-history surface for the existing Liquify Jupiter V2 submission ledger. It is **not** general wallet history, an executable quote, or authority to repeat an order. Existing signing and submission behavior does not change.
 
 - The private list returns the 12 most recent recorded submissions for the signed-in Senda account, including a pending submission whose provider response is unknown. It does not require an old ticket or a fresh wallet signature.
 - Recheck uses the selected, account-scoped ledger ID and that row's exact signature. It verifies the configured Solana mainnet RPC before reading chain status. Only independently corroborated status/finality and exact wallet SPL settlement qualify as new evidence. A stale terminal row that cannot be corroborated remains a recorded state, not proof to retry.
