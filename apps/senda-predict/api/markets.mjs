@@ -1,0 +1,90 @@
+const K='https://external-api.kalshi.com/trade-api/v2';
+const D='https://call-for-wallets.vercel.app/api/arena';
+const J='https://api.jup.ag/prediction/v1';
+const PROGRAM='GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y';
+const MINT='3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ';
+const ADDRESS=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const TICKER=/^[A-Z0-9][A-Z0-9_.-]{1,119}$/;
+const JID=/^[A-Za-z0-9][A-Za-z0-9_.:-]{1,179}$/;
+export function identity(mode,id){
+ return typeof id==='string'&&id.length<182&&(mode==='live'?TICKER.test(id):mode==='jupiter'?JID.test(id):mode==='devnet'?ADDRESS.test(id):false);
+}
+const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
+const price=x=>typeof x==='string'&&/^(0|1)(\.\d{1,6})?$/.test(x)&&Number(x)>0&&Number(x)<=1?Number(x):null;
+const micro=x=>Number.isSafeInteger(x)&&x>0&&x<=1e6?x/1e6:null;
+const time=x=>Number.isFinite(x)&&x>0&&x<8_640_000_000_000_000?x:null;
+export function normalize(mode,r,now=Date.now()){
+ if(!r||typeof r!=='object')return null;
+ if(mode==='live'){
+  if(!identity(mode,r.ticker)||!identity(mode,r.event_ticker)||r.market_type!=='binary'||r.mve_collection_ticker)return null;
+  const close=time(Date.parse(r.close_time)), title=clean(r.title,220)||clean(r.yes_sub_title,220);
+  if(!close||!title)return null;
+  const open=r.status==='active'&&close>now;
+  return {id:r.ticker,title,subtitle:clean(r.yes_sub_title,150),close,open,result:['yes','no'].includes(r.result)?r.result:null,
+    yes:open?price(r.yes_ask_dollars):null,no:open?price(r.no_ask_dollars):null,rules:[clean(r.rules_primary,4000),clean(r.rules_secondary,4000)].filter(Boolean),
+    source:'Kalshi',venue:'https://kalshi.com/markets/'+r.event_ticker.toLowerCase(),verify:K+'/markets/'+r.ticker,
+    activity:Math.max(0,Number(r.volume_24h_fp)||0)};
+ }
+ if(mode==='jupiter'){
+  if(!identity(mode,r.marketId)||!['polymarket','kalshi'].includes(r.provider))return null;
+  const title=clean(r.title??r.eventTitle,220),close=time(Number(r.closeTime)*1000);
+  if(!title||!close)return null;
+  const open=r.status==='open'&&close>now;
+  return {id:r.marketId,title,subtitle:clean(r.eventTitle,150),close,open,result:['yes','no'].includes(r.result)?r.result:null,
+   yes:open?micro(r.pricing?.buyYesPriceUsd):null,no:open?micro(r.pricing?.buyNoPriceUsd):null,rules:[clean(r.rulesPrimary,4000),clean(r.rulesSecondary,4000)].filter(Boolean),
+   source:'Jupiter · '+(r.provider==='kalshi'?'Kalshi (legacy)':'Polymarket'),venue:r.provider==='kalshi'?null:'https://jup.ag/prediction',verify:'https://docs.jup.ag/user-docs/trade/predict',activity:0};
+ }
+ if(!identity(mode,r.address))return null;
+ const title=clean(r.name,220),close=time(r.endTs*1000);
+ if(!title||!close)return null;
+ return {id:r.address,title,subtitle:'Predict PM-AMM',close,open:r.resolved===false&&close>now,result:null,yes:null,no:null,rules:[],
+   source:'Predict PM-AMM · Solana devnet',venue:'https://call-for-wallets.vercel.app/arena?market='+r.address,
+   verify:'https://explorer.solana.com/address/'+r.address+'?cluster=devnet',activity:0};
+}
+async function get(fetcher,url,headers={}){
+ const response=await fetcher(url,{headers:{accept:'application/json',...headers},signal:AbortSignal.timeout(8500),redirect:'error'});
+ if(!response.ok)throw Object.assign(new Error('Provider unavailable'),{status:response.status});
+ return response.json();
+}
+export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUPITER_API_KEY||process.env.JUP_API_KEY}={}){
+ const running=new Map(), cache=new Map();
+ return async function markets(mode,id){
+  if(!['live','devnet','jupiter'].includes(mode)||(id!==null&&!identity(mode,id)))throw Object.assign(new Error('Invalid market'),{status:400});
+  const k=mode+':'+(id||''), prior=cache.get(k);
+  if(prior&&now()-prior.observedAt<20_000&&prior.markets.every(m=>!m.open||m.close>now()))return prior;
+  if(running.has(k))return running.get(k);
+  const task=(async()=>{
+   let raw;
+   if(mode==='live'){
+    const j=await get(fetcher,id?K+'/markets/'+encodeURIComponent(id):K+'/markets?limit=150&status=open&mve_filter=exclude');
+    raw=id?[j.market]:j.markets;
+   }else if(mode==='jupiter'){
+    const token=key();
+    const j=await get(fetcher,id?J+'/markets/'+encodeURIComponent(id):J+'/events?includeMarkets=true&start=0&end=30',token?{'x-api-key':token}:{});
+    raw=id?[j]:j.data?.flatMap(ev=>Array.isArray(ev.markets)?ev.markets.map(m=>({...m,eventTitle:ev.metadata?.title,closeTime:m.closeTime??(Date.parse(ev.metadata?.closeTime)/1000)})):[]);
+   }else{
+    const j=await get(fetcher,id?D+'?op=market&market='+id:D+'?op=markets');
+    if(j.network!=='devnet'||j.program!==PROGRAM||(id&&j.collateralMint!==MINT))throw Error('Unexpected test network');
+    raw=id?[j.market]:j.markets;
+   }
+   if(!Array.isArray(raw))throw Error('Invalid provider response');
+   const t=now(),unique=new Map();
+   for(const m of raw.map(r=>normalize(mode,r,t)))if(m&&(id?m.id===id:m.open))unique.set(m.id,m);
+   const rows=[...unique.values()].sort((a,b)=>b.activity-a.activity||a.close-b.close).slice(0,40);
+   if(id&&!rows.length)throw Object.assign(new Error('Contract was not verified'),{status:404});
+   const out={mode,observedAt:t,markets:rows};
+   if(cache.size>=72)cache.delete(cache.keys().next().value);
+   cache.set(k,out);return out;
+  })();
+  running.set(k,task);
+  try{return await task;}finally{running.delete(k);}
+ };
+}
+export const readMarkets=createReader();
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
+ if(req.method!=='GET')return res.status(405).json({error:'Read only'});
+ const id=req.query?.market??null,mode=req.query?.mode??'live';
+ try{const j=await readMarkets(mode,id);res.setHeader('Cache-Control','public, max-age=0, s-maxage=15, must-revalidate');return res.json(j);}
+ catch(e){return res.status([400,404].includes(e.status)?e.status:503).json({error:e.status===400?'Invalid market identifier':e.status===404?'Contract unavailable':'Market source unavailable'});}
+}
