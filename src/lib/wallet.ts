@@ -444,6 +444,7 @@ export function burnMasked(w: Wallet, token: string): Wallet {
 }
 
 export function fundMasked(w: Wallet, amount: number, token: string): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   if (!w.methods.some((m) => m.kind === "masked" && m.token === token)) {
     return { error: "That one-time card is already used." };
   }
@@ -647,6 +648,7 @@ export function withdraw(w: Wallet, amount: number, ccy: Ccy = "USD"): Wallet | 
 }
 
 export function releaseToWallet(w: Wallet, amount: number, label: string): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   const amt = roundCcy(amount, "USD");
   if (!(amt > 0)) return { error: "Enter an amount." };
   if ((w.balances.USD || 0) < amt) return { error: "Not enough Senda cash." };
@@ -708,7 +710,8 @@ export function sendTo(
   });
 }
 
-export function receiveFrom(w: Wallet, amount: number, ccy: Ccy, from: string, note: string): Wallet {
+export function receiveFrom(w: Wallet, amount: number, ccy: Ccy, from: string, note: string): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   const amt = roundCcy(amount, ccy);
   const next = {
     ...ensureOpened(w, ccy),
@@ -865,6 +868,7 @@ export function setCardLimit(w: Wallet, cardId: string, dailyLimit: number): Wal
 }
 
 export function moveToPocket(w: Wallet, pocketId: string, amount: number): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   const amt = roundCcy(amount, "USD");
   if (!(amt > 0)) return { error: "Enter an amount." };
   if (w.balances.USD < amt) return { error: "Not enough USD." };
@@ -876,6 +880,7 @@ export function moveToPocket(w: Wallet, pocketId: string, amount: number): Walle
 }
 
 export function investDebit(w: Wallet, amount: number, name: string): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   const amt = roundCcy(amount, "USD");
   if (!(amt > 0)) return { error: "Enter an amount." };
   const rail: Ccy = w.balances.USD >= amt ? "USD" : w.balances.USDC >= amt ? "USDC" : "USD";
@@ -895,7 +900,8 @@ export function investDebit(w: Wallet, amount: number, name: string): Wallet | {
   });
 }
 
-export function investCredit(w: Wallet, amount: number, name: string): Wallet {
+export function investCredit(w: Wallet, amount: number, name: string): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   const amt = roundCcy(amount, "USD");
   const next = {
     ...w,
@@ -968,6 +974,7 @@ export function buyCover(
   w: Wallet,
   plan: { id: string; title: string; premium: number; cover: number; term: string },
 ): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   const amt = roundCcy(plan.premium, "USD");
   if (w.balances.USD < amt) return { error: "Not enough USD." };
   const until = new Date(Date.now() + 30 * 86_400_000).toISOString();
@@ -1047,7 +1054,8 @@ export function playStake(w: Wallet, amount: number, note: string): Wallet | { e
   });
 }
 
-export function playWin(w: Wallet, amount: number, note: string): Wallet {
+export function playWin(w: Wallet, amount: number, note: string): Wallet | { error: string } {
+  if (!localPaperLedgerAllowed()) return { error: UNSETTLED_PAYMENT_MESSAGE };
   const amt = roundCcy(amount, "USD");
   const next = { ...w, balances: { ...w.balances, USD: roundCcy(w.balances.USD + amt, "USD") } };
   return pushTx(next, {
