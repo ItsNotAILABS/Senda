@@ -10,6 +10,7 @@ import {createHash} from "node:crypto";
 import {authMiddleware} from "@/lib/auth/middleware";
 import {getSql} from "@/lib/db";
 import {assertIntent,assertOrder,hashBytes,makeTicket,readTicket,chainOutcome,providerOutcome} from "@/lib/liquify-execution-core.mjs";
+import {findReceiptForSubject,listReceiptHistory,readReceiptHistoryEvidence,receiptHistoryEnabled} from "@/lib/liquify-history-store.mjs";
 import {reconcileLiquifySettlement,assessObservedMinimum} from "@/lib/liquify-settlement.mjs";
 const mint=z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
 const raw=z.string().regex(/^[1-9][0-9]{0,19}$/);
@@ -18,6 +19,8 @@ const intent=z.object({owner:mint,inputMint:mint,outputMint:mint,amount:raw,
 const execution=z.object({ticket:z.string().min(20).max(4000),
  signedTransaction:z.string().min(100).max(150000)});
 const receiptInput=z.object({ticket:z.string().min(20).max(4000)});
+const receiptHistoryInput=z.object({}).strict();
+const receiptByIdInput=z.object({requestId:z.string().regex(/^[A-Za-z0-9_.:-]{8,150}$/)}).strict();
 type Receipt={status:"pending"|"confirmed"|"finalized"|"failed";signature:string;slot:number|null;
  router:string;providerState:string;inputMint:string;outputMint:string;inputRaw:string;
  quotedOutputRaw:string;providerOutputRaw:string|null;network:"mainnet-beta";observedAt:string;
@@ -92,7 +95,7 @@ async function rpc(method:string,params:unknown[]){
  if(obj.error||!("result" in obj))throw Error("Solana RPC returned no confirmed evidence");
  return obj.result;
 }
-async function observeReceipt(userId:string,requestId:string):Promise<Receipt>{
+async function observeReceipt(userId:string,requestId:string,{historyRecheck=false}={}):Promise<Receipt>{
  const sql=await getSql();
  const rows=await sql.query<{
   owner:string;signature:string;status:Receipt["status"];slot:number|string|null;
@@ -104,10 +107,13 @@ async function observeReceipt(userId:string,requestId:string):Promise<Receipt>{
  [requestId,userId]);
  const entry=rows[0];
  if(!entry)throw Error("No receipt for this account and order");
+ const historyEvidence=historyRecheck?await readReceiptHistoryEvidence(rpc,{
+  request_id:requestId,signature:entry.signature,status:entry.status,slot:entry.slot
+ }):null;
  let status=entry.status,slot=entry.slot==null?null:Number(entry.slot);
  if(status!=="finalized"&&status!=="failed"){
   try{
-   const result=await rpc("getSignatureStatuses",[[entry.signature],{searchTransactionHistory:true}]) as {value?:Array<{err:unknown;confirmationStatus?:string|null;slot:number}|null>};
+   const result=historyEvidence??await rpc("getSignatureStatuses",[[entry.signature],{searchTransactionHistory:true}]) as {value?:Array<{err:unknown;confirmationStatus?:string|null;slot:number}|null>};
    if(Array.isArray(result?.value)&&result.value.length===1){
     const next=chainOutcome(result.value[0]);
     if(next.status!=="pending"&&(next.status==="failed"||next.status==="finalized"||status==="pending")){
@@ -243,4 +249,31 @@ export const getLiquifyExecutionReceipt=createServerFn({method:"POST"})
   if(!receiptEnabled())throw Error("Receipt recovery is not configured");
   const bound=readTicket(data.ticket,secret(),context.userId,{lookup:true});
   return observeReceipt(context.userId,bound.requestId);
+ });
+
+
+// These two endpoints never prepare, sign, execute or retry a Jupiter order.
+async function markHistoryPrivate(){
+ const {setResponseHeader}=await import("@tanstack/react-start/server");
+ setResponseHeader("Cache-Control","private, no-store");
+}
+export const listLiquifyExecutionHistory=createServerFn({method:"POST"})
+ .middleware([authMiddleware])
+ .validator((input:unknown)=>receiptHistoryInput.parse(input))
+ .handler(async({context})=>{
+  await markHistoryPrivate();
+  if(!receiptHistoryEnabled(process.env))return {available:false,rows:[]};
+  const sql=await getSql();
+  return {available:true,rows:await listReceiptHistory(sql.query,context.userId)};
+ });
+export const recheckLiquifyExecutionHistory=createServerFn({method:"POST"})
+ .middleware([authMiddleware])
+ .validator((input:unknown)=>receiptByIdInput.parse(input))
+ .handler(async({context,data}):Promise<Receipt>=>{
+  await markHistoryPrivate();
+  if(!receiptHistoryEnabled(process.env)||!process.env.SENDA_SOLANA_RPC_URL?.trim())
+   throw Error("Receipt recheck is unavailable");
+  const sql=await getSql();
+  await findReceiptForSubject(sql.query,context.userId,data.requestId);
+  return observeReceipt(context.userId,data.requestId,{historyRecheck:true});
  });
