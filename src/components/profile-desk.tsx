@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { WalletLedger } from "@/components/wallet-ledger";
 import { BadgeBoard } from "@/components/badge-board";
+import { ProfileMotion } from "@/components/profile-motion";
 import { PayQr } from "@/components/pay-qr";
 import { keptBears } from "@/lib/bear-book";
 import { openBearer } from "@/lib/bear-link";
@@ -33,12 +34,11 @@ export function ProfileDesk() {
   useEffect(() => {
     setBears(keptBears(owner));
   }, [owner]);
+  const activeBadge = badge || "/markets/long.jpg";
   return (
     <main className="space-y-3 px-3 py-3 lg:px-4">
       <header className="flex items-start gap-3">
-        <span className="size-12 shrink-0 overflow-hidden rounded-2xl bg-white">
-          <img src={badge || "/markets/long.jpg"} alt="" className="size-full object-cover" />
-        </span>
+        <ProfileMotion key={activeBadge} badge={activeBadge} />
         <div>
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</p>
           <h1 className="text-3xl tracking-tight">{name}</h1>

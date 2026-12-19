@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FLOOR_STICKERS, HOUSE_BADGES, readKit, writeKit, type ProfileKit } from "@/lib/profile-kit";
 import { cn } from "@/lib/utils";
+import { PROFILE_MOTIONS } from "@/lib/profile-motion";
 
 /** Profile picture, house badges, a sticker for the next swap, and one the person makes. */
 export function BadgeBoard() {
@@ -45,6 +46,27 @@ export function BadgeBoard() {
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Badge</p>
           <h2 className="text-lg font-semibold">The picture on this profile</h2>
         </div>
+      </div>
+      <div className="mt-4">
+        <p className="text-xs font-semibold text-white/75">Motion portraits</p>
+        <div className="mt-2 grid grid-cols-3 gap-2" aria-label="Motion portraits">
+          {PROFILE_MOTIONS.map((motion) => (
+            <button
+              key={motion.id}
+              type="button"
+              aria-pressed={kit.badge === motion.poster}
+              onClick={() => save({ ...kit, badge: motion.poster })}
+              className={cn(
+                "min-w-0 overflow-hidden rounded-xl border text-left focus-visible:outline-2 focus-visible:outline-offset-2",
+                kit.badge === motion.poster ? "border-[#d7e36a]" : "border-white/15",
+              )}
+            >
+              <img src={motion.poster} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+              <span className="block px-2 py-2 text-xs font-semibold">{motion.name}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-white/55">Saved on this device. Tap Play on your profile to see it move.</p>
       </div>
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
         {options.map((row) => (
