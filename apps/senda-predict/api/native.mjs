@@ -60,9 +60,10 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
   const close=Number(m.endTs.toString())*1000,start=Number(m.startTs.toString())*1000;
   if(!Number.isSafeInteger(close)||close<=0||!Number.isSafeInteger(start)||start>=close||!title)return null;
   const open=!m.resolved&&start<=clock()&&clock()<close;
-  const yes=Number(m.reserveYes?.toString()),no=Number(m.reserveNo?.toString());
+  // All three on-chain curve quantities use I80F48, not token integer units.
+  const yes=m.reserveYes?i80f48ToNumber(m.reserveYes):0,no=m.reserveNo?i80f48ToNumber(m.reserveNo):0;
   let mark=null;
-  if(open&&Number.isSafeInteger(yes)&&Number.isSafeInteger(no)&&yes>0&&no>0&&m.lZero){
+  if(open&&Number.isFinite(yes)&&Number.isFinite(no)&&yes>0&&no>0&&m.lZero){
    const l=i80f48ToNumber(m.lZero)*Math.sqrt((close-clock())/(close-start));
    if(l>0&&Number.isFinite(l)){const p=priceFromReserves(yes,no,l);if(p>=0&&p<=1)mark=p;}
   }
@@ -78,19 +79,30 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
  }
  async function directory(){
   if(dir&&clock()<dirUntil)return dir;
-  // IDL layout: 8-byte discriminator + authority pubkey + u64 marketId = collateral offset 48.
-  // Filter by mint at the RPC; scanning every market on the shared program is neither safe nor necessary.
-  const accounts=await connection.getProgramAccounts(pk,{commitment:'finalized',filters:[
-   {dataSize:443},{memcmp:{offset:48,bytes:MINT}}
-  ]});
-  if(!Array.isArray(accounts)||accounts.length>4000)throw fail(503,'Market directory exceeds verified bounds');
-  const rows=[];
+  // Pinned IDL offsets: collateral mint at 48; start/end timestamps at 176–191.
+  // Request only the timestamp slice, bound hydration and verify each complete account.
+  const accounts=await connection.getProgramAccounts(pk,{commitment:'finalized',
+   dataSlice:{offset:176,length:16},filters:[{dataSize:443},{memcmp:{offset:48,bytes:MINT}}]
+  });
+  if(!Array.isArray(accounts)||accounts.length>60_000)throw fail(503,'Market index exceeds verified bounds');
+  const now=clock(),recent=[],open=[];
   for(const {pubkey,account} of accounts){
-   if(account.executable||!same(account.owner,pk)||account.data.length!==443)continue;
-   let state;
-   try{state=client.program.coder.accounts.decode('market',account.data);}catch{continue;}
-   if(!same(state.collateralMint,mint))continue;
-   const row=marketData(pubkey,state);if(row)rows.push(row);
+   if(account.executable||!same(account.owner,pk)||account.data.length!==16)continue;
+   const start=Number(account.data.readBigInt64LE(0))*1000,close=Number(account.data.readBigInt64LE(8))*1000;
+   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(close)||close<=start)continue;
+   (start<=now&&now<close?open:recent).push({pubkey,close});
+  }
+  open.sort((a,b)=>a.close-b.close);recent.sort((a,b)=>b.close-a.close);
+  const pinned=accounts.find(x=>x.pubkey.toBase58()==='JQZ278vorEvGgpneaGKseJSaQ6THUwxWzWurz1oPK4c');
+  const keys=[...new Map([...(pinned?[pinned]:[]),...open.slice(0,70),...recent.slice(0,29)].map(({pubkey})=>[pubkey.toBase58(),pubkey])).values()];
+  const full=keys.length?await connection.getMultipleAccountsInfo(keys,'finalized'):[];
+  const rows=[];
+  for(const [i,info] of full.entries()){
+   if(!info||info.executable||!same(info.owner,pk)||info.data.length!==443)continue;
+   let decoded;
+   try{decoded=client.program.coder.accounts.decode('market',info.data);}catch{continue;}
+   if(!same(decoded.collateralMint,mint))continue;
+   const row=marketData(keys[i],decoded);if(row)rows.push(row);
   }
   dirUntil=clock()+15000;dir=rows.sort((a,b)=>Number(b.open)-Number(a.open)||b.close-a.close);
   return dir;
@@ -175,7 +187,19 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
   const path=routeAccounts(q.action,m.summary.winning);
   if(!path||!actions.includes(q.action))throw fail(400,'Invalid receipt action');
   const tx=await connection.getTransaction(q.signature,{commitment:'finalized',maxSupportedTransactionVersion:0});
-  if(!tx)return {status:'pending',network:'devnet',signature:q.signature};
+  if(!tx){
+   // Expiry is only advisory until chain status and finalized blockheight agree.
+   // Do not turn a transient read failure into permission to resend.
+   if(Number.isSafeInteger(q.lastValidBlockHeight)&&q.lastValidBlockHeight>0){
+    const status=await connection.getSignatureStatuses([q.signature],{searchTransactionHistory:true});
+    if(status.value[0]?.err)return {status:'failed',network:'devnet',signature:q.signature};
+    if(status.value[0]===null&&await connection.getBlockHeight('finalized')>q.lastValidBlockHeight){
+     const valid=await connection.isBlockhashValid(address(q.blockhash).toBase58(),{commitment:'finalized'});
+     if(valid.value===false)return {status:'expired',network:'devnet',signature:q.signature};
+    }
+   }
+   return {status:'pending',network:'devnet',signature:q.signature};
+  }
   const expected=await buildOrder(wallet,m,q.action,amount,minimum,tx.transaction.message.recentBlockhash);
   const expectedMsg=expected.compileMessage().serialize();
   if(tx.transaction.signatures[0]!==q.signature||!Buffer.from(tx.transaction.message.serialize()).equals(expectedMsg))throw fail(409,'Receipt does not match the exact wallet, market and order');

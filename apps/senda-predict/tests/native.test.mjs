@@ -21,15 +21,18 @@ function token(i,amount){
  return {data:b,owner:TOKEN_PROGRAM_ID,lamports:2039280,executable:false,rentEpoch:0};
 }
 const opts=(over={})=>{
- const decoded={name:Buffer.from('Will SOL cross the test target?'),authority,collateralMint:mint,startTs:clock/1000-100,endTs:clock/1000+1000,resolved:false,winningSide:0};
+ const fixed=n=>new (require('@anchor-lang/core').BN)((BigInt(n)<<48n).toString());
+ const decoded={reserveYes:fixed(120000000),reserveNo:fixed(90000000),lZero:fixed(15000000),name:Buffer.from('Will SOL cross the test target?'),authority,collateralMint:mint,startTs:clock/1000-100,endTs:clock/1000+1000,resolved:false,winningSide:0};
  let sent=null;
  const raw=[5000000n,1200000n,0n],buy=[4000000n,2800000n,0n],sell=[5500000n,800000n,0n];
  const conn={
   getGenesisHash:async()=>GENESIS,getProgramAccounts:async(program,config)=>{
    assert.equal(program.toBase58(),PROGRAM);
    assert.deepEqual(config.filters,[{dataSize:443},{memcmp:{offset:48,bytes:MINT}}]);
-   return [{pubkey:market,account:{owner:program,data:Buffer.alloc(443)}}];
-  },getAccountInfo:async()=>({owner:program,data:Buffer.alloc(443)}),
+   assert.deepEqual(config.dataSlice,{offset:176,length:16});
+   const time=Buffer.alloc(16);time.writeBigInt64LE(BigInt(decoded.startTs),0);time.writeBigInt64LE(BigInt(decoded.endTs),8);
+   return [{pubkey:market,account:{owner:program,data:time}}];
+  },getMultipleAccountsInfo:async keys=>keys.map(()=>({owner:program,data:Buffer.alloc(443)})),getAccountInfo:async()=>({owner:program,data:Buffer.alloc(443)}),
   getMultipleAccountsInfoAndContext:async()=>({value:raw.map((v,i)=>token(i,v)),context:{slot:90}}),
   getBalance:async()=>1000000000,getLatestBlockhashAndContext:async()=>({context:{slot:91},value:{blockhash:authority.toBase58(),lastValidBlockHeight:200}}),
   getFeeForMessage:async()=>({value:5000}),getMinimumBalanceForRentExemption:async()=>2039280,
@@ -71,6 +74,7 @@ test('Directory and finalized position are wallet and mint scoped',async()=>{
  const catalog=await native('GET','catalog');
  assert.equal(catalog.program,PROGRAM);assert.equal(catalog.collateralMint,MINT);
  assert.equal(catalog.markets[0].id,market.toBase58());
+ assert.ok(catalog.markets[0].mark>0&&catalog.markets[0].mark<1);
  const p=await native('GET','position',req());
  assert.deepEqual(p.balances,['5000000','1200000','0']);assert.equal(p.slot,90);
 });

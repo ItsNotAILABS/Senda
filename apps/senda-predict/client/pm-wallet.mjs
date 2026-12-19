@@ -188,8 +188,8 @@ export function mountWallet(){
    }catch{}
    loadHistory();showPending(null);$('native-explorer').href=r.explorer;$('native-explorer').hidden=false;
    await reload();
-  }else if(r.status==='failed'){
-   text('native-status','The chain reports failure. No position changes were certified.');
+  }else if(r.status==='failed'||r.status==='expired'){
+   text('native-status',r.status==='expired'?'The blockhash expired and Devnet has no signature record. Start a fresh review if needed.':'The chain reports failure. No position changes were certified.');
    try{localStorage.setItem(storage(),JSON.stringify({...p,...r}));}catch{}
    showPending(null);
   }else text('native-status',r.status==='pending'?'Waiting for finality. Check this signature again; don’t resend.':'The chain did not prove the expected token changes. Keep this signature for reconciliation.');
@@ -213,7 +213,7 @@ export function mountWallet(){
    let num=0n,signature='';for(const b of fingerprint)num=(num<<8n)+BigInt(b);
    while(num>0n){signature=alphabet[Number(num%58n)]+signature;num/=58n;}
    for(const b of fingerprint){if(b!==0)break;signature='1'+signature;}
-   const record={wallet:w,market:m,action:q.action,amount:q.amount,minimum:q.minimum,signature,status:'unknown'};
+   const record={wallet:w,market:m,action:q.action,amount:q.amount,minimum:q.minimum,blockhash:q.blockhash,lastValidBlockHeight:q.lastValidBlockHeight,signature,status:'unknown'};
    const storeKey=storage();
    try{localStorage.setItem(storeKey,JSON.stringify(record));}catch{throw Error('Browser recovery storage is unavailable; nothing was submitted.');}
    showPending(record);clear();
