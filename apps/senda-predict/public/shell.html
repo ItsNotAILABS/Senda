@@ -18,9 +18,31 @@
  <a class="ghost" id="native-phantom-browse" hidden rel="noreferrer">Open this Devnet market in Phantom ↗</a>
  <div class="result-grid"><div><small>Test collateral</small><output id="native-collateral">—</output></div><div><small>YES held</small><output id="native-yes-balance">—</output></div><div><small>NO held</small><output id="native-no-balance">—</output></div></div>
  <div class="native-line"><small id="native-net-sol">—</small><small id="native-market-status">—</small><small id="native-snapshot">—</small><button class="ghost" type="button" id="native-sync" disabled>Refresh wallet ↻</button></div>
- <div class="plan-inputs native-inputs"><label for="native-action">Order<select id="native-action" data-native-busy><option value="buy" id="native-buy-option">Buy</option><option value="sell" id="native-sell-option">Sell / partial exit</option><option value="claim" id="native-claim-option">Claim winning units</option></select></label><label for="native-side">Outcome<select id="native-side" data-native-busy><option value="yes">YES</option><option value="no">NO</option></select></label><label for="native-size">Amount in test units<input id="native-size" placeholder="1.00" inputmode="decimal" data-native-busy></label></div>
+ <div class="plan-inputs native-inputs"><label for="native-action">Order<select id="native-action" data-native-busy><option value="buy" id="native-buy-option">Buy</option><option value="sell" id="native-sell-option">Sell / partial exit</option><option value="claim" id="native-claim-option">Claim winning units</option></select></label><label for="native-side">Outcome<select id="native-side" data-native-busy><option value="yes">YES</option><option value="no">NO</option></select></label><label for="native-size"><span id="native-size-label">Amount (mUSDC)</span><input id="native-size" placeholder="1.00" inputmode="decimal" autocomplete="off" aria-describedby="native-size-hint" data-native-busy></label></div>
+ <p class="muted" id="native-size-hint">Enter an amount. Output is calculated after an unsigned Devnet simulation.</p>
  <div class="actions"><button type="button" data-native-size="25" data-native-busy>25% held</button><button type="button" data-native-size="50" data-native-busy>50% held</button><button type="button" data-native-size="100" data-native-busy>100% held</button><button class="ghost" id="native-quote" type="button" disabled>Review Devnet order</button></div>
- <div id="native-review" class="trade-review" hidden><strong id="native-review-text"></strong><p id="native-review-fee" class="muted"></p><button class="ghost" type="button" id="native-confirm" disabled>Sign &amp; submit on Devnet</button></div>
+ <section id="native-review" class="trade-review native-review-card" aria-labelledby="native-review-title" hidden>
+  <div class="native-review-head">
+   <div><p class="kicker">UNSIGNED · SOLANA DEVNET</p><h3 id="native-review-title">Order review</h3></div>
+   <span id="native-review-expiry" class="native-review-expiry" aria-live="off"></span>
+  </div>
+  <div class="result-grid native-quote-grid">
+   <div><small id="native-review-input-label">Input</small><output id="native-review-input"></output></div>
+   <div><small id="native-review-output-label">Estimated output</small><output id="native-review-output"></output></div>
+   <div><small id="native-review-minimum-label">Minimum accepted by transaction</small><output id="native-review-minimum"></output></div>
+  </div>
+  <div id="native-review-settlement" hidden>
+   <h4>Held to resolution</h4>
+   <div class="result-grid native-quote-grid">
+    <div><small id="native-review-win-label"></small><output id="native-review-win"></output><small id="native-review-win-net"></small></div>
+    <div><small>Winner, if filled at minimum</small><output id="native-review-win-min"></output><small id="native-review-win-min-net"></small></div>
+    <div><small id="native-review-loss-label"></small><output id="native-review-loss"></output><small id="native-review-loss-net"></small></div>
+   </div>
+  </div>
+  <p id="native-review-note" class="muted"></p><p id="native-review-fee" class="muted"></p>
+  <p id="native-review-evidence" class="muted"></p>
+  <button class="ghost" type="button" id="native-confirm" disabled>Sign &amp; submit on Devnet</button>
+ </section>
  <p id="native-status" class="muted" role="status">Connect a wallet to review an order.</p>
  <div class="actions"><button type="button" class="ghost" id="native-check" disabled>Check pending receipt</button><a id="native-explorer" target="_blank" rel="noopener noreferrer" hidden>View Devnet receipt ↗</a></div>
  <details class="native-portfolio"><summary>Wallet positions across markets</summary><p id="native-portfolio-status" class="muted">Connect to load finalized positions.</p><div id="native-portfolio"></div><form id="native-recover" class="actions"><label for="native-recover-address">Find an older position <input id="native-recover-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Solana market address" maxlength="44" required></label><button type="submit" class="ghost">Open market</button></form></details>

@@ -5,7 +5,8 @@ import {Connection,Keypair,PublicKey,Transaction,SystemProgram} from '@solana/we
 import {AccountLayout,TOKEN_PROGRAM_ID,getAssociatedTokenAddressSync} from '@solana/spl-token';
 import {createNative,PROGRAM,MINT,GENESIS,routeAccounts,reconcile} from '../api/native.mjs';
 import {createReader} from '../api/markets.mjs';
-import {exact,knownMarketIds} from '../client/pm-wallet.mjs';
+import {exact,knownMarketIds,mountWallet} from '../client/pm-wallet.mjs';
+import {readFile} from 'node:fs/promises';
 const require=createRequire(import.meta.url);
 const {PmAmmClient}=require('@pm-amm/sdk');
 const clock=Date.parse('2026-12-19T14:55:00Z');
@@ -41,8 +42,11 @@ const opts=(over={})=>{
    assert.equal(config.minContextSlot,91);
    assert.deepEqual(config.accounts.addresses,atas.map(a=>a.toBase58()));
    const msg=Transaction.populate(v.message);
-   const direction=msg.instructions.at(-1).data[8];
-   return {value:{err:null,accounts:(direction===2?sell:buy).map((v,i)=>({...token(i,v),data:[token(i,v).data.toString('base64'),'base64'],owner:TOKEN_PROGRAM_ID.toBase58()}))}};
+   const instruction=msg.instructions.at(-1).data;
+   const direction=instruction[8];
+   const claim=instruction.length===16, claimAmount=claim?instruction.readBigUInt64LE(8):0n;
+   const result=claim?[raw[0]+claimAmount,raw[1]-claimAmount,raw[2]]:direction===2?sell:buy;
+   return {context:{slot:92},value:{err:null,accounts:result.map((v,i)=>({...token(i,v),data:[token(i,v).data.toString('base64'),'base64'],owner:TOKEN_PROGRAM_ID.toBase58()}))}};
   },
   sendRawTransaction:async (buf,opt)=>{
    assert.equal(opt.skipPreflight,false);assert.equal(opt.maxRetries,0);
@@ -81,7 +85,7 @@ test('Directory and finalized position are wallet and mint scoped',async()=>{
 test('SDK buy review has min output, blocks changed terms, and verifies wallet token deltas after finality',async()=>{
  const {native}=opts();
  const q=await native('POST','quote',{},req());
- assert.equal(q.expected,'1600000');assert.equal(q.minimum,'1584000');
+ assert.equal(q.expected,'1600000');assert.equal(q.balanceSlot,90);assert.equal(q.simulationSlot,92);assert.equal(q.minimum,'1584000');
  assert.equal(q.sourceMint,MINT);assert.equal(q.destinationMint,mints[1].toBase58());
  assert.ok(exact(q,req().wallet,req().market,q.minimum,q.amount,q.action,authority.toBase58()));
  assert.throws(()=>exact({...q,minimum:'1'},req().wallet,req().market,'1',q.amount,q.action,authority.toBase58()),/minimum/);
@@ -151,4 +155,100 @@ test('Receipts and pending records recover only canonical market addresses scope
  assert.deepEqual(knownMarketIds(storage,who),[other,id]);
  assert.deepEqual(knownMarketIds(storage,who,id),[id,other]);
  assert.deepEqual(knownMarketIds(storage,other),[]);
+});
+
+
+test('An unsigned review refuses simulations with stale or missing context slots',async()=>{
+ const noAccount={value:{err:null,accounts:[null,null,null]}};
+ for(const invalid of [noAccount,{...noAccount,context:{slot:90}}]){
+  const {native}=opts({simulateTransaction:async()=>invalid,sendRawTransaction:async()=>assert.fail('No broadcast')});
+  await assert.rejects(native('POST','quote',{},req()),/fresh Devnet snapshot/);
+ }
+});
+test('Unsigned claim review proves exact 1:1 wallet delta and preserves test collateral',async()=>{
+ const {native,decoded}=opts({sendRawTransaction:async()=>assert.fail('No broadcast')});
+ decoded.resolved=true;
+ const q=await native('POST','quote',{},req('claim','100000'));
+ assert.equal(q.expected,'100000');assert.equal(q.minimum,'100000');
+ assert.equal(q.sourceMint,mints[1].toBase58());assert.equal(q.destinationMint,MINT);
+ const tx=Transaction.from(Buffer.from(q.transaction,'base64'));
+ assert.equal(tx.signature,null);
+});
+
+test('Mounted wallet flow reviews exact size, clears edited and expired output, never signs or broadcasts',async t=>{
+ const {native}=opts({sendRawTransaction:async()=>assert.fail('No broadcast')});
+ const source=await readFile(new URL('../public/shell.html',import.meta.url),'utf8');
+ class FakeNode{
+  constructor(){this.value='';this.textContent='';this.hidden=false;this.disabled=false;this.children=[];this.listeners=new Map();}
+  addEventListener(type,fn){this.listeners.set(type,fn);}
+  replaceChildren(){this.children=[];}
+  append(...items){this.children.push(...items);}
+  closest(){return this.label??={hidden:false};}
+ }
+ const nodes=new Map([...source.matchAll(/ id="([\w-]+)"/g)].map(([,id])=>[id,new FakeNode()]));
+ const lookup=id=>{const node=nodes.get(id);assert.ok(node,'server shell missing '+id);return node;};
+ const pcts=['25','50','100'].map(nativeSize=>Object.assign(new FakeNode(),{dataset:{nativeSize}}));
+ const action=lookup('native-action'),side=lookup('native-side'),size=lookup('native-size');
+ action.value='buy';side.value='yes';
+ let now=clock,calls=[],tick;
+ Object.defineProperties(globalThis,{
+  document:{configurable:true,value:{getElementById:lookup,createElement:()=>new FakeNode(),
+   querySelectorAll:s=>s==='[data-native-size]'?pcts:[action,side,size,lookup('native-connect'),...pcts]}},
+  location:{configurable:true,value:{origin:'https://fixture.test'}},
+  localStorage:{configurable:true,value:{length:0,getItem:()=>null}},
+  window:{configurable:true,value:{phantom:{solana:{isPhantom:true,publicKey:wallet,connect:async()=>({publicKey:wallet}),
+   signTransaction:async()=>assert.fail('No signing')}}}}
+ });
+ t.after(()=>{for(const k of ['window','document','location','localStorage'])delete globalThis[k];});
+ t.mock.method(Date,'now',()=>now);
+ t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return 0;});
+ t.mock.method(globalThis,'fetch',async(u,init)=>{
+  assert.equal(u.origin,'https://fixture.test');
+  const {op,...query}=Object.fromEntries(u.searchParams);calls.push(op);
+  assert.ok(['position','portfolio','quote'].includes(op),'No broadcast or wallet mutation');
+  try{return Response.json(await native(init.method||'GET',op,query,init.body?JSON.parse(init.body):undefined));}
+  catch(err){return Response.json({error:err.message},{status:err.status||500});}
+ });
+ const mounted=mountWallet();
+ mounted.market({id:market.toBase58()});
+ await lookup('native-connect').listeners.get('click')();
+ await new Promise(resolve=>setImmediate(resolve));
+ size.value='6.00';size.listeners.get('input')();
+ assert.equal(lookup('native-quote').disabled,true);
+ assert.match(lookup('native-size-hint').textContent,/exceeds/);
+ size.value='1.00';size.listeners.get('input')();
+ assert.equal(lookup('native-quote').disabled,false);
+ await lookup('native-quote').listeners.get('click')();
+ assert.equal(lookup('native-review').hidden,false);
+ assert.equal(lookup('native-review-output').textContent,'1.6 YES');
+ assert.equal(lookup('native-review-win-net').textContent,'Net +0.6 mUSDC before SOL charges');
+ assert.equal(lookup('native-review-loss-net').textContent,'Net −1 mUSDC before SOL charges');
+ assert.match(lookup('native-review-evidence').textContent,/Devnet slot 92/);
+ assert.equal(lookup('native-confirm').disabled,false);
+ assert.equal(calls.filter(x=>x==='quote').length,1);
+ size.value='1.01';size.listeners.get('input')();
+ assert.equal(lookup('native-review').hidden,true);
+ assert.equal(lookup('native-review-output').textContent,'');
+ assert.equal(lookup('native-confirm').disabled,true);
+ size.value='1.00';size.listeners.get('input')();
+ await lookup('native-quote').listeners.get('click')();
+ assert.equal(lookup('native-confirm').disabled,false);
+ now=clock+30_001;tick();
+ assert.equal(lookup('native-review').hidden,true);
+ assert.equal(lookup('native-review-win').textContent,'');
+ assert.equal(lookup('native-confirm').disabled,true);
+ assert.match(lookup('native-status').textContent,/expired/);
+ assert.equal(calls.filter(x=>x==='quote').length,2);
+});
+
+
+test('A claim simulation with mismatched 1:1 output is not reviewed',async()=>{
+ const {native,decoded}=opts({
+  sendRawTransaction:async()=>assert.fail('No broadcast'),
+  simulateTransaction:async()=>({context:{slot:92},value:{err:null,
+   accounts:[5_100_001n,1_100_000n,0n].map((v,i)=>({...token(i,v),data:[token(i,v).data.toString('base64'),'base64'],owner:TOKEN_PROGRAM_ID.toBase58()}))
+  }})
+ });
+ decoded.resolved=true;
+ await assert.rejects(native('POST','quote',{},req('claim','100000')),/one collateral unit/);
 });

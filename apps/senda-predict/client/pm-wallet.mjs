@@ -1,5 +1,6 @@
 import {Buffer} from 'buffer';
 import {PublicKey,Transaction,ComputeBudgetProgram,SystemProgram} from '@solana/web3.js';
+import {nativeActionTerms,nativeQuoteReview,quoteTestUnits,quoteDevnetSol,signedTestUnits} from './native-review.mjs';
 const PROGRAM=new PublicKey('GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y');
 const MINT=new PublicKey('3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ');
 const DAO=new PublicKey('4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph');
@@ -8,7 +9,7 @@ const ASSOCIATED=new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
 const SWAP=[248,198,158,145,225,117,135,200],CLAIM=[161,215,24,59,14,236,242,221];
 const directions=['usdcToYes','usdcToNo','yesToUsdc','noToUsdc'];
 const $=id=>document.getElementById(id);
-const text=(id,t)=>{$(id).textContent=t;};
+const text=(id,t)=>{const node=$(id);if(node.textContent!==t)node.textContent=t;};
 const globals=()=>window.phantom?.solana;
 const derive=(seed,market)=>PublicKey.findProgramAddressSync([Buffer.from(seed,'utf8'),market.toBuffer()],PROGRAM)[0];
 const ata=(owner,mint)=>PublicKey.findProgramAddressSync([owner.toBuffer(),TOKEN.toBuffer(),mint.toBuffer()],ASSOCIATED)[0];
@@ -103,17 +104,81 @@ export function mountWallet(){
  const storage=()=>['senda-pmamm-devnet',wallet,market?.id].join(':');
  const actions=()=>document.querySelectorAll('[data-native-busy]');
  function lock(on){busy=on;for(const ctl of actions())ctl.disabled=on;state();}
- function clear(){revision++;quote=null;$('native-review').hidden=true;state();}
- function getAction(){const a=$('native-action').value;return a==='claim'?'claim':abi[a][selected];}
+ function clear(){
+  revision++;quote=null;$('native-review').hidden=true;$('native-review-settlement').hidden=true;
+  for(const id of ['native-review-input','native-review-output','native-review-minimum','native-review-win',
+    'native-review-win-min','native-review-loss','native-review-win-net','native-review-win-min-net',
+    'native-review-loss-net','native-review-expiry','native-review-fee','native-review-note','native-review-evidence'])text(id,'');
+  state();
+ }
+ function getAction(){const a=$('native-action').value;return a==='claim'?'claim':abi[a]?.[selected];}
+ function showSize(){
+  const action=getAction(),kind=$('native-action').value,terms=nativeActionTerms(action,position?.market.winning);
+  const raw=$('native-size').value.trim(),amount=subunits(raw),idx=terms?.kind==='buy'?0:terms?.side==='YES'?1:2;
+  const held=position&&terms?BigInt(position.balances[idx]):null;
+  const sideLabel=$('native-side').closest('label');
+  sideLabel.hidden=kind==='claim';
+  for(const b of document.querySelectorAll('[data-native-size]')){b.hidden=kind==='buy';b.disabled=busy||!position||!terms||held===0n;}
+  text('native-size-label',terms?(kind==='buy'?'Spend (mUSDC)':kind==='sell'?'Sell ('+terms.input+' units)':'Claim ('+terms.input+' units)'):'Amount in test units');
+  let note=!position?'Connect your wallet to see available units.':!terms?'The finalized winning side is unavailable.':
+   quoteTestUnits(held)+' '+terms.input+' held · up to 100 units per review.';
+  if(raw&&!amount)note='Use 0.000001–100 units with up to six decimal places.';
+  else if(position&&((kind==='claim'&&!position.market.resolved)||(kind!=='claim'&&!position.market.open)))note='This market is not accepting this action.';
+  else if(amount&&held!==null&&BigInt(amount)>held)note='This exceeds your last verified '+terms.input+' balance.';
+  else if(amount&&held!==null)note='Review this exact size. Estimates come from an unsigned Devnet simulation.';
+  text('native-size-hint',note);
+  return !!amount&&held!==null&&BigInt(amount)<=held;
+ }
  function state(){
   const active=!!wallet&&!!market&&!busy;
-  $('native-confirm').disabled=!active||!quote||!!pending||Date.now()>=quote.expiry;
-  $('native-quote').disabled=!active||!position||!!pending;
+  if(quote){
+   const seconds=Math.ceil((quote.expiry-Date.now())/1000);
+   if(seconds<1){
+    clear();
+    text('native-status','Review expired. Get a fresh simulation before signing.');
+    return;
+   }
+   text('native-review-expiry',seconds+'s left');
+  }
+  $('native-confirm').disabled=!active||!quote||!!pending;
+  const sizeReady=showSize();
+  const accepts=$('native-action').value==='claim'?position?.market.resolved:position?.market.open;
+  $('native-quote').disabled=!active||!position||!!pending||!accepts||!sizeReady;
   $('native-sync').disabled=!active;
   $('native-check').disabled=!active||!pending;
   $('native-buy-option').disabled=!position?.market.open;
   $('native-sell-option').disabled=!position?.market.open;
   $('native-claim-option').disabled=!position?.market.resolved;
+ }
+ function paintReview(v){
+  const label=(n,unit)=>quoteTestUnits(n)+' '+unit;
+  const net=n=>'Net '+signedTestUnits(n)+' mUSDC before SOL charges';
+  text('native-review-title',v.kind==='buy'?'Buy '+v.side:v.kind==='sell'?'Sell '+v.side:'Claim '+v.side);
+  text('native-review-input-label',v.kind==='buy'?'You spend':v.kind==='sell'?'You sell':'Winning units redeemed');
+  text('native-review-output-label',v.kind==='claim'?'Simulated claim payout':v.kind==='sell'?'Estimated proceeds':'Estimated units received');
+  text('native-review-input',label(v.amount,v.input));
+  text('native-review-output',label(v.expected,v.output));
+  text('native-review-minimum-label',v.kind==='claim'?'Fixed redemption':'Minimum accepted by transaction');
+  text('native-review-minimum',label(v.minimum,v.output));
+  const q=v.settlement;
+  $('native-review-settlement').hidden=!q;
+  if(q){
+   text('native-review-win-label','If '+v.side+' wins');
+   text('native-review-win',label(q.ifWinGross,'mUSDC'));
+   text('native-review-win-net',net(q.ifWinNet));
+   text('native-review-win-min',label(q.ifWinMinimumGross,'mUSDC'));
+   text('native-review-win-min-net',net(q.ifWinMinimumNet));
+   text('native-review-loss-label','If '+v.side+' loses');
+   text('native-review-loss',label(q.ifLoseGross,'mUSDC'));
+   text('native-review-loss-net',net(q.ifLoseNet));
+  }
+  text('native-review-note',v.kind==='buy'?'If held until a finalized outcome. No forecast probability or guaranteed fill. A later claim uses Devnet SOL separately.':
+   v.kind==='sell'?'Proceeds, not profit. Original cost basis is not known.':
+   'Only the finalized winning side can be claimed. This is not a receipt.');
+  text('native-review-fee','Separate charges: '+quoteDevnetSol(v.fee)+' Devnet SOL network fee'+
+   (v.newTokenAccounts?' · '+quoteDevnetSol(v.rent)+' Devnet SOL estimated rent for '+v.newTokenAccounts+' new token account'+(v.newTokenAccounts===1?'':'s'):
+   ' · no new token account rent expected')+'.');
+  text('native-review-evidence','Unsigned simulation · Devnet slot '+v.simulationSlot+' · balance snapshot '+v.balanceSlot+(v.kind!=='claim'?' · PM-AMM fees reflected in simulated output.':'.'));
  }
  function showPending(x){
   pending=x;
@@ -130,7 +195,7 @@ export function mountWallet(){
    call('portfolio',null,{wallet:who,markets:knownMarketIds(localStorage,who,where).join(',')}).catch(()=>null)
   ]);
   if(wallet!==who||market?.id!==where)return;
-  if(p.wallet!==who||p.market?.id!==where||!Array.isArray(p.balances)||p.balances.some(x=>typeof x!=='string'||!/^\d+$/.test(x)))throw Error('Position did not match the connected wallet');
+  if(p.wallet!==who||p.market?.id!==where||!Array.isArray(p.balances)||p.balances.length!==3||p.balances.some(x=>typeof x!=='string'||!/^\d+$/.test(x)))throw Error('Position did not match the connected wallet');
   position=p;
   text('native-collateral',norm(p.balances[0])+' mUSDC');text('native-yes-balance',norm(p.balances[1]));text('native-no-balance',norm(p.balances[2]));
   text('native-net-sol',norm((BigInt(p.solLamports)/1000n).toString())+' devnet SOL');
@@ -200,14 +265,12 @@ export function mountWallet(){
   try{
    text('native-status','Simulating this exact order against Solana Devnet…');
    const q=await call('quote',{wallet:w,market:m,action,amount:n});
-   if(rev!==revision||w!==wallet||market.id!==m)return;
+   if(rev!==revision||w!==wallet||market?.id!==m)return;
    if(!position||q.expiry<=Date.now()||!exact(q,w,m,q.minimum,n,action,position.market.authority))throw Error('Review expired or did not match');
-   quote=q;$('native-review').hidden=false;
-   const inLabel=action.startsWith('usdc')?'mUSDC':action==='yesToUsdc'?'YES':action==='noToUsdc'?'NO':position.market.winning.toUpperCase();
-   const outLabel=action==='usdcToYes'?'YES':action==='usdcToNo'?'NO':'mUSDC';
-   text('native-review-text',norm(q.amount)+' '+inLabel+' → estimated '+norm(q.expected)+' '+outLabel+' · minimum '+norm(q.minimum)+' '+outLabel);
-   text('native-review-fee',q.feeLamports+' lamports network fee' +(q.newTokenAccounts?' + '+q.rentLamports+' estimated rent for '+q.newTokenAccounts+' token accounts':' · no new token accounts in this review')+'. Quotes expire in 30 seconds or less.');
-   text('native-status','Check the review, then sign in your wallet if you want to submit.');
+   const view=nativeQuoteReview(q,{winner:position.market.winning});
+   if(!view)throw Error('This review could not be verified. No order is ready to sign.');
+   quote=q;paintReview(view);$('native-review').hidden=false;
+   text('native-status','Live Devnet simulation returned. Nothing has been signed or submitted.');
   }catch(e){text('native-status',e.message);}finally{lock(false);}
  });
  async function check(){

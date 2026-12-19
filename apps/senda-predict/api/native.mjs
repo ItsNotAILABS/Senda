@@ -142,22 +142,26 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
    sigVerify:false,commitment:'confirmed',minContextSlot:ctx,accounts:{encoding:'base64',addresses:funds.token.map(x=>x.toBase58())}
   });
   if(simulated.value.err||simulated.value.accounts?.length!==3)throw fail(409,'The on-chain simulation rejected this order; no transaction was submitted');
+  const simulationSlot=simulated.context?.slot;
+  if(!Number.isSafeInteger(simulationSlot)||simulationSlot<ctx||!Number.isSafeInteger(funds.slot)||funds.slot<1)
+   throw fail(409,'The simulation did not prove a fresh Devnet snapshot');
   const after=simulated.value.accounts.map((row,i)=>readAmount(row?{...row,data:Buffer.from(row.data[0],'base64'),owner:address(row.owner)}:null,funds.token[i],funds.keys[i],wallet));
   // Exact evidence of what the program moved. Fail closed on concurrent account changes.
   const effect=reconcile(funds.amounts,after,input,output,amount,1n);
   if(!effect)throw fail(409,'Simulation did not prove the exact wallet token movement');
   const received=BigInt(effect.received),minimum=action==='claim'?amount:received*99n/100n;
+  if(action==='claim'&&received!==amount)throw fail(409,'Simulation did not prove one collateral unit per winning unit');
   if(minimum<1n||minimum>100000000n)throw fail(409,'Quoted output is outside this release’s bounds');
   const final=await buildOrder(wallet,m,action,amount,minimum,h.blockhash);
   const fee=await connection.getFeeForMessage(final.compileMessage(),'confirmed');
-  if(fee.value==null)throw fail(409,'The quote blockhash expired. Review again.');
+  if(!Number.isSafeInteger(fee.value)||fee.value<0)throw fail(409,'The network fee is no longer available. Review again.');
   const unitRent=funds.missing?await connection.getMinimumBalanceForRentExemption(165,'confirmed'):0;
   const rent=unitRent*funds.missing;
   if(!Number.isSafeInteger(rent)||rent<0||sol<rent+fee.value)throw fail(409,'Not enough Devnet SOL for the network fee and any new token accounts');
   const expiry=Math.min(started+30000,action==='claim'?Infinity:m.summary.close);
   if(clock()>=expiry)throw fail(409,'Review expired before it was returned');
   return {network:'devnet',program:PROGRAM,collateralMint:MINT,wallet:wallet.toBase58(),market:m.k.toBase58(),
-   action,amount:toUnits(amount),minimum:toUnits(minimum),expected:effect.received,feeLamports:String(fee.value),rentLamports:String(rent),newTokenAccounts:funds.missing,
+   action,amount:toUnits(amount),minimum:toUnits(minimum),expected:effect.received,balanceSlot:funds.slot,simulationSlot,feeLamports:String(fee.value),rentLamports:String(rent),newTokenAccounts:funds.missing,
    sourceMint:funds.keys[input].toBase58(),destinationMint:funds.keys[output].toBase58(),blockhash:h.blockhash,lastValidBlockHeight:h.lastValidBlockHeight,expiry,
    transaction:final.serialize({requireAllSignatures:false,verifySignatures:false}).toString('base64')};
  }

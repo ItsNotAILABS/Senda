@@ -66,3 +66,20 @@
  .plan-inputs,.native-workspace .native-inputs{grid-template-columns:1fr}
  .native-inputs label:last-child{grid-column:auto}
 }
+
+
+.native-review-card{margin-block:14px 12px;padding:14px;border:1px solid #42688b;border-radius:13px;background:#08192a}
+.native-review-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.native-review-head .kicker{margin-block:0 3px}
+.native-review-head h3,.native-review-card h4{margin:0;color:#d3e8ff}
+.native-review-expiry{padding:4px 7px;border:1px solid #416087;border-radius:7px;color:#bdd6ec;font-size:.73rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.native-workspace .native-quote-grid>div{background:#101f33;border-color:#83b7ed29}
+.native-quote-grid output{font-variant-numeric:tabular-nums}
+.native-review-card .muted{margin-block:6px}
+.native-review-card #native-confirm{margin-top:7px}
+@media(max-width:680px){
+ .native-workspace .native-quote-grid{grid-template-columns:1fr}
+ .native-workspace .native-quote-grid>div:first-child{grid-column:auto}
+ .native-quote-grid>div{gap:2px;padding:8px 11px}
+ .native-review-card{padding:12px}
+}
