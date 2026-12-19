@@ -20,3 +20,20 @@ The position planner uses whole contracts, exact micro-dollar arithmetic, and ex
 For Kalshi, check the exact open market's public order book in the same screen. Entry depth comes from the opposing bid side; exit depth comes from the selected side's own bids. The bounded snapshot walks at most ten provider levels, expires 12 seconds after receipt or market close (whichever comes first), and never implies a guaranteed fill. Jupiter and Devnet Lab do not yet have a certified executable depth adapter here; no substitute book is fabricated. See [Kalshi order book](https://docs.kalshi.com/api-reference/market/get-market-orderbook) and [Jupiter Predict](https://docs.jup.ag/user-docs/trade/predict).
 
 The workflow's next gate is real, eligible order execution inside Senda Predict, not an outbound trade CTA: approved provider integration for the deployment, venue/identity eligibility, server-verified fee-inclusive review tied to exact market, network, user, size and expiry, personal user confirmation, idempotent submission, verified partial/full fill updates, and position-linked reduce-only exit review. Existing Senda DFlow facilities are partner- and eligibility-gated; production public reads do not prove permission to trade. No order mutation, signature request or automatic exit added here. Keep devnet/funded markets and Paper Arena completely separate.
+
+## Source-independent desk
+
+The no-query home now features six original, non-financial Senda forecasts (Fed policy, CPI, jobs, GDP, oil and weather). Each has a fixed lock, independently verifiable resolution rule and official evidence link. Forecast choices are stored only in the current browser. These questions have no posted odds, resolution job, exchange, payout or money. The calculator remains hypothetical. Exact links stay on this same app; source and contract identities are not combined.
+
+Four other lanes are independent:
+
+| Lane | Implemented | Not implied |
+| --- | --- | --- |
+| Senda | Original questions and browser-local forecasts | Positions, payout or settled outcomes |
+| Solana Devnet Lab | Existing PM-AMM market reads | Production trades or a verified wallet lifecycle |
+| Polymarket Global | Direct Gamma binary catalog adapter (license-gated); separately labeled indicative values | CLOB order, U.S. eligibility or live execution |
+| Jupiter | Catalog adapter for Polymarket-backed entries, not legacy Kalshi copies | A separate underlying exchange or U.S. execution route |
+| Kalshi | Catalog plus public exact-market depth review (license-gated) | Customer authorization, an executable quote or a fill |
+
+Set a server-side provider scope only after written authorization is checked:
+`SENDA_PREDICT_KALSHI_SCOPES`, `SENDA_PREDICT_POLYMARKET_SCOPES`, and `SENDA_PREDICT_JUPITER_SCOPES`. Supported comma-separated values: `display`, `share`, `embed`, `export`. Without `display` all public venue reads and review routes are disabled. Deep-link metadata, framing and export are independently scoped; none turns on execution. Jupiter requires applicable upstream rights. No external feed is an automatic substitute for a disabled one. Existing mode-less Kalshi ticker URLs still resolve to the Kalshi lane, subject to the same gate.

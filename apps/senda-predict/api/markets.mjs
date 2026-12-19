@@ -1,4 +1,7 @@
 import {parseBook} from '../public/depth.mjs';
+import {readSenda} from './senda-markets.mjs';
+import {MODES,envMode,venueScopes} from './venue-policy.mjs';
+const P='https://gamma-api.polymarket.com';
 const K='https://external-api.kalshi.com/trade-api/v2';
 const D='https://call-for-wallets.vercel.app/api/arena';
 const J='https://api.jup.ag/prediction/v1';
@@ -8,7 +11,7 @@ const ADDRESS=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TICKER=/^[A-Z0-9][A-Z0-9_.-]{1,119}$/;
 const JID=/^[A-Za-z0-9][A-Za-z0-9_.:-]{1,179}$/;
 export function identity(mode,id){
- return typeof id==='string'&&id.length<182&&(mode==='live'?TICKER.test(id):mode==='jupiter'?JID.test(id):mode==='devnet'?ADDRESS.test(id):false);
+ return typeof id==='string'&&id.length<182&&(mode==='senda'?/^[a-z][a-z0-9-]{2,64}$/.test(id):mode==='live'?TICKER.test(id):mode==='polymarket'?/^[1-9][0-9]{0,31}$/.test(id):mode==='jupiter'?JID.test(id):mode==='devnet'?ADDRESS.test(id):false);
 }
 const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
 const price=x=>typeof x==='string'&&/^(0|1)(\.\d{1,6})?$/.test(x)&&Number(x)>0&&Number(x)<=1?Number(x):null;
@@ -25,6 +28,20 @@ export function normalize(mode,r,now=Date.now()){
     yes:open?price(r.yes_ask_dollars):null,no:open?price(r.no_ask_dollars):null,bidYes:open?price(r.yes_bid_dollars):null,bidNo:open?price(r.no_bid_dollars):null,category:/^KX(?:BTC|ETH|SOL|XRP|DOGE|CRYPTO)/.test(r.ticker)?'crypto':null,primary:clean(r.rules_primary,4000),secondary:clean(r.rules_secondary,4000),rules:[clean(r.rules_primary,4000),clean(r.rules_secondary,4000)].filter(Boolean),
     source:'Kalshi',venue:'https://kalshi.com/markets/'+r.event_ticker.toLowerCase(),verify:K+'/markets/'+r.ticker,
     activity:Math.max(0,Number(r.volume_24h_fp)||0)};
+ }
+ if(mode==='polymarket'){
+  const decode=v=>{try{return typeof v==='string'?JSON.parse(v):v;}catch{return null;}};
+  const outcomes=decode(r.outcomes), prices=decode(r.outcomePrices);
+  const normalized=Array.isArray(outcomes)?outcomes.map(x=>typeof x==='string'?x.trim().toLowerCase():''):[];
+  if(!identity(mode,r.id)||normalized.length!==2||!normalized.includes('yes')||!normalized.includes('no'))return null;
+  const title=clean(r.question,220),close=time(Date.parse(r.endDate));
+  if(!title||!close||typeof r.active!=='boolean'||typeof r.closed!=='boolean')return null;
+  const open=r.active&&!r.closed&&now<close;
+  const indicative=label=>open&&Array.isArray(prices)&&prices.length===2?price(String(prices[normalized.indexOf(label)])):null;
+  return {id:r.id,title,subtitle:'Polymarket Global · indicative only',close,open,result:null,
+    yes:null,no:null,bidYes:null,bidNo:null,indicativeYes:indicative('yes'),indicativeNo:indicative('no'),
+    source:'Polymarket Global',primary:clean(r.description,4000),rules:[],activity:0,
+    verify:P+'/markets/'+r.id,capability:'catalog-only'};
  }
  if(mode==='jupiter'){
   if(!identity(mode,r.marketId)||!['polymarket','kalshi'].includes(r.provider))return null;
@@ -48,11 +65,18 @@ async function get(fetcher,url,headers={},deadline=8500){
  if(!response.ok)throw Object.assign(new Error('Provider unavailable'),{status:response.status});
  return response.json();
 }
-export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUPITER_API_KEY||process.env.JUP_API_KEY,featured=fetcher===fetch}={}){
+export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUPITER_API_KEY||process.env.JUP_API_KEY,featured=fetcher===fetch,scopes=venueScopes}={}){
  const running=new Map(), cache=new Map();
  return async function markets(mode,id){
-  if(!['live','devnet','jupiter'].includes(mode)||(id!==null&&!identity(mode,id)))throw Object.assign(new Error('Invalid market'),{status:400});
-  const k=mode+':'+(id||''), prior=cache.get(k);
+  if(!MODES.includes(mode)||(id!==null&&!identity(mode,id)))throw Object.assign(new Error('Invalid market'),{status:400});
+  const permissions=scopes(mode);
+  if(!permissions.includes('display'))throw Object.assign(new Error('Market feed not enabled'),{status:403});
+  if(mode==='senda'){
+   const observedAt=now(), markets=readSenda(id,observedAt);
+   if(id&&!markets.length)throw Object.assign(new Error('Unknown Senda forecast'),{status:404});
+   return {mode,observedAt,markets,permissions};
+  }
+  const k=permissions.join(',')+':'+mode+':'+(id||''), prior=cache.get(k);
   if(prior&&now()-prior.observedAt<20_000&&prior.markets.every(m=>!m.open||m.close>now()))return prior;
   if(running.has(k))return running.get(k);
   const task=(async()=>{
@@ -65,10 +89,13 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
     const extras=Array.isArray(crypto?.markets)?crypto.markets.filter(r=>r?.ticker?.startsWith('KXSOL15M-')):[];
     featuredIds=new Set(extras.map(r=>r.ticker));
     raw=id?[j.market]:Array.isArray(j.markets)?[...j.markets,...extras]:null;
+   }else if(mode==='polymarket'){
+    const j=await get(fetcher,id?P+'/markets/'+encodeURIComponent(id):P+'/markets?limit=100&active=true&closed=false');
+    raw=id?[j]:j;
    }else if(mode==='jupiter'){
     const token=key();
     const j=await get(fetcher,id?J+'/markets/'+encodeURIComponent(id):J+'/events?includeMarkets=true&start=0&end=30',token?{'x-api-key':token}:{});
-    raw=id?[j]:j.data?.flatMap(ev=>Array.isArray(ev.markets)?ev.markets.map(m=>({...m,eventTitle:ev.metadata?.title,category:ev.category,closeTime:m.closeTime??(Date.parse(ev.metadata?.closeTime)/1000)})):[]);
+    raw=(id?[j]:j.data?.flatMap(ev=>Array.isArray(ev.markets)?ev.markets.map(m=>({...m,eventTitle:ev.metadata?.title,category:ev.category,closeTime:m.closeTime??(Date.parse(ev.metadata?.closeTime)/1000)})):[]))?.filter(m=>m?.provider==='polymarket');
    }else{
     const j=await get(fetcher,id?D+'?op=market&market='+id:D+'?op=markets');
     if(j.network!=='devnet'||j.program!==PROGRAM||(id&&j.collateralMint!==MINT))throw Error('Unexpected test network');
@@ -80,7 +107,7 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
    const preferred=m=>Number(featuredIds.has(m.id)&&m.close-t>=180000&&m.yes!==null&&m.no!==null);
    const rows=[...unique.values()].sort((a,b)=>preferred(b)-preferred(a)||b.activity-a.activity||a.close-b.close).slice(0,40);
    if(id&&!rows.length)throw Object.assign(new Error('Contract was not verified'),{status:404});
-   const out={mode,observedAt:t,markets:rows};
+   const out={mode,observedAt:t,markets:rows,permissions};
    if(cache.size>=72)cache.delete(cache.keys().next().value);
    cache.set(k,out);return out;
   })();
@@ -104,8 +131,8 @@ export async function readReview(id,fetcher=fetch,now=Date.now){
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='GET')return res.status(405).json({error:'Read only'});
- const id=req.query?.market??null,mode=req.query?.mode??'live';
- try{if(req.query?.view==='review'){if(mode!=='live')return res.status(400).json({error:'No verified depth review for this source.'});return res.json(await readReview(id));}
- const j=await readMarkets(mode,id);res.setHeader('Cache-Control','public, max-age=0, s-maxage=15, must-revalidate');return res.json(j);}
- catch(e){return res.status([400,404,409].includes(e.status)?e.status:503).json({error:e.status===400?'Invalid market identifier':e.status===404?'Contract unavailable':e.status===409?'This contract is no longer open.':'Market source unavailable'});}
+ const id=req.query?.market??null,mode=envMode(req.query?.mode,id);
+ try{if(MODES.includes(mode)&&!venueScopes(mode).includes('display'))return res.status(403).json({error:'Market feed not enabled'});if(req.query?.view==='review'){if(mode!=='live')return res.status(400).json({error:'No verified depth review for this source.'});return res.json(await readReview(id));}
+ const j=await readMarkets(mode,id);return res.json(j);}
+ catch(e){return res.status([400,403,404,409].includes(e.status)?e.status:503).json({error:e.status===400?'Invalid market identifier':e.status===404?'Contract unavailable':e.status===409?'This contract is no longer open.':'Market source unavailable'});}
 }

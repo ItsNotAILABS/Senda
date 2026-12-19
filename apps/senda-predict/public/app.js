@@ -2,8 +2,9 @@ import {scenario,formatMoney,formatCents} from './payout.mjs';
 import {walk} from './depth.mjs';
 (() => {
  const $=id=>document.getElementById(id), model=JSON.parse($('boot').textContent);
- const {mode,id}=model, test=mode==='devnet', embedded=new URL(location.href).searchParams.get('embed')==='1';
- const name=test?'Devnet Lab':mode==='jupiter'?'Jupiter':'Live';
+ const {mode,id}=model, native=mode==='senda', poly=mode==='polymarket', permissions=model.permissions||[], test=mode==='devnet', embedded=new URL(location.href).searchParams.get('embed')==='1';
+ const shareAllowed=permissions.includes('share'), exportAllowed=permissions.includes('export');
+ const marketName={senda:'Senda Forecasts',live:'Kalshi',polymarket:'Polymarket Global',jupiter:'Jupiter',devnet:'Devnet Lab'}[mode]||'Market desk';
  let entrySource='',plans=new Map(),reviewVersion=0,reviewDeadline=0,latestScenario=null;
  const planFields=['size-mode','position-size','entry-price','entry-fee','settle-price','target-price','exit-percent','exit-fee'];
  const planKey=()=>current?.id+':'+side;
@@ -13,9 +14,13 @@ import {walk} from './depth.mjs';
  const key=()=>['senda-predict','forecast','v1',mode,current?.id].join(':');
  const money=n=>typeof n==='number'&&n>0&&n<=1?(n*100).toLocaleString('en-US',{maximumFractionDigits:4})+'¢':'—';
  const available=()=>current?.open&&Date.now()<current.close&&Date.now()-observed<75_000;
- const marketUrl=m=>{const u=new URL('/',location.origin);if(mode!=='live')u.searchParams.set('mode',mode);if(m)u.searchParams.set('market',m.id);return u;};
+ const marketUrl=m=>{const u=new URL('/',location.origin);if(mode!=='senda')u.searchParams.set('mode',mode);if(m)u.searchParams.set('market',m.id);return u;};
  for(const a of $('modes').children)if(a.dataset.mode===mode)a.setAttribute('aria-current','page');
- if(test){document.body.classList.add('test');$('mode-switch').href='/';set('mode-switch','Return to Live ↗');}
+ if(test){document.body.classList.add('test');$('mode-switch').href='/';set('mode-switch','Return to Senda ↗');}
+ for(const id of ['copy','x-share','telegram'])$(id).hidden=!shareAllowed;
+ $('download-card').hidden=!exportAllowed;
+ $('order-review').hidden=mode!=='live';
+ set('close-label',native?'Forecast lock':'Market closes');
  if(embedded){document.body.classList.add('embed');$('directory').hidden=true;$('distribution').hidden=true;}
  function stash(){
   if(!current||!side)return;
@@ -33,9 +38,9 @@ import {walk} from './depth.mjs';
   if(!current||!side)return;
   const v=id=>$(id).value.trim();
   const p=v('position-size'),entry=v('entry-price');
-  set('size-label',v('size-mode')==='budget'?'Budget ($)':'Whole contracts');
+  set('size-label',v('size-mode')==='budget'?(native||test?'Hypothetical budget':'Budget ($)'):'Whole contracts');
   $('use-ask').disabled=!(available()&&typeof current[side]==='number');
-  set('entry-origin',entrySource||(test?'Use hypothetical prices in test mode.':'Enter your own price or copy the displayed ask.'));
+  set('entry-origin',entrySource||(test||native||poly?'Enter a hypothetical price. No executable ask is shown.':'Enter your own price or copy the displayed ask.'));
   const bid=available()?current[side==='yes'?'bidYes':'bidNo']:null;
   set('exit-bid',typeof bid==='number'?'Displayed sell-side bid: '+money(bid)+'. Not a guaranteed fill.':'No current venue bid shown. Exit targets are hypothetical.');
   latestScenario=null;
@@ -46,7 +51,7 @@ import {walk} from './depth.mjs';
   const q=scenario({mode:v('size-mode'),amount:p,entry,entryFee:v('entry-fee'),exit:v('target-price'),exitFee:v('exit-fee'),exitPercent:v('exit-percent'),payout:v('settle-price')});
   if(!q.ok){set('scenario-message',q.reason);set('exit-message','');return;}
   latestScenario=q;
-  const fmt=n=>test?formatMoney(n).replace('$','')+' test units':formatMoney(n);
+  const fmt=n=>test||native?formatMoney(n).replace('$','')+' test units':formatMoney(n);
   set('scenario-message',v('entry-fee')?'Scenario includes your entry-fee assumption.':'Entry fees not included. Confirm actual costs at the venue.');
   $('scenario-results').hidden=false;
   set('calc-cost',q.quantity.toString()+' / '+fmt(q.cost));set('calc-unused',q.unused===null?'':fmt(q.unused)+' budget unused');
@@ -89,12 +94,13 @@ import {walk} from './depth.mjs';
   }catch{if(n===reviewVersion)set('review-status','The exact market book is unavailable or expired. No quote was created.');}
   finally{if(n===reviewVersion)$('check-depth').disabled=!available();}
  });
+ const sKey=side=>side==='yes'?'indicativeYes':'indicativeNo';
  function paint(){
   if(!current||!side)return;
   const p=Number($('confidence').value), marketPrice=available()?current[side]:null;
   set('side-title',side.toUpperCase()+' outcome');
   set('confidence-value',p+'%');
-  set('side-description',marketPrice===null?'No current ask is available for this outcome.':'Displayed ask '+money(marketPrice)+' per contract. Not a probability or an execution quote.');
+  set('side-description',native?'Record your forecast privately. The planner is hypothetical.':poly&&available()&&current[sKey(side)]!=null?'Indicative catalog price '+money(current[sKey(side)])+'. Not a bid or ask.':marketPrice===null?'No current ask is available for this outcome.':'Displayed ask '+money(marketPrice)+' per contract. Not a probability or an execution quote.');
   $('save').disabled=!available();
   calculate();
  }
@@ -116,21 +122,21 @@ import {walk} from './depth.mjs';
  function show(m,at){
   const resume=m?.id===current?.id?side:null;
   stash();invalidateReview();current=m;observed=at;side=null;
-  $('inspect').hidden=true;$('evidence').hidden=!m;$('distribution').hidden=!m||embedded;
+  $('inspect').hidden=true;$('evidence').hidden=!m;$('distribution').hidden=!m||embedded||(!shareAllowed&&!exportAllowed);
   set('kicker',test?'SENDA / TEST-TOKEN NETWORK':'SENDA / '+(mode==='jupiter'?'SOLANA':'EVENT MARKETS'));
-  set('question',m?.title||'The market is asking.');
-  set('subtitle',m?.subtitle&&m.subtitle!==m.title?m.subtitle:test?'Same research tools. No real money.':'Explore live event contracts.');
-  set('badge',m?(test?'SOLANA DEVNET · TEST TOKENS':available()?'LIVE DATA':'MARKET SNAPSHOT'):(test?'DEVNET LAB':'PRODUCTION MARKET DATA'));
+  set('question',m?.title||marketName);
+  set('subtitle',m?.subtitle&&m.subtitle!==m.title?m.subtitle:test?'Same research tools. No real money.':native?'Original questions. Make a forecast.':'Browse this venue separately.');
+  set('badge',native?'SENDA ORIGINAL · FORECAST ONLY':poly?'POLYMARKET GLOBAL · INDICATIVE':m?(test?'SOLANA DEVNET · TEST TOKENS':available()?'LIVE DATA':'MARKET SNAPSHOT'):(test?'DEVNET LAB':'PRODUCTION MARKET DATA'));
   for(const s of ['yes','no']){$(s).disabled=!m;$(s).setAttribute('aria-pressed','false');$(s).querySelector('b').textContent=available()?money(m[s]):'—';}
   if(!m)return;
   set('provenance',m.source+' · '+(available()?'Read ':'Last read ')+new Date(at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'}));
   set('market-close',new Date(m.close).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
-  set('market-status',m.result?'Resolved: '+m.result.toUpperCase():m.open&&Date.now()<m.close?'Open':'Closed or not trading');
+  set('market-status',m.result?'Resolved: '+m.result.toUpperCase():m.open&&Date.now()<m.close?(native?'Forecasting open':'Open'):(native?'Forecasts locked · outcome unverified':'Closed or not trading'));
   set('market-id',m.id);
   set('rules',m.primary||m.rules[0]||'The source did not provide resolution terms for this contract. Check the original market before relying on it.');
   $('secondary-rules-panel').hidden=!m.secondary;
   set('secondary-rules',m.secondary||'');
-  const src=safe(m.verify,['external-api.kalshi.com','explorer.solana.com','docs.jup.ag']);
+  const src=safe(m.verify,['external-api.kalshi.com','explorer.solana.com','docs.jup.ag','gamma-api.polymarket.com','www.federalreserve.gov','www.bls.gov','www.bea.gov','www.eia.gov','www.nhc.noaa.gov']);
   $('source').hidden=!src;if(src)$('source').href=src;
   $('forecast').hidden=embedded||!m.open;
   const share=marketUrl(m);
@@ -145,7 +151,7 @@ import {walk} from './depth.mjs';
   const now=Date.now(),filter=$('market-filter').value,sort=$('market-sort').value;
   const crypto=r=>r.category==='crypto'||/\b(sol|solana|bitcoin|btc|eth|ethereum|dogecoin|xrp)\b/i.test(r.title+' '+r.subtitle);
   const results=rows.filter(r=>[r.title,r.subtitle,r.id].some(s=>s.toLowerCase().includes(q))&&now<r.close&&
-    (filter==='all'||(filter==='crypto'&&crypto(r))||(filter==='closing'&&r.close-now<=86400000)||(filter==='two'&&fresh&&r.yes!==null&&r.no!==null)));
+    (filter==='all'||(filter==='crypto'&&crypto(r))||r.category===filter||(filter==='closing'&&r.close-now<=86400000)||(filter==='two'&&fresh&&r.yes!==null&&r.no!==null)));
   if(sort==='close')results.sort((a,b)=>a.close-b.close);
   if(sort==='active')results.sort((a,b)=>b.activity-a.activity);
   set('count',results.length?results.length+' markets in this feed':rows.length?'No markets match.':'');
@@ -154,7 +160,7 @@ import {walk} from './depth.mjs';
    const a=document.createElement('a');a.href=marketUrl(m).href;a.className='market';
    const provider=document.createElement('small');provider.textContent=m.source+' · closes '+new Date(m.close).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'});
    const title=document.createElement('strong');title.textContent=m.title;
-   const prices=document.createElement('span');prices.textContent=(mode==='devnet'?'View contract':'YES '+money(fresh?m.yes:null)+'  /  NO '+money(fresh?m.no:null))+'  ↗';
+   const prices=document.createElement('span');prices.textContent=(native?'Make a forecast':mode==='devnet'?'View contract':poly?'Indicative YES '+money(fresh?m.indicativeYes:null)+' / NO '+money(fresh?m.indicativeNo:null):'YES '+money(fresh?m.yes:null)+'  /  NO '+money(fresh?m.no:null))+'  ↗';
    a.append(provider,title,prices);$('cards').append(a);
   }
  }
@@ -170,6 +176,7 @@ import {walk} from './depth.mjs';
  }
  async function load({initial=false}={}){
   if(model.bad){set('provenance','This market link is invalid. Choose a source to browse.');return;}
+  if(model.blocked){show(null,0);set('badge','FEED NOT ENABLED');set('subtitle','Try Senda Originals or Devnet Lab.');set('provenance','This external feed has not been enabled for this surface.');$('refresh').hidden=true;return;}
   const n=++seq;$('refresh').disabled=true;
   if(!initial||!model.data){
    try{const data=await fetchData(id||null);if(n===seq&&!apply(data))throw Error();}
@@ -189,12 +196,13 @@ import {walk} from './depth.mjs';
  $('search').addEventListener('input',()=>{limit=9;listing();});
  $('more').addEventListener('click',()=>{limit+=9;listing();});
  $('copy').addEventListener('click',async()=>{
+  if(!shareAllowed||!current)return;
   const link=marketUrl(current);
   try{await navigator.clipboard.writeText(link.href);set('shared','Market link copied.');}
   catch{set('shared',link.href);}
  });
  $('download-card').addEventListener('click',async()=>{
-  if(!current)return;
+  if(!current||!exportAllowed)return;
   const m=current,at=observed, fresh=available();
   const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=630;
   const c=canvas.getContext('2d');if(!c){set('shared','Image export unavailable.');return;}
@@ -213,14 +221,14 @@ import {walk} from './depth.mjs';
   c.fillStyle='#b5c2b7';c.font='650 22px system-ui';
   c.fillText(test?'DEVNET / TEST TOKENS':m.source.toUpperCase()+' / MARKET SNAPSHOT',66,490,820);
   c.font='750 34px system-ui';c.fillStyle='#c0ff83';
-  if(fresh&&Date.now()-at<75_000&&Date.now()<m.close&&!test)c.fillText('YES '+money(m.yes)+'   /   NO '+money(m.no),66,546,770);
+  if(fresh&&Date.now()-at<75_000&&Date.now()<m.close&&!test&&!native&&!poly)c.fillText('YES '+money(m.yes)+'   /   NO '+money(m.no),66,546,770);
   c.font='500 20px system-ui';c.fillStyle='#a5b5aa';c.fillText('senda-predict.vercel.app',66,595);
   canvas.toBlob(blob=>{if(!blob){set('shared','Image export unavailable.');return;}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='senda-predict-'+m.id+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);set('shared','Card exported. Use the market link with the image to keep it interactive.');},'image/png');
  });
  setInterval(()=>{
   if(reviewDeadline&&Date.now()>=reviewDeadline){reviewDeadline=0;set('review-status','Book snapshot expired. Check the book again.');}
   if(listObserved&&!wasExpired&&Date.now()-listObserved>=75_000){wasExpired=true;listing();}
-  if(current&&!available()){for(const s of ['yes','no'])$(s).querySelector('b').textContent='—';if(side)paint();set('badge',test?'SOLANA DEVNET · TEST TOKENS':'SNAPSHOT EXPIRED OR MARKET CLOSED');}
+  if(current&&!available()){for(const s of ['yes','no'])$(s).querySelector('b').textContent='—';if(side)paint();if(!native)set('badge',test?'SOLANA DEVNET · TEST TOKENS':'SNAPSHOT EXPIRED OR MARKET CLOSED');}
  },5000);
  if(model.data)apply(model.data);
  void load({initial:true});

@@ -20,7 +20,7 @@ test('Jupiter unit, provider and legacy handoff separation',()=>{
 });
 test('Strict mode and market identity; no cross-source fallback or credentials',async()=>{
  const called=[];
- const read=createReader({now:()=>now,fetcher:async u=>{called.push(u);return Response.json({market:live});}});
+ const read=createReader({scopes:()=>['display'],now:()=>now,fetcher:async u=>{called.push(u);return Response.json({market:live});}});
  await assert.rejects(read('live','../somewhere'),{status:400});
  assert.equal(called.length,0);
  await assert.rejects(read('live','UNKNOWN'),{status:404});
@@ -29,12 +29,12 @@ test('Strict mode and market identity; no cross-source fallback or credentials',
  assert.match(called[1],/call-for-wallets.vercel.app/);
 });
 test('Devnet verified program and collateral; never manufactures prices',async()=>{
- const read=createReader({now:()=>now,fetcher:async()=>Response.json({network:'devnet',program:'GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y',collateralMint:'3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ',market:open})});
+ const read=createReader({scopes:()=>['display'],now:()=>now,fetcher:async()=>Response.json({network:'devnet',program:'GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y',collateralMint:'3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ',market:open})});
  const r=await read('devnet',addr);assert.equal(r.markets[0].yes,null);assert.match(r.markets[0].venue,/call-for-wallets/);
 });
 test('Singleton read, expiry after close, deduped market feed',async()=>{
  let t=now,calls=0;
- const read=createReader({now:()=>t,fetcher:async()=>{calls++;return Response.json({markets:[live,live]});}});
+ const read=createReader({scopes:()=>['display'],now:()=>t,fetcher:async()=>{calls++;return Response.json({markets:[live,live]});}});
  const [a,b]=await Promise.all([read('live',null),read('live',null)]);assert.equal(a.markets.length,1);assert.equal(a,b);assert.equal(calls,1);
  t=now+300001;assert.equal((await read('live',null)).markets.length,0);assert.equal(calls,2);
 });
