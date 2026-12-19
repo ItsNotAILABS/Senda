@@ -130,6 +130,7 @@ export function VaultTab() {
           <Link to="/cards" className="inline-flex min-h-9 items-center rounded-full bg-white px-3 text-xs font-semibold text-black">Load with a debit card</Link>
           <Link to="/payments" className="inline-flex min-h-9 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">Send</Link>
         </div>
+        <div className="mt-3 flex flex-wrap gap-2" aria-label="Spend cap presets">
           {[25, 100, 500].map((n) => (
             <button key={n} type="button" onClick={() => setCap(setSpendCap(n))} className={cn("min-h-8 rounded-full px-3 font-mono text-xs", cap === n ? "bg-white text-black" : "bg-white/10")}>
               ${n}

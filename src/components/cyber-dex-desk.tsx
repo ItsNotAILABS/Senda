@@ -1,5 +1,5 @@
 import {useState,useEffect} from "react";
-import {compareCyberRoutes} from "@/lib/cyber-dex";
+import {compareCyberRoutes} from "@/lib/cyber-dex.ts";
 import type {CyberToken,CyberQuote} from "@/lib/cyber-dex.mjs";
 const decimals:Record<CyberToken,number>={WETH:18,USDC:6,DAI:18};
 function format(raw:string,asset:CyberToken){const negative=raw.startsWith("-"),s=(negative?raw.slice(1):raw).padStart(decimals[asset]+1,"0"),d=decimals[asset];return (negative?"-":"")+s.slice(0,-d)+"."+s.slice(-d).replace(/0+$/,"").padEnd(1,"0");}

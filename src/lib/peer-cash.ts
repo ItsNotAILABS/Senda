@@ -7,6 +7,13 @@ const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as Address;
 
 export type PeerRail = { id: string; currencies: string[]; hint: string };
 
+// Restoring missing dependencies must not silently turn on a money rail.
+function requirePeerCashEnabled() {
+  if (import.meta.env.VITE_SENDA_PEER_CASH_ENABLED !== "true") {
+    throw new Error("Peer cash-out is not enabled in this build.");
+  }
+}
+
 type Eth = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
 
 function ethereum(): Eth {
@@ -33,6 +40,7 @@ async function signer(): Promise<{ wallet: WalletClient; account: Address }> {
 }
 
 export async function peerRails(): Promise<PeerRail[]> {
+  requirePeerCashEnabled();
   const { createPeer } = await import("@zkp2p/sdk");
   const peer = createPeer({ environment: "production" });
   return peer.sell.capabilities().platforms.map((row) => ({
@@ -43,6 +51,7 @@ export async function peerRails(): Promise<PeerRail[]> {
 }
 
 export async function cashOut(input: { usd: number; platform: string; payee: string; currency?: string }): Promise<{ depositId: string; txHash: string }> {
+  requirePeerCashEnabled();
   const { createPeer, usdc, isPeerError } = await import("@zkp2p/sdk");
   const { wallet, account } = await signer();
   const amount = usdc(input.usd);
@@ -67,6 +76,7 @@ export async function cashOut(input: { usd: number; platform: string; payee: str
 }
 
 export async function cashStatus(depositId: string): Promise<{ state: string; line: string }> {
+  requirePeerCashEnabled();
   const { createPeer } = await import("@zkp2p/sdk");
   const peer = createPeer({ environment: "production" });
   const order = await peer.sell.order(depositId);
@@ -75,11 +85,13 @@ export async function cashStatus(depositId: string): Promise<{ state: string; li
 }
 
 export async function baseAccount(): Promise<string> {
+  requirePeerCashEnabled();
   const { account } = await signer();
   return account;
 }
 
 export async function baseUsdc(account: string): Promise<number> {
+  requirePeerCashEnabled();
   const reader = createPublicClient({ chain: base, transport: http("https://mainnet.base.org") });
   const held = await reader.readContract({ address: USDC, abi: erc20Abi, functionName: "balanceOf", args: [account as Address] });
   return Number(held) / 1e6;
@@ -87,6 +99,7 @@ export async function baseUsdc(account: string): Promise<number> {
 
 /** The claim holds Solana USDC. This signs that code and sends it to a Base address. */
 export async function bridgeClaim(input: { secret: Uint8Array; from: string; usd: number; to: string }): Promise<string> {
+  requirePeerCashEnabled();
   const { getUsdcBridge } = await import("@/lib/lifi");
   const quoted = await getUsdcBridge({ data: { rail: "base", usd: input.usd, fromAddress: input.from, toAddress: input.to } });
   if ("error" in quoted) throw new Error(quoted.error);
@@ -107,6 +120,7 @@ export async function bridgeClaim(input: { secret: Uint8Array; from: string; usd
 }
 
 export async function sendToPerson(input: { usd: number; platform: string; payee: string; currency?: string; solanaOwner: string }): Promise<{ depositId: string; txHash: string }> {
+  requirePeerCashEnabled();
   const account = await baseAccount();
   let have = await baseUsdc(account);
   if (have + 0.02 < input.usd) {
@@ -129,6 +143,7 @@ export async function sendToPerson(input: { usd: number; platform: string; payee
 }
 
 export async function takeBack(depositId: string): Promise<string> {
+  requirePeerCashEnabled();
   const { createPeer, isPeerError } = await import("@zkp2p/sdk");
   const { wallet } = await signer();
   const peer = createPeer({ environment: "production" });
