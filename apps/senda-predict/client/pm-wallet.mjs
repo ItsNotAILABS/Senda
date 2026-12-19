@@ -90,12 +90,27 @@ export function knownMarketIds(store,wallet,current){
  return [...ids];
 }
 export function mountWallet(){
- let wallet='',market=null,selected='yes',position=null,quote=null,revision=0,busy=false,pending=null;
- const historyKey=()=>['senda-pmamm-receipts',wallet].join(':');
+ let wallet='',market=null,selected='yes',position=null,quote=null,revision=0,busy=false,pending=null,scopeEpoch=0;
+ const historyKey=(who=wallet)=>['senda-pmamm-receipts',who].join(':');
+ const claimScope=()=>({wallet,market:market?.id,epoch:scopeEpoch});
+ const sameScope=s=>s.wallet===wallet&&s.market===market?.id&&s.epoch===scopeEpoch;
+ const validFinalized=(r,w,m)=>r?.network==='devnet'&&r.status==='finalized'&&r.wallet===w&&r.market===m&&
+  typeof r.signature==='string'&&sigPattern.test(r.signature)&&Number.isSafeInteger(r.slot)&&r.slot>0&&
+  typeof r.received==='string'&&/^[1-9]\d{0,19}$/.test(r.received)&&[...directions,'claim'].includes(r.action);
+ function archiveReceipt(r,s){
+  if(!sameScope(s)||!validFinalized(r,s.wallet,s.market))return false;
+  try{
+   let past=[];
+   try{const persisted=JSON.parse(localStorage.getItem(historyKey(s.wallet))||'[]');if(Array.isArray(persisted))past=persisted;}catch{}
+   localStorage.setItem(historyKey(s.wallet),JSON.stringify([r,...past.filter(x=>x?.signature!==r.signature)].slice(0,40)));
+   loadHistory();
+   return true;
+  }catch{return false;}
+ }
  function loadHistory(){
   const box=$('native-history');box.replaceChildren();
   try{for(const entry of JSON.parse(localStorage.getItem(historyKey())||'[]')){
-   if(entry.wallet!==wallet||!sigPattern.test(entry.signature)||entry.status!=='finalized')continue;
+   if(!validFinalized(entry,wallet,entry?.market)||typeof entry.market!=='string'||!marketPattern.test(entry.market))continue;
    const link=document.createElement('a');link.href='https://explorer.solana.com/tx/'+entry.signature+'?cluster=devnet';
    link.target='_blank';link.rel='noopener noreferrer';link.textContent=(entry.action.startsWith('usdc')?'Buy':entry.action==='claim'?'Claim':'Sell')+' · '+norm(entry.received)+' test units · slot '+entry.slot;box.append(link);
   }}catch{}
@@ -146,6 +161,7 @@ export function mountWallet(){
   $('native-quote').disabled=!active||!position||!!pending||!accepts||!sizeReady;
   $('native-sync').disabled=!active;
   $('native-check').disabled=!active||!pending;
+  $('native-receipt-lookup').disabled=!active;
   $('native-buy-option').disabled=!position?.market.open;
   $('native-sell-option').disabled=!position?.market.open;
   $('native-claim-option').disabled=!position?.market.resolved;
@@ -226,7 +242,8 @@ export function mountWallet(){
  function flip(w){
   const next=w?.toBase58?.()||'';
   if(next===wallet)return;
-  wallet=next;position=null;clear();loadHistory();
+  wallet=next;scopeEpoch++;position=null;clear();loadHistory();
+  $('native-receipt-signature').value='';text('native-receipt-recovery-result','');
   for(const id of ['native-collateral','native-yes-balance','native-no-balance','native-net-sol','native-snapshot','native-market-status'])text(id,'—');
   $('native-portfolio').replaceChildren();text('native-portfolio-status','Connect and refresh to see positions.');
   restore();text('native-connect',wallet?wallet.slice(0,6)+'…'+wallet.slice(-4):'Connect Phantom');
@@ -273,28 +290,56 @@ export function mountWallet(){
    text('native-status','Live Devnet simulation returned. Nothing has been signed or submitted.');
   }catch(e){text('native-status',e.message);}finally{lock(false);}
  });
+ function rememberForMatchingPending(r){
+  if(pending?.signature!==r.signature)return;
+  try{localStorage.setItem(storage(),JSON.stringify({...pending,...r}));}catch{}
+  showPending(null);
+  if(r.status==='finalized'){
+   $('native-explorer').href='https://explorer.solana.com/tx/'+r.signature+'?cluster=devnet';
+   $('native-explorer').hidden=false;
+  }
+ }
  async function check(){
   if(!pending)return;
-  const p=pending;
-  const r=await call('receipt',p);
-  if(r.signature!==p.signature||pending?.signature!==p.signature)return;
-  if(r.status==='finalized'){
-   text('native-status','Finalized on Devnet · slot '+r.slot+' · received '+norm(r.received)+' test units. Portfolio refreshed.');
-   try{
-    localStorage.setItem(storage(),JSON.stringify({...p,...r}));
-    const past=JSON.parse(localStorage.getItem(historyKey())||'[]').filter(x=>x.signature!==r.signature);
-    localStorage.setItem(historyKey(),JSON.stringify([{...p,...r},...past].slice(0,40)));
-   }catch{}
-   loadHistory();showPending(null);$('native-explorer').href=r.explorer;$('native-explorer').hidden=false;
+  const p=pending,s=claimScope();
+  let r;
+  try{r=await call('receipt',p);}catch(e){if(sameScope(s))throw e;return;}
+  if(!sameScope(s)||r.signature!==p.signature||pending?.signature!==p.signature)return;
+  if(r.status==='finalized'&&validFinalized(r,s.wallet,s.market)){
+   const saved=archiveReceipt(r,s);
+   rememberForMatchingPending(r);
+   text('native-status','Finalized on Devnet · slot '+r.slot+' · received '+norm(r.received)+' test units.'+(saved?'':' Browser history could not be saved.'));
    await reload();
-  }else if(r.status==='failed'||r.status==='expired'){
-   text('native-status',r.status==='expired'?'The blockhash expired and Devnet has no signature record. Start a fresh review if needed.':'The chain reports failure. No position changes were certified.');
-   try{localStorage.setItem(storage(),JSON.stringify({...p,...r}));}catch{}
-   showPending(null);
+  }else if(r.status==='expired'||(r.status==='failed'&&r.wallet===s.wallet&&r.market===s.market)){
+   text('native-status',r.status==='expired'?'The blockhash expired and Devnet has no signature record. Start a fresh review if needed.':'This exact finalized transaction failed. No position changes were certified.');
+   rememberForMatchingPending(r);
   }else text('native-status',r.status==='pending'?'Waiting for finality. Check this signature again; don’t resend.':'The chain did not prove the expected token changes. Keep this signature for reconciliation.');
  }
+ $('native-receipt-recovery').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!wallet||!market||busy)return;
+  const s=claimScope(),signature=$('native-receipt-signature').value.trim(),status='native-receipt-recovery-result';
+  if(!sigPattern.test(signature)){text(status,'Paste a Solana transaction signature, not a link.');return;}
+  lock(true);text(status,'Checking the selected wallet and market against finalized Devnet data…');
+  try{
+   const r=await call('recoverReceipt',{wallet:s.wallet,market:s.market,signature});
+   if(!sameScope(s))return;
+   if(r.signature!==signature)throw Error('Receipt did not match the requested signature');
+   if(validFinalized(r,s.wallet,s.market)){
+    const saved=archiveReceipt(r,s);
+    rememberForMatchingPending(r);
+    text(status,'Verified exact Devnet receipt · slot '+r.slot+' · received '+norm(r.received)+' test units.'+
+     (saved?' Saved in this browser.':' Browser history was unavailable.'));
+   }else if(r.status==='failed'&&r.wallet===s.wallet&&r.market===s.market){
+    rememberForMatchingPending(r);
+    text(status,'This exact finalized transaction failed. No position changes were certified.');
+   }else if(r.status==='pending')text(status,'No finalized transaction found yet. This is not permission to resend.');
+   else text(status,'This lookup did not prove the expected token movement.');
+  }catch{if(sameScope(s))text(status,'Couldn’t verify this exact receipt. Check the wallet, market and signature before trying again.');}
+  finally{lock(false);}
+ });
  $('native-confirm').addEventListener('click',async()=>{
-  const q=quote,p=globals(),rev=revision;
+  const q=quote,p=globals(),rev=revision,s=claimScope();
   if(!q||!p||q.expiry<=Date.now()||!wallet||!market||pending){clear();return;}
   lock(true);
   try{
@@ -321,16 +366,17 @@ export function mountWallet(){
     // Signatures are never replaced by an HTTP response.
     if(r.signature!==signature)throw Error('Signature mismatch');
     record.status=r.status;localStorage.setItem(storeKey,JSON.stringify(record));
-    text('native-status',r.status==='submitted'?'Submitted to Devnet. Not a fill until the receipt proves the token movement.':'Submission status unknown. Check the same signature; don’t resend.');
-   }catch{text('native-status','Submission status unknown. Check the same signature; don’t resend.');}
-   try{await check();}catch{}
-  }catch(e){clear();text('native-status',e.message||'Wallet signing was cancelled.');}finally{lock(false);}
+    if(sameScope(s))text('native-status',r.status==='submitted'?'Submitted to Devnet. Not a fill until the receipt proves the token movement.':'Submission status unknown. Check the same signature; don’t resend.');
+   }catch{if(sameScope(s))text('native-status','Submission status unknown. Check the same signature; don’t resend.');}
+   try{if(sameScope(s))await check();}catch{}
+  }catch(e){if(sameScope(s)){clear();text('native-status',e.message||'Wallet signing was cancelled.');}}finally{lock(false);}
  });
- $('native-check').addEventListener('click',async()=>{lock(true);try{await check();}catch(e){text('native-status',e.message+' Check the same signature again.');}finally{lock(false);}});
+ $('native-check').addEventListener('click',async()=>{const s=claimScope();lock(true);try{await check();}catch(e){if(sameScope(s))text('native-status',e.message+' Check the same signature again.');}finally{lock(false);}});
  loadHistory();setInterval(state,1000);
  return {market(next,side){
   if(!next||next.id!==market?.id){
-   market=next;position=null;clear();
+   market=next;scopeEpoch++;position=null;clear();
+   $('native-receipt-signature').value='';text('native-receipt-recovery-result','');
    for(const id of ['native-collateral','native-yes-balance','native-no-balance','native-net-sol','native-snapshot','native-market-status'])text(id,'—');
    restore();
    if(wallet&&next)void reload().catch(e=>text('native-status',e.message));

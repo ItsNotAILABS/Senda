@@ -21,7 +21,7 @@ function token(i,amount){
  AccountLayout.encode({mint:mints[i],owner:wallet,amount,delegateOption:0,delegate:SystemProgram.programId,state:1,isNativeOption:0,isNative:0n,delegatedAmount:0n,closeAuthorityOption:0,closeAuthority:SystemProgram.programId},b);
  return {data:b,owner:TOKEN_PROGRAM_ID,lamports:2039280,executable:false,rentEpoch:0};
 }
-const opts=(over={})=>{
+const opts=(over={},enabled=()=>true)=>{
  const fixed=n=>new (require('@anchor-lang/core').BN)((BigInt(n)<<48n).toString());
  const decoded={reserveYes:fixed(120000000),reserveNo:fixed(90000000),lZero:fixed(15000000),name:Buffer.from('Will SOL cross the test target?'),authority,collateralMint:mint,startTs:clock/1000-100,endTs:clock/1000+1000,resolved:false,winningSide:0};
  let sent=null;
@@ -62,7 +62,7 @@ const opts=(over={})=>{
   }, ...over
  };
  const sdk={yesMint:client.yesMint,noMint:client.noMint,ix:client.ix,fetchAllMarkets:async()=>[{publicKey:market,account:decoded}],program:{coder:{accounts:{decode:()=>decoded}}}};
- return {native:createNative({connection:conn,client:sdk,clock:()=>clock,enabled:()=>true}),decoded};
+ return {native:createNative({connection:conn,client:sdk,clock:()=>clock,enabled}),decoded};
 };
 const req=(action='usdcToYes',amount='1000000')=>({wallet:wallet.toBase58(),market:market.toBase58(),action,amount});
 function sign(q){
@@ -183,7 +183,7 @@ test('Unsigned claim review proves exact 1:1 wallet delta and preserves test col
  assert.equal(tx.signature,null);
 });
 
-test('Mounted wallet flow reviews exact size, clears edited and expired output, never signs or broadcasts',async t=>{
+test('Mounted wallet reviews exact size and recovers a matching Devnet receipt without sign or submit',async t=>{
  const {native}=opts({sendRawTransaction:async()=>assert.fail('No broadcast')});
  const source=await readFile(new URL('../public/shell.html',import.meta.url),'utf8');
  class FakeNode{
@@ -198,14 +198,17 @@ test('Mounted wallet flow reviews exact size, clears edited and expired output, 
  const pcts=['25','50','100'].map(nativeSize=>Object.assign(new FakeNode(),{dataset:{nativeSize}}));
  const action=lookup('native-action'),side=lookup('native-side'),size=lookup('native-size');
  action.value='buy';side.value='yes';
- let now=clock,calls=[],tick;
+ let now=clock,calls=[],tick,changeAccount,finishLookup;
+ const cache=new Map(),recoverySig='A'.repeat(88),staleSig='B'.repeat(88);
+ const receipt=signature=>Response.json({network:'devnet',status:'finalized',wallet:wallet.toBase58(),market:market.toBase58(),
+  signature,slot:201,action:'usdcToYes',received:'1600000',amount:'1000000',minimum:'1584000'});
  Object.defineProperties(globalThis,{
   document:{configurable:true,value:{getElementById:lookup,createElement:()=>new FakeNode(),
    querySelectorAll:s=>s==='[data-native-size]'?pcts:[action,side,size,lookup('native-connect'),...pcts]}},
   location:{configurable:true,value:{origin:'https://fixture.test'}},
-  localStorage:{configurable:true,value:{length:0,getItem:()=>null}},
+  localStorage:{configurable:true,value:{get length(){return cache.size;},getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v),key:i=>[...cache.keys()][i]??null}},
   window:{configurable:true,value:{phantom:{solana:{isPhantom:true,publicKey:wallet,connect:async()=>({publicKey:wallet}),
-   signTransaction:async()=>assert.fail('No signing')}}}}
+   on:(event,fn)=>{if(event==='accountChanged')changeAccount=fn;},signTransaction:async()=>assert.fail('No signing')}}}}
  });
  t.after(()=>{for(const k of ['window','document','location','localStorage'])delete globalThis[k];});
  t.mock.method(Date,'now',()=>now);
@@ -213,7 +216,14 @@ test('Mounted wallet flow reviews exact size, clears edited and expired output, 
  t.mock.method(globalThis,'fetch',async(u,init)=>{
   assert.equal(u.origin,'https://fixture.test');
   const {op,...query}=Object.fromEntries(u.searchParams);calls.push(op);
-  assert.ok(['position','portfolio','quote'].includes(op),'No broadcast or wallet mutation');
+  assert.ok(['position','portfolio','quote','recoverReceipt'].includes(op),'No broadcast or wallet mutation');
+  if(op==='recoverReceipt'){
+   const body=JSON.parse(init.body);
+   assert.deepEqual(body,{wallet:wallet.toBase58(),market:market.toBase58(),signature:body.signature});
+   if(body.signature===staleSig)return new Promise(resolve=>{finishLookup=()=>resolve(receipt(staleSig));});
+   assert.equal(body.signature,recoverySig);
+   return receipt(recoverySig);
+  }
   try{return Response.json(await native(init.method||'GET',op,query,init.body?JSON.parse(init.body):undefined));}
   catch(err){return Response.json({error:err.message},{status:err.status||500});}
  });
@@ -247,6 +257,29 @@ test('Mounted wallet flow reviews exact size, clears edited and expired output, 
  assert.equal(lookup('native-confirm').disabled,true);
  assert.match(lookup('native-status').textContent,/expired/);
  assert.equal(calls.filter(x=>x==='quote').length,2);
+ const signature=lookup('native-receipt-signature'),form=lookup('native-receipt-recovery');
+ const submit=()=>form.listeners.get('submit')({preventDefault(){}});
+ signature.value='https://explorer.solana.com/tx/'+recoverySig;
+ await submit();
+ assert.equal(calls.filter(x=>x==='recoverReceipt').length,0);
+ signature.value=recoverySig;
+ await submit();
+ assert.match(lookup('native-receipt-recovery-result').textContent,/Verified exact Devnet receipt/);
+ const key='senda-pmamm-receipts:'+wallet.toBase58();
+ assert.deepEqual(JSON.parse(cache.get(key)).map(x=>x.signature),[recoverySig]);
+ signature.value=staleSig;
+ const stale=submit();
+ changeAccount(authority);
+ changeAccount(wallet);
+ finishLookup();
+ await stale;
+ assert.equal(lookup('native-receipt-recovery-result').textContent,'');
+ assert.deepEqual(JSON.parse(cache.get(key)).map(x=>x.signature),[recoverySig]);
+ assert.equal(cache.has('senda-pmamm-receipts:'+authority.toBase58()),false);
+ const reopened=mountWallet();reopened.market({id:market.toBase58()});
+ await lookup('native-connect').listeners.get('click')();
+ assert.match(lookup('native-history').children[0].href,new RegExp(recoverySig+'\\?cluster=devnet$'));
+ await new Promise(resolve=>setImmediate(resolve));
 });
 
 
@@ -259,4 +292,47 @@ test('A claim simulation with mismatched 1:1 output is not reviewed',async()=>{
  });
  decoded.resolved=true;
  await assert.rejects(native('POST','quote',{},req('claim','100000')),/one collateral unit/);
+});
+
+test('New-browser recovery rebuilds a finalized SDK wire message from the exact signature with writes disabled',async()=>{
+ const signature='A'.repeat(88);
+ const walletId=wallet.toBase58(),marketId=market.toBase58(),request={wallet:walletId,market:marketId,signature};
+ let finalized,allowWrite=true,txReads=0;
+ const {native}=opts({
+  getTransaction:async (id,config)=>{
+   assert.equal(id,signature);assert.equal(config.commitment,'finalized');txReads++;
+   return finalized;
+  },
+  sendRawTransaction:async()=>assert.fail('No submission during recovery')
+ },()=>allowWrite);
+ const q=await native('POST','quote',{},req());
+ const tx=Transaction.from(Buffer.from(q.transaction,'base64'));
+ assert.equal(tx.signature,null);
+ const message=tx.compileMessage();
+ const map=units=>units.map((v,i)=>({
+  accountIndex:message.accountKeys.findIndex(k=>k.equals(atas[i])),mint:mints[i].toBase58(),owner:walletId,uiTokenAmount:{amount:String(v)}
+ }));
+ finalized={slot:166,transaction:{message,signatures:[signature]},meta:{
+  fee:5000,err:null,preTokenBalances:map([5000000,1200000,0]),postTokenBalances:map([4000000,2800000,0])
+ }};
+ allowWrite=false;
+ const out=await native('POST','recoverReceipt',{},request);
+ assert.deepEqual({status:out.status,wallet:out.wallet,market:out.market,signature:out.signature,slot:out.slot,
+  action:out.action,amount:out.amount,minimum:out.minimum,received:out.received},
+  {status:'finalized',wallet:walletId,market:marketId,signature,slot:166,action:'usdcToYes',amount:'1000000',minimum:'1584000',received:'1600000'});
+ await assert.rejects(native('POST','recoverReceipt',{}, {...request,wallet:authority.toBase58()}),{status:409});
+ await assert.rejects(native('POST','recoverReceipt',{}, {...request,market:authority.toBase58()}),{status:409});
+ await assert.rejects(native('POST','recoverReceipt',{}, {...request,amount:'1'}),{status:400});
+ assert.equal(txReads,3);
+ await assert.rejects(native('POST','quote',{},req()),{status:403});
+ finalized={...finalized,transaction:{...finalized.transaction,signatures:['B'.repeat(88)]}};
+ await assert.rejects(native('POST','recoverReceipt',{},request),{status:409});
+ finalized={...finalized,transaction:{message,signatures:[signature]},
+  meta:{...finalized.meta,postTokenBalances:map([4000000,2200000,0])}};
+ assert.equal((await native('POST','recoverReceipt',{},request)).status,'unverified');
+ finalized={...finalized,meta:{...finalized.meta,postTokenBalances:[...map([4000000,2800000,0]),...map([4000000,2800000,0]).slice(0,1)]}};
+ await assert.rejects(native('POST','recoverReceipt',{},request),/Ambiguous receipt token balances/);
+ finalized=null;
+ const missing=await native('POST','recoverReceipt',{},request);
+ assert.deepEqual(missing,{network:'devnet',status:'pending',signature});
 });

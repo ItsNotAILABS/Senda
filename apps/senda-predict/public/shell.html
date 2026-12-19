@@ -46,7 +46,16 @@
  <p id="native-status" class="muted" role="status">Connect a wallet to review an order.</p>
  <div class="actions"><button type="button" class="ghost" id="native-check" disabled>Check pending receipt</button><a id="native-explorer" target="_blank" rel="noopener noreferrer" hidden>View Devnet receipt ↗</a></div>
  <details class="native-portfolio"><summary>Wallet positions across markets</summary><p id="native-portfolio-status" class="muted">Connect to load finalized positions.</p><div id="native-portfolio"></div><form id="native-recover" class="actions"><label for="native-recover-address">Find an older position <input id="native-recover-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Solana market address" maxlength="44" required></label><button type="submit" class="ghost">Open market</button></form></details>
- <details class="native-portfolio"><summary>Verified order receipts</summary><div id="native-history"></div></details>
+ <details class="native-portfolio"><summary>Verified order receipts</summary><div id="native-history"></div>
+  <form id="native-receipt-recovery" class="actions">
+   <label for="native-receipt-signature">Recover by Devnet transaction signature
+    <input id="native-receipt-signature" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a signature only" maxlength="90" required aria-describedby="native-receipt-help" data-native-busy>
+   </label>
+   <button type="submit" class="ghost" id="native-receipt-lookup" disabled>Verify this receipt</button>
+  </form>
+  <p id="native-receipt-help" class="muted">Checks public chain evidence for the selected market and connected wallet. No signing or resubmission.</p>
+  <p id="native-receipt-recovery-result" class="muted" role="status"></p>
+ </details>
 </section>
 <section id="inspect" hidden aria-labelledby="side-title"><div class="inspect-top"><div><h2 id="side-title"></h2><p id="side-description"></p></div><span class="review-label">IN-APP REVIEW</span></div>
 <div id="scenario" class="scenario">

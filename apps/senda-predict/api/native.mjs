@@ -1,5 +1,6 @@
 /** Senda-native PM-AMM. No keys or account custody, no automatic orders, and no mainnet fallback. */
 import {createRequire} from 'node:module';
+import {readReceiptIntent} from './receipt-intent.mjs';
 import {Connection,PublicKey,Transaction,VersionedTransaction,ComputeBudgetProgram} from '@solana/web3.js';
 import {i80f48ToNumber,priceFromReserves} from '@pm-amm/sdk/math';
 import {getAssociatedTokenAddressSync,createAssociatedTokenAccountIdempotentInstruction,unpackAccount,TOKEN_PROGRAM_ID} from '@solana/spl-token';
@@ -205,10 +206,28 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
    }
    return {status:'pending',network:'devnet',signature:q.signature};
   }
+  return verifyFinalizedReceipt(q,tx,wallet,m,amount,minimum,path);
+ }
+ async function recoverReceipt(q){
+  if(!q||typeof q!=='object'||Array.isArray(q)||Object.keys(q).length!==3||
+     !Object.hasOwn(q,'wallet')||!Object.hasOwn(q,'market')||!Object.hasOwn(q,'signature')||
+     typeof q.signature!=='string'||!SIG.test(q.signature))throw fail(400,'Provide a wallet, market and Solana signature');
+  const wallet=address(q.wallet),m=await marketById(q.market);
+  const tx=await connection.getTransaction(q.signature,{commitment:'finalized',maxSupportedTransactionVersion:0});
+  if(!tx)return {network:'devnet',status:'pending',signature:q.signature};
+  const terms=readReceiptIntent(tx.transaction?.message,{wallet:q.wallet,program:PROGRAM});
+  if(!terms)throw fail(409,'Signature is not an exact Senda Devnet order for this wallet and market');
+  const path=routeAccounts(terms.action,m.summary.winning);
+  if(!path||(terms.action==='claim'&&!m.summary.resolved))throw fail(409,'Signature is not an exact Senda Devnet order for this wallet and market');
+  return verifyFinalizedReceipt({...q,...terms},tx,wallet,m,raw(terms.amount),raw(terms.minimum),path);
+ }
+ async function verifyFinalizedReceipt(q,tx,wallet,m,amount,minimum,path){
+  if(!Number.isSafeInteger(tx.slot)||tx.slot<1||tx.transaction?.signatures?.length!==1)
+   throw fail(409,'The exact transaction evidence is incomplete');
   const expected=await buildOrder(wallet,m,q.action,amount,minimum,tx.transaction.message.recentBlockhash);
   const expectedMsg=expected.compileMessage().serialize();
   if(tx.transaction.signatures[0]!==q.signature||!Buffer.from(tx.transaction.message.serialize()).equals(expectedMsg))throw fail(409,'Receipt does not match the exact wallet, market and order');
-  const base={network:'devnet',slot:tx.slot,signature:q.signature,explorer:explorer(q.signature),action:q.action,wallet:q.wallet,market:q.market};
+  const base={network:'devnet',slot:tx.slot,signature:q.signature,explorer:explorer(q.signature),action:q.action,amount:q.amount,minimum:q.minimum,wallet:q.wallet,market:q.market};
   if(tx.meta?.err)return {...base,status:'failed'};
   if(!tx.meta||!Array.isArray(tx.meta.preTokenBalances)||!Array.isArray(tx.meta.postTokenBalances))return {...base,status:'unverified'};
   const keys=mints(m.k),token=ata(wallet,keys);
@@ -216,13 +235,15 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
   const extract=rows=>keys.map((p,i)=>{
    const ix=accounts.findIndex(k=>same(k,token[i]));
    if(ix<0)throw fail(409,'Expected account is missing');
-   const row=rows.find(x=>x.accountIndex===ix);
+   const found=rows.filter(x=>x?.accountIndex===ix);
+   if(found.length>1)throw fail(409,'Ambiguous receipt token balances');
+   const [row]=found;
    if(!row)return 0n;
    if(row.owner!==q.wallet||row.mint!==p.toBase58()||!/^\d+$/.test(row.uiTokenAmount?.amount))throw fail(409,'Receipt token ownership does not match');
    return BigInt(row.uiTokenAmount.amount);
   });
   const matches=reconcile(extract(tx.meta.preTokenBalances),extract(tx.meta.postTokenBalances),...path,amount,minimum);
-  return matches?{...base,status:'finalized',...matches,feeLamports:String(tx.meta.fee)}:{...base,status:'unverified'};
+  return matches&&(q.action!=='claim'||matches.received===q.amount)?{...base,status:'finalized',...matches,feeLamports:String(tx.meta.fee)}:{...base,status:'unverified'};
  }
  return async function handle(method,op,q={},body={}){
   await guard();
@@ -254,6 +275,7 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
     directoryAvailable:directoryResult!==null,unverifiedMarkets:recovered.filter(x=>!x.market).map(x=>x.id),positions:[...recovered.filter(x=>x.market),...current]};
   }
   if(method==='POST'&&op==='receipt')return receipt(body);
+  if(method==='POST'&&op==='recoverReceipt')return recoverReceipt(body);
   if(!enabled())throw fail(403,'Devnet wallet execution is disabled');
   if(method==='POST'&&op==='quote')return review(body);
   if(method==='POST'&&op==='submit')return submit(body);
@@ -267,7 +289,7 @@ export default async function api(req,res){
  try{
   if(!['GET','POST'].includes(req.method))throw fail(405,'Unsupported method');
   const op=req.query?.op;
-  if(!['catalog','market','position','portfolio','quote','submit','receipt'].includes(op))throw fail(400,'Unknown operation');
+  if(!['catalog','market','position','portfolio','quote','submit','receipt','recoverReceipt'].includes(op))throw fail(400,'Unknown operation');
   if(req.method==='POST'&&Number(req.headers?.['content-length'])>7500)throw fail(413,'Request too large');
   const body=typeof req.body==='string'?JSON.parse(req.body):req.body||{};
   if(JSON.stringify(body).length>7500)throw fail(413,'Request too large');
