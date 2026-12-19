@@ -27,7 +27,8 @@ export function normalize(mode,r,now=Date.now()){
  }
  if(mode==='jupiter'){
   if(!identity(mode,r.marketId)||!['polymarket','kalshi'].includes(r.provider))return null;
-  const title=clean(r.title??r.eventTitle,220),close=time(Number(r.closeTime)*1000);
+  const leg=clean(r.title,220), parent=clean(r.eventTitle,220);
+  const title=parent&&leg&&parent!==leg&&leg.length<32?clean(parent+' · '+leg,220):leg||parent,close=time(Number(r.closeTime)*1000);
   if(!title||!close)return null;
   const open=r.status==='open'&&close>now;
   return {id:r.marketId,title,subtitle:clean(r.eventTitle,150),close,open,result:['yes','no'].includes(r.result)?r.result:null,
@@ -41,12 +42,12 @@ export function normalize(mode,r,now=Date.now()){
    source:'Predict PM-AMM · Solana devnet',venue:'https://call-for-wallets.vercel.app/arena?market='+r.address,
    verify:'https://explorer.solana.com/address/'+r.address+'?cluster=devnet',activity:0};
 }
-async function get(fetcher,url,headers={}){
- const response=await fetcher(url,{headers:{accept:'application/json',...headers},signal:AbortSignal.timeout(8500),redirect:'error'});
+async function get(fetcher,url,headers={},deadline=8500){
+ const response=await fetcher(url,{headers:{accept:'application/json',...headers},signal:AbortSignal.timeout(deadline),redirect:'error'});
  if(!response.ok)throw Object.assign(new Error('Provider unavailable'),{status:response.status});
  return response.json();
 }
-export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUPITER_API_KEY||process.env.JUP_API_KEY}={}){
+export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUPITER_API_KEY||process.env.JUP_API_KEY,featured=fetcher===fetch}={}){
  const running=new Map(), cache=new Map();
  return async function markets(mode,id){
   if(!['live','devnet','jupiter'].includes(mode)||(id!==null&&!identity(mode,id)))throw Object.assign(new Error('Invalid market'),{status:400});
@@ -54,10 +55,15 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
   if(prior&&now()-prior.observedAt<20_000&&prior.markets.every(m=>!m.open||m.close>now()))return prior;
   if(running.has(k))return running.get(k);
   const task=(async()=>{
-   let raw;
+   let raw, featuredIds=new Set();
    if(mode==='live'){
-    const j=await get(fetcher,id?K+'/markets/'+encodeURIComponent(id):K+'/markets?limit=150&status=open&mve_filter=exclude');
-    raw=id?[j.market]:j.markets;
+    const [j,crypto]=await Promise.all([
+     get(fetcher,id?K+'/markets/'+encodeURIComponent(id):K+'/markets?limit=150&status=open&mve_filter=exclude'),
+     !id&&featured?get(fetcher,K+'/markets?limit=5&status=open&mve_filter=exclude&series_ticker=KXSOL15M',{},3500).catch(()=>null):null,
+    ]);
+    const extras=Array.isArray(crypto?.markets)?crypto.markets.filter(r=>r?.ticker?.startsWith('KXSOL15M-')):[];
+    featuredIds=new Set(extras.map(r=>r.ticker));
+    raw=id?[j.market]:Array.isArray(j.markets)?[...j.markets,...extras]:null;
    }else if(mode==='jupiter'){
     const token=key();
     const j=await get(fetcher,id?J+'/markets/'+encodeURIComponent(id):J+'/events?includeMarkets=true&start=0&end=30',token?{'x-api-key':token}:{});
@@ -70,7 +76,8 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
    if(!Array.isArray(raw))throw Error('Invalid provider response');
    const t=now(),unique=new Map();
    for(const m of raw.map(r=>normalize(mode,r,t)))if(m&&(id?m.id===id:m.open))unique.set(m.id,m);
-   const rows=[...unique.values()].sort((a,b)=>b.activity-a.activity||a.close-b.close).slice(0,40);
+   const preferred=m=>Number(featuredIds.has(m.id)&&m.close-t>=180000&&m.yes!==null&&m.no!==null);
+   const rows=[...unique.values()].sort((a,b)=>preferred(b)-preferred(a)||b.activity-a.activity||a.close-b.close).slice(0,40);
    if(id&&!rows.length)throw Object.assign(new Error('Contract was not verified'),{status:404});
    const out={mode,observedAt:t,markets:rows};
    if(cache.size>=72)cache.delete(cache.keys().next().value);
