@@ -5,7 +5,7 @@ import {Connection,Keypair,PublicKey,Transaction,SystemProgram} from '@solana/we
 import {AccountLayout,TOKEN_PROGRAM_ID,getAssociatedTokenAddressSync} from '@solana/spl-token';
 import {createNative,PROGRAM,MINT,GENESIS,routeAccounts,reconcile} from '../api/native.mjs';
 import {createReader} from '../api/markets.mjs';
-import {exact} from '../client/pm-wallet.mjs';
+import {exact,knownMarketIds} from '../client/pm-wallet.mjs';
 const require=createRequire(import.meta.url);
 const {PmAmmClient}=require('@pm-amm/sdk');
 const clock=Date.parse('2026-12-19T14:55:00Z');
@@ -117,4 +117,38 @@ test('Native directory retains exact resolved market but never synthesizes quote
  assert.equal(out.markets[0].result,'yes');
  assert.equal(out.markets[0].yes,null);
  assert.equal(out.markets[0].capability,'devnet-wallet');
+});
+test('A finalized older holding outside browse remains discoverable and claimable by market address',async()=>{
+ const queried=[];
+ const tokenMint=mints[1];
+ const {native,decoded}=opts({
+  getProgramAccounts:async()=>[],
+  getAccountInfo:async key=>{queried.push(key.toBase58());return {owner:program,data:Buffer.alloc(443)};},
+  getParsedTokenAccountsByOwner:async()=>({context:{slot:123},value:[{
+   pubkey:atas[1],account:{data:{parsed:{info:{owner:wallet.toBase58(),mint:tokenMint.toBase58(),tokenAmount:{amount:'1200000'}}}}}
+  }]})
+ });
+ decoded.resolved=true;decoded.endTs=clock/1000-1;
+ const generic=await native('GET','portfolio',req());
+ assert.deepEqual(generic.positions,[]);
+ const id=market.toBase58(), unrelated=Keypair.generate().publicKey.toBase58();
+ const recovered=await native('GET','portfolio',{wallet:req().wallet,markets:[id,unrelated,id].join(',')});
+ assert.equal(recovered.slot,123);assert.equal(recovered.positions.length,1);
+ assert.equal(recovered.positions[0].market.id,id);assert.equal(recovered.positions[0].market.winning,'yes');
+ assert.equal(recovered.positions[0].yes,'1200000');
+ assert.deepEqual(queried,[id]);
+ const fresh=await native('GET','position',req());
+ assert.equal(fresh.market.resolved,true);assert.equal(fresh.balances[1],'1200000');
+ await assert.rejects(native('GET','portfolio',{...req(),markets:'.'}),{status:400});
+});
+test('Receipts and pending records recover only canonical market addresses scoped to the wallet',()=>{
+ const who=wallet.toBase58(),id=market.toBase58(),other=authority.toBase58(),sig='A'.repeat(88);
+ const data=new Map([
+  ['senda-pmamm-devnet:'+who+':'+other,JSON.stringify({wallet:who,market:other,signature:sig,status:'pending'})],
+  ['senda-pmamm-receipts:'+who,JSON.stringify([{wallet:who,market:id,signature:sig,status:'finalized'},{wallet:other,market:Keypair.generate().publicKey.toBase58(),signature:sig,status:'finalized'}])]
+ ]);
+ const storage={length:data.size,key:i=>[...data.keys()][i],getItem:k=>data.get(k)};
+ assert.deepEqual(knownMarketIds(storage,who),[other,id]);
+ assert.deepEqual(knownMarketIds(storage,who,id),[id,other]);
+ assert.deepEqual(knownMarketIds(storage,other),[]);
 });

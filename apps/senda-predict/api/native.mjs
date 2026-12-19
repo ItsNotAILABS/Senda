@@ -228,11 +228,25 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
    return {network:'devnet',wallet:q.wallet,market:m.summary,slot:b.slot,balances:b.amounts.map(toUnits),solLamports:String(await connection.getBalance(wallet,'finalized'))};
   }
   if(method==='GET'&&op==='portfolio'){
-   const wallet=address(q.wallet),rows=await directory(),snapshot=await connection.getParsedTokenAccountsByOwner(wallet,{programId:TOKEN_PROGRAM_ID},'finalized');
+   const wallet=address(q.wallet);
+   if(q.markets!==undefined&&(typeof q.markets!=='string'||q.markets.length>16*45))throw fail(400,'Provide up to 16 market addresses');
+   const ids=[...new Set(q.markets?.split(',')??[])].map(address);
+   if(ids.length>16)throw fail(400,'Provide up to 16 market addresses');
+   const [directoryResult,snapshot]=await Promise.all([
+    directory().catch(()=>null),connection.getParsedTokenAccountsByOwner(wallet,{programId:TOKEN_PROGRAM_ID},'finalized')
+   ]);
+   const rows=new Map((directoryResult??[]).map(m=>[m.id,m]));
    const tokens=new Map(snapshot.value.map(x=>[x.pubkey.toBase58(),x.account.data.parsed.info]));
-   const balance=k=>{const token=tokens.get(getAssociatedTokenAddressSync(k,wallet).toBase58());return token?.owner===q.wallet&&token.mint===k.toBase58()?token.tokenAmount.amount:'0';};
+   const balance=k=>{
+    const token=tokens.get(getAssociatedTokenAddressSync(k,wallet).toBase58());
+    return token?.owner===q.wallet&&token.state!=='frozen'&&token.mint===k.toBase58()&&/^\d+$/.test(token.tokenAmount?.amount)?token.tokenAmount.amount:'0';
+   };
+   const holdings=k=>({yes:balance(client.yesMint(k)),no:balance(client.noMint(k))});
+   const outside=ids.filter(k=>!rows.has(k.toBase58())).map(k=>({id:k.toBase58(),...holdings(k)})).filter(x=>x.yes!=='0'||x.no!=='0');
+   const recovered=await Promise.all(outside.map(async x=>{try{return {...x,market:(await marketById(x.id)).summary};}catch{return {...x,market:null};}}));
+   const current=[...rows.values()].map(m=>({market:m,...holdings(address(m.id))})).filter(x=>x.yes!=='0'||x.no!=='0');
    return {network:'devnet',wallet:q.wallet,slot:snapshot.context.slot,collateral:balance(mint),
-    positions:rows.map(m=>{const k=address(m.id);return {market:m,yes:balance(client.yesMint(k)),no:balance(client.noMint(k))};}).filter(x=>x.yes!=='0'||x.no!=='0').slice(0,100)};
+    directoryAvailable:directoryResult!==null,unverifiedMarkets:recovered.filter(x=>!x.market).map(x=>x.id),positions:[...recovered.filter(x=>x.market),...current]};
   }
   if(method==='POST'&&op==='receipt')return receipt(body);
   if(!enabled())throw fail(403,'Devnet wallet execution is disabled');

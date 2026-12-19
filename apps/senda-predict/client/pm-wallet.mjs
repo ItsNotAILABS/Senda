@@ -64,6 +64,30 @@ async function call(op,body,params={}){
 }
 const abi={buy:{yes:'usdcToYes',no:'usdcToNo'},sell:{yes:'yesToUsdc',no:'noToUsdc'}};
 const sigPattern=/^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
+const marketPattern=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+export function knownMarketIds(store,wallet,current){
+ const allow=id=>{try{return marketPattern.test(id)&&new PublicKey(id).toBase58()===id;}catch{return false;}};
+ const ids=new Set();
+ const add=id=>{if(allow(id)&&ids.size<16)ids.add(id);};
+ add(current);
+ if(!wallet)return [...ids];
+ const prefix='senda-pmamm-devnet:'+wallet+':';
+ try{
+  for(let i=0;i<store.length&&ids.size<16;i++){
+   const k=store.key(i);
+   if(!k?.startsWith(prefix))continue;
+   const id=k.slice(prefix.length);
+   try{
+    const record=JSON.parse(store.getItem(k));
+    if(record?.wallet===wallet&&record.market===id&&sigPattern.test(record.signature)&&['submitted','unknown','pending','unverified'].includes(record.status))add(id);
+   }catch{}
+  }
+  for(const entry of JSON.parse(store.getItem('senda-pmamm-receipts:'+wallet)||'[]')){
+   if(entry?.wallet===wallet&&entry.status==='finalized'&&sigPattern.test(entry.signature))add(entry.market);
+  }
+ }catch{}
+ return [...ids];
+}
 export function mountWallet(){
  let wallet='',market=null,selected='yes',position=null,quote=null,revision=0,busy=false,pending=null;
  const historyKey=()=>['senda-pmamm-receipts',wallet].join(':');
@@ -103,7 +127,7 @@ export function mountWallet(){
   const who=wallet,where=market.id;
   const [p,portfolio]=await Promise.all([
    call('position',null,{wallet:who,market:where}),
-   call('portfolio',null,{wallet:who}).catch(()=>null)
+   call('portfolio',null,{wallet:who,markets:knownMarketIds(localStorage,who,where).join(',')}).catch(()=>null)
   ]);
   if(wallet!==who||market?.id!==where)return;
   if(p.wallet!==who||p.market?.id!==where||!Array.isArray(p.balances)||p.balances.some(x=>typeof x!=='string'||!/^\d+$/.test(x)))throw Error('Position did not match the connected wallet');
@@ -117,7 +141,10 @@ export function mountWallet(){
   const list=$('native-portfolio');list.replaceChildren();
   if(!portfolio||portfolio.wallet!==who){text('native-portfolio-status','Portfolio unavailable. The selected market balances are separate.');}
   else{
-   text('native-portfolio-status',portfolio.positions.length?portfolio.positions.length+' positions in the verified PM-AMM directory':'No positions in the verified PM-AMM directory');
+   const count=portfolio.positions.length;
+   const gap=portfolio.directoryAvailable===false?' Browse data is unavailable.':'';
+   const missed=portfolio.unverifiedMarkets?.length?' Some held markets could not be verified. Try their addresses below.':'';
+   text('native-portfolio-status',(count?count+' verified '+(count===1?'position':'positions'):'No verified positions')+' in browse and known markets.'+gap+missed);
    for(const row of portfolio.positions){
     const link=document.createElement('a');const u=new URL('/',location.origin);u.search=new URLSearchParams({mode:'devnet',market:row.market.id});
     link.href=u.href;link.textContent=row.market.title+' · YES '+norm(row.yes)+' / NO '+norm(row.no);list.append(link);
@@ -149,6 +176,15 @@ export function mountWallet(){
   }catch{text('native-status','Wallet connection was not granted.');}
  });
  function onDisconnect(){flip(null);}
+ $('native-recover').addEventListener('submit',event=>{
+  event.preventDefault();
+  const candidate=$('native-recover-address').value.trim();
+  try{
+   if(!marketPattern.test(candidate)||new PublicKey(candidate).toBase58()!==candidate)throw Error();
+  }catch{text('native-status','Enter a valid Solana market address.');return;}
+  const url=new URL('/',location.origin);url.search=new URLSearchParams({mode:'devnet',market:candidate});
+  location.assign(url);
+ });
  $('native-sync').addEventListener('click',async()=>{clear();lock(true);try{await reload();}catch(e){text('native-status',e.message);}finally{lock(false);}});
  for(const id of ['native-action','native-side','native-size'])$(id).addEventListener('input',()=>{selected=$('native-side').value;clear();});
  for(const b of document.querySelectorAll('[data-native-size]'))b.addEventListener('click',()=>{

@@ -21,7 +21,7 @@
  <div id="native-review" class="trade-review" hidden><strong id="native-review-text"></strong><p id="native-review-fee" class="muted"></p><button class="ghost" type="button" id="native-confirm" disabled>Sign &amp; submit on Devnet</button></div>
  <p id="native-status" class="muted" role="status">Connect a wallet to review an order.</p>
  <div class="actions"><button type="button" class="ghost" id="native-check" disabled>Check pending receipt</button><a id="native-explorer" target="_blank" rel="noopener noreferrer" hidden>View Devnet receipt ↗</a></div>
- <details class="native-portfolio"><summary>Wallet positions across markets</summary><p id="native-portfolio-status" class="muted">Connect to load finalized positions.</p><div id="native-portfolio"></div></details>
+ <details class="native-portfolio"><summary>Wallet positions across markets</summary><p id="native-portfolio-status" class="muted">Connect to load finalized positions.</p><div id="native-portfolio"></div><form id="native-recover" class="actions"><label for="native-recover-address">Find an older position <input id="native-recover-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Solana market address" maxlength="44" required></label><button type="submit" class="ghost">Open market</button></form></details>
  <details class="native-portfolio"><summary>Verified order receipts</summary><div id="native-history"></div></details>
 </section>
 <div id="outcomes" class="outcomes"><button id="yes" type="button" aria-pressed="false" aria-controls="inspect" disabled><span>↗ &nbsp; YES</span><b>—</b></button><button id="no" type="button" aria-pressed="false" aria-controls="inspect" disabled><span>↘ &nbsp; NO</span><b>—</b></button></div>
