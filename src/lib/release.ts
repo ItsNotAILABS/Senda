@@ -7,6 +7,12 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.44",
+    notes: [
+      "The eSIM screen is a travel line, not a list. When the provider's shelf price is above the line cost, that difference is paid from the connected wallet before the order.",
+    ],
+  },
+  {
     version: "1.0.43",
     notes: [
       "A trade the agent creates is 0.02%. A market buy a person places is still 0.10%. A resting buy a person places is still 0.05%.",
@@ -317,7 +323,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "A trade the agent creates is 0.02%. A trade you place is not.",
+  "The eSIM screen is a travel line. A higher shelf price is paid before the order.",
   "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",

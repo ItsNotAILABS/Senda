@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.44
+
+- The eSIM screen is a travel line, not a list. When the provider's shelf price is above the line cost, that difference is paid from the connected wallet before the order.
+
 ## 1.0.43
 
 - A trade the agent creates is 0.02%. A market buy a person places is still 0.10%. A resting buy a person places is still 0.05%.
