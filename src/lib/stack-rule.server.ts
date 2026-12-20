@@ -34,3 +34,32 @@ export function orderOnStack(kind: string) {
     error?: string;
   }>;
 }
+
+export function dcaOnStack(input: {
+  usd: number;
+  rounds: number;
+  everyDays: number;
+  strategy: "time" | "band";
+  minUsd?: number | null;
+  maxUsd?: number | null;
+}) {
+  return pyJson("senda_orders", JSON.stringify({ op: "dca", ...input })) as Promise<
+    | {
+        ok: true;
+        strategy: "time" | "band";
+        rounds: number;
+        everySeconds: number;
+        perRound: number;
+        lastRound: number;
+        minUsd: number | null;
+        maxUsd: number | null;
+      }
+    | { ok: false; error: string }
+  >;
+}
+
+export function riskOnStack(input: { side: "buy" | "sell"; usd: number; cap: number; series: number[] }) {
+  return pyJson("senda_risk", JSON.stringify(input)) as Promise<
+    { ok: true; blocked: string | null; usd: number; drawdown: number } | { ok: false; error: string }
+  >;
+}

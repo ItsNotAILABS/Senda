@@ -7,8 +7,8 @@ import { keptBears } from "@/lib/bear-book";
 import { openBearer } from "@/lib/bear-link";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { pickOwner } from "@/lib/phantom";
-import { readKit, writeKit, HOUSE_BADGES } from "@/lib/profile-kit";
-import { loadProfile } from "@/lib/account-profile";
+import { readKit } from "@/lib/profile-kit";
+import { loadWalletAccount } from "@/lib/wallet-account";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 function short(s: string): string {
@@ -24,25 +24,20 @@ export function ProfileDesk() {
   const name = fallback ? "No account" : user?.displayName || "Signed out";
   const mail = fallback ? "" : user?.primaryEmail || "";
   const [badge, setBadge] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const title = accountName || (owner ? short(owner) : name);
   const [bears, setBears] = useState(keptBears(owner));
   useEffect(() => {
     const pull = () => setBadge(readKit().badge);
     pull();
     window.addEventListener("senda-kit", pull);
-    if (user && !user.isDevFallback) {
-      void loadProfile()
-        .then((row) => {
-          const local = readKit();
-          const untouched = !local.badge || local.badge === HOUSE_BADGES[0].src;
-          if (row.badge && untouched) {
-            writeKit({ ...local, badge: row.badge, stickers: row.stickers });
-            setBadge(row.badge);
-          }
-        })
+    if (owner) {
+      void loadWalletAccount({ data: { wallet: owner } })
+        .then((row) => setAccountName(row.displayName))
         .catch(() => undefined);
     }
     return () => window.removeEventListener("senda-kit", pull);
-  }, [user]);
+  }, [owner, user]);
   useEffect(() => {
     setBears(keptBears(owner));
   }, [owner]);
@@ -54,12 +49,16 @@ export function ProfileDesk() {
         </span>
         <div>
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</p>
-          <h1 className="text-3xl tracking-tight">{name}</h1>
+          <h1 className="text-3xl tracking-tight">{title}</h1>
           {mail ? <p className="text-sm text-muted">{mail}</p> : null}
         </div>
       </header>
       <section className="rounded-2xl border border-white/10 p-4">
-        {fallback ? (
+        {owner ? (
+          <p className="text-sm text-muted">
+            This address is the account. The same wallet on another phone is this account. A sign-in email is not.
+          </p>
+        ) : fallback ? (
           <p className="text-sm text-muted">
             This is not you. Sign-in is off, so the app was printing Dev User and dev@example.com. That address was never onboarded. There is no Senda account, no KYC, and no profile that follows you to another computer. The wallet is what signs.
           </p>
