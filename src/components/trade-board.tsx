@@ -15,7 +15,6 @@ import { USDC } from "@/lib/jup-exec";
 import { placeLimit } from "@/lib/jup-limit";
 import { runPrestock } from "@/lib/prestock";
 import { formatUsd, getHouse, HOUSE_FALLBACK, type HouseListing } from "@/lib/sol-house";
-import { findLaunched, launched } from "@/lib/launched";
 import { loadPulse, loadTape, UNIVERSE, type BoardName } from "@/lib/universe";
 import { kalshiPage } from "@/lib/kalshi-book";
 import { predictPage, signPrediction } from "@/lib/cash-predict";
@@ -27,10 +26,10 @@ import { polyShelf } from "@/lib/poly-book";
 import { watchTape } from "@/lib/live-tape";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { leadName, leadWallet, connectWallet, rememberWallet, signingAddress, watchAccount, chosenAccount, type WalletId } from "@/lib/wallets";
+import { SeatLine } from "@/components/multi-seat";
 import { frozenWhy } from "@/lib/desk-freeze";
 import { ensurePasskey } from "@/lib/passkey";
 import { nextAsk, planLegs, readTradeSeats } from "@/lib/seat-trade";
-import { readHarnessToken } from "@/lib/harness-token";
 import { cn } from "@/lib/utils";
 
 type Name = { symbol: string; name: string; mint: string; price: number; change: number; book: string; href?: string; depthId?: string };
@@ -110,7 +109,7 @@ function openedMint(find?: string): string {
   const needle = (find || "").trim();
   if (!needle) return SOL;
   const hit = SEEDED.find((row) => row.mint === needle || row.symbol.toLowerCase() === needle.toLowerCase());
-  return hit?.mint || needle;
+  return hit?.mint || (needle.length >= 32 ? needle : SOL);
 }
 
 const ORDERS = [
@@ -335,11 +334,6 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
   const [usdc, setUsdc] = useState(0);
   const [open, setOpen] = useState<BookId[]>(HOME);
   const [active, setActive] = useState<BookId>(focus && HOME.includes(focus) ? focus : "PreStocks");
-  useEffect(() => {
-    if (!focus) return;
-    setActive(focus);
-    setOpen((cur) => (cur.includes(focus) ? cur : [...cur, focus]));
-  }, [focus]);
   const [watch, setWatch] = useState<string[]>([]);
   const [bookOpen, setBookOpen] = useState(true);
   const [boxOpen, setBoxOpen] = useState(true);
@@ -372,7 +366,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
     } catch {
       /* a missing rail just stays open */
     }
-    const token = readHarnessToken(owner);
+    const token = window.localStorage.getItem(HARNESS) || "";
     if (!token) return;
     harness(token, "list_missions")
       .then((row) => setMissions(((row.missions as Mission[]) || []).filter((m) => m.status === "open")))
@@ -386,20 +380,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
       return;
     }
     const local = names.filter((row) => `${row.symbol} ${row.name}`.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
-    const house = findLaunched(q).map((row) => ({
-      symbol: row.symbol,
-      name: row.name,
-      mint: row.mint,
-      price: row.supply > 0 ? row.valuation / row.supply : 0,
-      change: 0,
-      book: "Crypto" as const,
-    }));
-    const seen = new Set<string>();
-    setFound([...house, ...local].filter((row) => {
-      if (seen.has(row.mint)) return false;
-      seen.add(row.mint);
-      return true;
-    }).slice(0, 8));
+    setFound(local);
     if (q.length < 2) return;
     let live = true;
     const id = window.setTimeout(() => {
@@ -418,18 +399,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
               change: 0,
               book: "Crypto",
             }));
-          if (extra.length) {
-            const kept = findLaunched(q).map((row) => ({
-              symbol: row.symbol,
-              name: row.name,
-              mint: row.mint,
-              price: row.supply > 0 ? row.valuation / row.supply : 0,
-              change: 0,
-              book: "Crypto" as const,
-            }));
-            const seen = new Set(kept.map((row) => row.mint));
-            setFound([...kept, ...extra.filter((row) => !seen.has(row.mint))].slice(0, 8));
-          }
+          if (extra.length) setFound(extra);
         })
         .catch(() => undefined);
     }, 160);
@@ -452,40 +422,25 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
     const needle = (find || "").trim();
     if (!needle) return;
     const known = SEEDED.find((row) => row.mint === needle || row.symbol.toLowerCase() === needle.toLowerCase());
-    const minted = findLaunched(needle)[0];
     if (known) setPick(known.mint);
-    else if (minted) {
-      chooseName({
-        symbol: minted.symbol,
-        name: minted.name,
-        mint: minted.mint,
-        price: minted.supply > 0 ? minted.valuation / minted.supply : 0,
-        change: 0,
-        book: "Crypto",
-      });
-    } else {
-      setPick(needle);
-      setNames((cur) => (cur.some((item) => item.mint === needle || item.symbol.toLowerCase() === needle.toLowerCase()) ? cur : [{ symbol: needle.length >= 32 ? needle.slice(0, 4) : needle, name: needle.length >= 32 ? needle.slice(0, 4) : needle, mint: needle, price: 0, change: 0, book: "Crypto" }, ...cur]));
-    }
+    else if (needle.length >= 32) setPick(needle);
     let live = true;
-    if (!known) {
-      void fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(needle)}`, { headers: { accept: "application/json" } })
-        .then((res) => (res.ok ? res.json() : []))
-        .then((rows: Array<{ id?: string; symbol?: string; name?: string; usdPrice?: number; stats24h?: { priceChange?: number } }>) => {
-          if (!live || !Array.isArray(rows)) return;
-          const hit = rows.find((row) => row.id === needle) || rows.find((row) => row.symbol?.toLowerCase() === needle.toLowerCase());
-          if (!hit?.id || !hit.symbol) return;
-          chooseName({
-            symbol: hit.symbol,
-            name: hit.name || hit.symbol,
-            mint: hit.id,
-            price: Number(hit.usdPrice) || 0,
-            change: Number(hit.stats24h?.priceChange) || 0,
-            book: "Crypto",
-          });
-        })
-        .catch(() => undefined);
-    }
+    void fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(needle)}`, { headers: { accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows: Array<{ id?: string; symbol?: string; name?: string; usdPrice?: number; stats24h?: { priceChange?: number } }>) => {
+        if (!live || !Array.isArray(rows)) return;
+        const hit = rows.find((row) => row.id === needle) || rows.find((row) => row.symbol?.toLowerCase() === needle.toLowerCase());
+        if (!hit?.id || !hit.symbol) return;
+        chooseName({
+          symbol: hit.symbol,
+          name: hit.name || hit.symbol,
+          mint: hit.id,
+          price: Number(hit.usdPrice) || 0,
+          change: Number(hit.stats24h?.priceChange) || 0,
+          book: "Crypto",
+        });
+      })
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -731,10 +686,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
   }, [names, q, active, watched]);
   const page = shown.slice(0, depth);
 
-  const chosen = names.find((row) => row.mint === pick)
-    ?? (pick
-      ? { symbol: pick.length >= 32 ? pick.slice(0, 4) : pick, name: pick.length >= 32 ? pick.slice(0, 4) : pick, mint: pick, price: 0, change: 0, book: "Crypto" }
-      : null);
+  const chosen = names.find((row) => row.mint === pick) ?? (pick === SOL ? shown.find((row) => row.price > 0) ?? shown[0] ?? null : null);
   const market = order === "market" || order === "twap";
 
   function openMarket(id: BookId) {
@@ -874,10 +826,6 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
       }
       return;
     }
-    if (chosen.mint.length < 32) {
-      toast.error("That name is not a Solana mint yet. The ticket did not sign.");
-      return;
-    }
     const total = Number(usdText);
     const usd = order === "twap" ? Math.round((total / Math.max(2, slices)) * 100) / 100 : total;
     if (!(usd >= 0.1)) {
@@ -893,16 +841,6 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
         const lead = leadWallet();
         const linked = wallet.linkChain(who, leadName(), lead === "phantom" ? "phantom" : "solana");
         if (!linked.ok && linked.error !== "Already linked.") throw new Error(linked.error || "Could not keep the address.");
-      }
-      const house = launched().find((row) => row.mint === chosen.mint);
-      if (house && (house.kind === "solo" || house.kind === "sol" || house.kind === "usdc" || house.market === "curve" || house.market === "pool")) {
-        if (order !== "market") throw new Error("This coin trades on the curve or the pool it launched with. Buy and sell it by market.");
-        if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("That market needs the network. Nothing was signed.");
-        const { tradeHouse } = await import("@/lib/launch-market");
-        const sig = await tradeHouse({ owner: who, house, side: sideNow, usd, price: chosen.price });
-        keepBracket(sideNow, sig);
-        toast.success(`${sideNow === "buy" ? "Bought" : "Sold"} ${chosen.symbol} on its ${house.kind === "usdc" ? "pool" : "curve"}. ${sig.slice(0, 8)}…`);
-        return;
       }
       const resting = order === "buy-limit" || order === "sell-limit" || order === "buy-stop" || order === "sell-stop";
       if (resting) {
@@ -993,7 +931,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
       const mission = missions.find((row) => row.id === actor);
       let intentId = "";
       if (mission) {
-        const token = readHarnessToken(who);
+        const token = window.localStorage.getItem(HARNESS) || "";
         if (!token) throw new Error("No harness on this phone. Trade with this wallet, or open a mission under Agents.");
         const queued = await harness(token, "queue_trade", {
           missionId: mission.id,
@@ -1007,14 +945,14 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
       }
       const done = await runPrestock({ owner: who, mint: chosen.mint, side: sideNow, usd, price: chosen.price }).catch(async (err: unknown) => {
         if (intentId) {
-          const token = readHarnessToken(who);
+          const token = window.localStorage.getItem(HARNESS) || "";
           if (token) await harness(token, "release", { id: intentId }).catch(() => undefined);
         }
         throw err;
       });
       if (intentId) {
-        const token = readHarnessToken(who);
-        if (token) await harness(token, "mark_signed", { id: intentId, signature: done.signature, signer: who });
+        const token = window.localStorage.getItem(HARNESS) || "";
+        if (token) await harness(token, "mark_signed", { id: intentId, signature: done.signature });
       }
       keepBracket(sideNow, done.signature);
       const watched = Number(sl) > 0 || Number(tp) > 0;
@@ -1036,7 +974,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
   ];
 
   return (
-    <section className="flex min-h-[70vh] flex-col bg-[#0c0f16] lg:min-h-0 lg:flex-row">
+    <section className="flex min-h-[70vh] flex-col bg-[#0c0f16] lg:flex-row">
       <div className={cn("order-3 overflow-hidden border-b border-white/10 transition-[width] duration-200 ease-out lg:order-1 lg:shrink-0 lg:border-r lg:border-b-0", bookOpen ? "lg:w-[260px]" : "lg:w-11")}>
         <div className={cn("flex items-center gap-2 p-2", !bookOpen && "lg:flex-col lg:px-1")}>
           <button
@@ -1139,7 +1077,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
       </div>
 
       <div className="order-1 min-w-0 flex-1 border-b border-white/10 lg:order-2 lg:border-b-0">
-        <div className="relative flex items-end justify-between gap-3 px-3 pt-2 lg:pt-1">
+        <div className="relative flex items-end justify-between gap-3 px-3 pt-3">
           <div className="min-w-0 flex-1">
             {editing ? (
               <input
@@ -1152,10 +1090,10 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
                 }}
                 placeholder="Type a name"
                 aria-label="Market"
-                className="w-full bg-transparent font-display text-2xl tracking-tight outline-none placeholder:text-white/25 lg:text-4xl"
+                className="w-full bg-transparent font-display text-4xl tracking-tight outline-none placeholder:text-white/25"
               />
             ) : (
-              <button type="button" onClick={() => { setTyped(chosen?.symbol || ""); setEditing(true); }} className="font-display text-2xl tracking-tight lg:text-4xl">
+              <button type="button" onClick={() => { setTyped(chosen?.symbol || ""); setEditing(true); }} className="font-display text-4xl tracking-tight">
                 {chosen?.symbol || "Type a name"}
               </button>
             )}
@@ -1177,15 +1115,15 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
             ) : null}
           </div>
           <div className="text-right">
-            <p className="font-mono text-2xl tabular-nums lg:text-3xl">{last > 0 ? formatUsd(last) : "—"}</p>
+            <p className="font-mono text-3xl tabular-nums">{last > 0 ? formatUsd(last) : "—"}</p>
             <p className={cn("font-mono text-sm tabular-nums", (chosen?.change ?? 0) < 0 ? "text-down" : "text-accent")}>
               {chosen ? `${chosen.change >= 0 ? "+" : ""}${chosen.change.toFixed(2)}%` : ""}
             </p>
           </div>
         </div>
-        <div className="px-0 pt-1 lg:px-1 lg:pt-2">
+        <div className="px-1 pt-2">
           {chosen && isMark(chosen.book) ? (
-            <div className="flex h-[min(46dvh,380px)] flex-col justify-end bg-[#0c0f16] p-6 lg:h-[calc(100dvh-8.5rem)]">
+            <div className="flex h-[420px] flex-col justify-end bg-[#0c0f16] p-6 lg:h-[calc(100dvh-8rem)]">
               <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">{chosen.book === "JupPerps" ? "Jupiter perps · Solana" : chosen.book === "Pacifica" ? "Pacifica · Solana" : chosen.book === "Phoenix" ? "Phoenix · Solana" : chosen.book === "Hyperliquid" ? "Hyperliquid" : chosen.book === "Okx" ? "OKX swap" : "dYdX"}</p>
               <h2 className="mt-2 max-w-xl text-3xl leading-tight">{chosen.name}</h2>
               <p className="mt-4 font-mono text-5xl tabular-nums">{chosen.price > 0 ? formatUsd(chosen.price) : "—"}</p>
@@ -1200,7 +1138,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
               </p>
             </div>
           ) : chosen && isQuote(chosen.book) ? (
-            <div className="flex h-[min(46dvh,380px)] flex-col justify-end bg-[#0c0f16] p-6 lg:h-[calc(100dvh-8.5rem)]">
+            <div className="flex h-[420px] flex-col justify-end bg-[#0c0f16] p-6 lg:h-[calc(100dvh-8rem)]">
               <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">{chosen.book === "Forecast" ? "Jupiter · Solana" : chosen.book === "Manifold" ? "Play money" : chosen.book === "Limitless" ? "Base" : chosen.book}</p>
               <h2 className="mt-2 max-w-xl text-3xl leading-tight">{chosen.name}</h2>
               <p className="mt-4 font-mono text-5xl tabular-nums">{chosen.price > 0 ? `${Math.round(chosen.price * 100)}¢` : "—"}</p>
@@ -1214,7 +1152,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
                       : "Their book. This wallet does not sign it, and Senda does not hold the position."}
               </p>
             </div>
-          ) : chosen?.mint ? <PrintChart mint={chosen.mint} symbol={chosen.symbol} source="tv" className="h-[min(52dvh,480px)]" onSeek={() => { setTyped(chosen.symbol || ""); setEditing(true); }} /> : null}
+          ) : chosen?.mint ? <PrintChart mint={chosen.mint} symbol={chosen.symbol} className="h-[420px] lg:h-[calc(100dvh-8rem)]" /> : null}
         </div>
       </div>
 
@@ -1279,6 +1217,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
             <Row k="Who">
               <Drop label="Who" value={actor} options={whoOptions} onChange={(id) => { setActor(id); setArm(false); }} />
             </Row>
+            {order === "market" ? <SeatLine links={wallet.w.links} usd={Number(usdText) || 0} dense /> : null}
             {chosen && (isMark(chosen.book) || isQuote(chosen.book)) ? (
               <RiskStrip
                 symbol={chosen.symbol}
@@ -1333,14 +1272,14 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
             <p className="mt-1 font-mono text-[10px] leading-snug text-[#c6a36a]">
               {priority === "off"
                 ? "Senda’s router writes this. Off is 0.000045 SOL. The venue builds the swap and does not set the fee. Senda takes $0."
-                : "Senda’s router writes this. On is 0.000165 SOL when Senda’s 0.00004 fits. If the fee wallet cannot take SOL, you pay 0.000125 to the chain and Senda takes no extra SOL. A market buy is still 0.10%."}
+                : "Senda’s router writes this. On is 0.000165 SOL when Senda’s 0.00004 fits. If the fee wallet cannot take SOL, you pay 0.000125 to the chain and Senda takes nothing. The trade is still 0%."}
             </p>
             <p className="mt-2 text-[10px] leading-snug text-[#787b86]">
               {order === "twap"
-                ? `One signature opens the TWAP. Jupiter runs the slices. This wallet is not asked again. A market buy is 0.10%. A sell to USDC is free. Jupiter's time order has no partner-fee field, so this signature does not add one.`
+                ? `One signature opens the TWAP. Jupiter runs the slices. This wallet is not asked again.`
                 : market
-                ? "One print. Jupiter, Ultra, Raydium, and DFlow are asked. The wallet signs the quote that returns the most. A market buy is 0.10%. A sell to USDC is free. Stop and take profit stay on this phone. A hit asks you to close. That close is free. They are not a pool order."
-                : "Buy limit, sell limit, buy stop, and sell stop rest on Jupiter at the price in the box, until the expiry if one is set. A resting buy is 0.05% when the fill pays USDC. A token limit cannot pay the USDC fee account, so it rests without that cut. A sell to USDC is free. The wallet signs that order. This page does not invent a fill."}
+                ? "One print. This pool does not publish a separate bid and ask. Stop and take profit stay on this phone. When price hits, tap Close and the wallet opens. They are not a pool order."
+                : "Buy limit, sell limit, buy stop, and sell stop rest on Jupiter at the price in the box. The wallet signs that order. This page does not invent a fill."}
               {actor === "wallet" ? " This wallet signs." : " The mission queues, then this wallet signs. The aim returns if you refuse."}
             </p>
             {brackets.filter((row) => !chosen || row.mint === chosen.mint).length ? (
@@ -1415,16 +1354,9 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
                 </button>
               ))}
             </div>
-            <div className="mt-1 max-h-[70dvh] overflow-auto bg-[#131722]">
+            <div className="mt-1 max-h-64 overflow-auto bg-[#131722]">
               {chosen && !isQuote(chosen.book) && !isMark(chosen.book) && chosen.mint && pane === "book" ? <PrintTape mint={chosen.mint} symbol={chosen.symbol} size={buyUsd} /> : null}
-              {chosen && !isQuote(chosen.book) && !isMark(chosen.book) && chosen.mint && pane === "depth" ? (
-                <DepthScreen
-                  mint={chosen.mint}
-                  symbol={chosen.symbol}
-                  onBuy={() => { setSide("buy"); setOrder("market"); setArm(true); }}
-                  onSell={() => { setSide("sell"); setOrder("market"); setArm(true); }}
-                />
-              ) : null}
+              {chosen && !isQuote(chosen.book) && !isMark(chosen.book) && chosen.mint && pane === "depth" ? <DepthScreen mint={chosen.mint} symbol={chosen.symbol} /> : null}
             </div>
           </div>
         ) : null}

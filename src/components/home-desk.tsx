@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Bot, Gamepad2, RefreshCw, Send, ShoppingBag, Smartphone, Sparkles } from "lucide-react";
+import { Bot, Gamepad2, RefreshCw, Send, ShoppingBag, Sparkles } from "lucide-react";
 import { PrintChart } from "@/components/print-chart";
 import { MarketMap } from "@/components/market-map";
 import { PrintTape } from "@/components/print-tape";
@@ -34,18 +34,6 @@ import { cn } from "@/lib/utils";
 
 type Leg = { usd: number };
 
-function tapeCache(): TapeRow[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem("senda.tape.v1");
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as TapeRow[];
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((row) => row && typeof row.mint === "string" && typeof row.price === "number" && row.price > 0);
-  } catch {
-    return [];
-  }
-}
 function heldCache(): Picture | null {
   if (typeof window === "undefined") return null;
   try {
@@ -84,7 +72,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
   const owner = pickOwner(wallet.w.links);
   const [cap, setCap] = useState(100);
   const [group, setGroup] = useState<BoardGroup>("company");
-  const [tape, setTape] = useState<TapeRow[]>(tapeCache);
+  const [tape, setTape] = useState<TapeRow[]>([]);
   const [wide, setWide] = useState<WideRow[]>([]);
   const [news, setNews] = useState<Headline[]>([]);
   const [moves, setMoves] = useState<Record<string, HoldMove>>({});
@@ -123,16 +111,9 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
       ]).then(async ([chain, pulseRow, wideRows, house]) => {
         if (!live) return;
         const priced = pulseRow?.rows || [];
-        if (priced.length) {
-          setTape(priced);
-          try {
-            window.localStorage.setItem("senda.tape.v1", JSON.stringify(priced));
-          } catch {
-            /* the live read still paints */
-          }
-        }
         const tape = await quoteHeld((chain?.tokens || []).map((t) => t.mint), priced).catch(() => priced);
         if (!live) return;
+        setTape(priced);
         setWide(wideRows);
         const book = house as { pubkey?: string; preds?: GameRow[]; races?: GameRow[] } | null;
         setClearing(book?.pubkey || "");
@@ -381,7 +362,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
     const mints = holdKey.split(",").filter((mint) => mint.length >= 32).slice(0, 12);
     if (!mints.length) return;
     let live = true;
-    loadMarks({ data: { mints, lines: false } })
+    loadMarks({ data: { mints } })
       .then((list) => {
         if (!live) return;
         const next: Record<string, TokenMark> = {};
@@ -478,7 +459,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
             ["Cover", "cover"],
           ] as const
         ).map(([label, desk]) => (
-          <Link key={desk} to={desk === "bridge" ? "/bridge" : "/invest"} search={desk === "bridge" ? undefined : { desk }} className="shrink-0 rounded-full bg-white/10 px-3 py-2 text-xs font-semibold">
+          <Link key={desk} to="/invest" search={{ desk }} className="shrink-0 rounded-full bg-white/10 px-3 py-2 text-xs font-semibold">
             {label}
           </Link>
         ))}
@@ -511,41 +492,33 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
       <PositionsBook owner={owner} names={names} />
       <FuturesDesk names={names} />
       <section>
-        <div className="mb-2 flex gap-1 overflow-x-auto px-1">
-          {(
-            [
-              ["company", "Companies"],
-              ["crypto", "Crypto"],
-              ["stake", "Stakes"],
-              ["listed", "Listed"],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => { setGroup(id); setPick(""); }} className={cn("h-9 shrink-0 rounded-full px-3 text-[13px] font-semibold", group === id ? "bg-white text-black" : "bg-[#141414] text-white/70")}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="mb-1 flex items-center justify-between px-1">
+        <div className="mb-2 flex items-center justify-between px-1">
           <p className="text-sm font-semibold">{group === "company" ? "Companies" : group === "crypto" ? "Crypto" : group === "stake" ? "Stakes" : "Listed stocks"}</p>
-          <Link to={group === "company" ? "/pre" : "/invest"} className="text-xs text-white/50">{group === "company" ? "All names" : "Trade"}</Link>
+          <Link to={group === "company" ? "/pre" : "/social"} className="text-xs text-accent">{group === "company" ? "All names" : "All markets"}</Link>
         </div>
         {board.length === 0 ? (
-          <p className="px-1 py-6 text-sm text-white/40">Prices have not come back yet.</p>
+          <p className="rounded-[22px] border border-white/10 bg-[#10131c] px-4 py-6 text-sm text-subtle">Prices have not come back yet.</p>
         ) : (
-          <ul>
+          <div className="flex gap-2 overflow-x-auto">
             {board.map((n) => (
-              <li key={n.mint} className="border-b border-white/8">
-                <button type="button" onClick={() => choose(n)} className={cn("flex w-full items-center gap-3 py-3 text-left", chosen?.symbol === n.symbol && "bg-white/5")}>
-                  <MarkFace symbol={n.symbol} mint={n.mint} size={36} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{n.symbol}</span>
-                    <span className={cn("font-mono text-[12px] tabular-nums", n.change < 0 ? "text-down" : "text-up")}>{n.change >= 0 ? "+" : ""}{n.change.toFixed(2)}%</span>
-                  </span>
-                  <span className="font-mono text-[15px] tabular-nums">{formatUsd(n.price)}</span>
-                </button>
-              </li>
+              <button
+                key={n.mint}
+                type="button"
+                onClick={() => choose(n)}
+                className={cn(
+                  "flex min-w-[132px] flex-1 flex-col rounded-[22px] border border-white/10 bg-[#10131c] p-3 text-left",
+                  chosen?.symbol === n.symbol && "border-accent",
+                )}
+              >
+                <span className="flex items-center gap-2">
+                  <MarkFace symbol={n.symbol} mint={n.mint} size={32} />
+                  <span className="truncate text-sm font-semibold">{n.symbol}</span>
+                </span>
+                <span className="mt-3 font-mono text-lg tabular-nums">{formatUsd(n.price)}</span>
+                <span className={cn("font-mono text-xs tabular-nums", n.change < 0 ? "text-down" : "text-up")}>{n.change >= 0 ? "+" : ""}{n.change.toFixed(2)}%</span>
+              </button>
             ))}
-          </ul>
+          </div>
         )}
       </section>
 
@@ -596,7 +569,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
             </p>
           </div>
           <div className="relative min-h-36 overflow-hidden">
-            <video src="/video/desk.mp4" poster="/images/orbit.jpg" autoPlay muted loop playsInline preload="none" className="h-full min-h-36 w-full object-cover" />
+            <video src="/video/desk.mp4" poster="/images/orbit.jpg" autoPlay muted loop playsInline className="h-full min-h-36 w-full object-cover" />
           </div>
         </div>
       </section>
@@ -633,20 +606,19 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
         )}
       </section>
 
-      <section className="grid grid-cols-2 gap-2">
+      <section className="hidden grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6 lg:grid">
         <Tile to="/pre" icon={Sparkles} tint="bg-[#14f195]/15 text-[#7dffa8]" title="Companies" hint="Buy a pre-IPO name" />
         <Tile to="/wallet" icon={RefreshCw} tint="bg-[#9945ff]/20 text-[#d8b4fe]" title="Convert" hint="Swap what you already hold" />
         <Tile to="/social" icon={Gamepad2} tint="bg-[#3b82f6]/15 text-[#93c5fd]" title="Play" hint="Predictions, then games on the print" />
         <Tile to="/cards" search={{ spend: 0 }} icon={ShoppingBag} tint="bg-[#eab308]/15 text-[#fde047]" title="Pay" hint="The card on this computer, then USDC" />
         <Tile to="/payments" icon={Send} tint="bg-[#22d3ee]/15 text-[#67e8f9]" title="Send" hint="Send USDC to someone" />
         <Tile to="/agents" icon={Bot} tint="bg-[#a855f7]/20 text-[#e9d5ff]" title="Agents" hint="Make one, or hire a trader" />
-        <Tile to="/esim" icon={Smartphone} tint="bg-[#39ff6a]/15 text-[#9dffb0]" title="eSIM" hint="Travel data. You pick the country." />
       </section>
 
       <section className="grid gap-3 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_280px]">
         <div className="overflow-hidden rounded-[22px] border border-white/10 bg-[#10131c]">
           <div className="grid sm:grid-cols-[160px_minmax(0,1fr)]">
-            <video src="/video/card.mp4" poster="/images/metal-card.jpg" autoPlay muted loop playsInline preload="none" className="h-full min-h-40 w-full object-cover" />
+            <video src="/video/card.mp4" poster="/images/metal-card.jpg" autoPlay muted loop playsInline className="h-full min-h-40 w-full object-cover" />
             <div className="p-4">
               <p className="text-sm font-semibold">Shop with the cash</p>
               <p className="mt-1 text-xs text-muted">The number is a cap on the USDC in the wallet. It is not a charge a store can run.</p>
@@ -755,7 +727,7 @@ function Tile({
   title,
   hint,
 }: {
-  to: "/" | "/pre" | "/wallet" | "/social" | "/cards" | "/payments" | "/agents" | "/esim";
+  to: "/" | "/pre" | "/wallet" | "/social" | "/cards" | "/payments" | "/agents";
   search?: { spend: number };
   icon: typeof Sparkles;
   tint: string;
