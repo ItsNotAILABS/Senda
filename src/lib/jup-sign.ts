@@ -6,8 +6,7 @@ import { deskFeeAccount, feeQuoteParam, feeSwapBody, noteSkippedFee, routeEarn, 
 import { checkBook } from "@/lib/book-check";
 import { readMintFlags } from "@/lib/mint-flags";
 import { chainRpc, rpc, sendVersioned, signSerializedTx } from "@/lib/phantom";
-import { fileFill, rememberTrade } from "@/lib/trade-log";
-import { knownSymbol, pullSymbol, realSymbol } from "@/lib/mint-name";
+import { fileFill } from "@/lib/trade-log";
 import { spendCap } from "@/lib/spend-cap";
 import { SENDA_SOL } from "@/lib/senda-receive";
 import { priorityPlan } from "@/lib/priority-pick";
@@ -576,32 +575,10 @@ async function throughDflow(input: {
 
 function swapTitle(input: { asSwap?: boolean; paidSymbol?: string; recvSymbol?: string; inputMint: string; outputMint: string; symbol?: string }): string | undefined {
   if (!input.asSwap) return undefined;
-  const paid = realSymbol(input.paidSymbol) || (input.inputMint === USDC ? "USDC" : input.inputMint === SOL ? "SOL" : "");
-  const got = realSymbol(input.recvSymbol) || (input.outputMint === USDC ? "USDC" : realSymbol(input.symbol) || knownSymbol(input.outputMint));
+  const paid = input.paidSymbol || (input.inputMint === USDC ? "USDC" : input.inputMint === SOL ? "SOL" : "");
+  const got = input.recvSymbol || (input.outputMint === USDC ? "USDC" : input.symbol || "");
   if (!paid || !got || paid === got) return undefined;
   return `${paid} → ${got}`;
-}
-
-function assetName(input: { symbol?: string; recvSymbol?: string; inputMint: string; outputMint: string }): { mint: string; symbol: string; selling: boolean } {
-  const selling = input.outputMint === USDC || input.outputMint === CASH;
-  const mint = selling ? input.inputMint : input.outputMint;
-  const symbol = realSymbol(input.recvSymbol) || realSymbol(input.symbol) || knownSymbol(mint) || (selling ? "USDC" : "");
-  return { mint, symbol, selling };
-}
-
-function nameLater(signature: string, mint: string, side: "buy" | "sell", usd: number, paid: string) {
-  void pullSymbol(mint).then((name) => {
-    if (!name) return;
-    rememberTrade({
-      signature,
-      symbol: name,
-      side,
-      usd,
-      mint,
-      title: paid ? `${paid} → ${name}` : undefined,
-      receivedAsset: side === "sell" ? "USDC" : name,
-    });
-  });
 }
 
 /** Jupiter Ultra, asked on every swap. Used only when Jupiter returns a gasless transaction. Otherwise the existing route signs. */
@@ -902,23 +879,21 @@ export async function signRoute(input: {
     const alt = await signRichest(lanes).catch(() => null);
     if (!alt) throw quoteError ?? new Error(msg);
     try {
-      const named = assetName(input);
       fileFill({
         owner: input.owner,
-        symbol: named.symbol || named.mint.slice(0, 4),
+        symbol: input.recvSymbol || input.symbol || (input.outputMint === USDC ? "USDC" : "Token"),
         title: swapTitle(input),
-        side: named.selling ? "sell" : "buy",
+        side: input.outputMint === USDC || input.outputMint === CASH ? "sell" : "buy",
         usd: input.usd,
-        mint: named.mint,
+        mint: input.outputMint === USDC ? input.inputMint : input.outputMint,
         signature: alt.signature,
         qty: alt.outUi,
         paidUi: input.amountRaw / 10 ** (input.inDecimals ?? (input.inputMint === SOL ? 9 : 6)),
-        paidAsset: realSymbol(input.paidSymbol) || (input.inputMint === USDC ? "USDC" : input.inputMint === SOL ? "SOL" : undefined),
-        receivedAsset: named.symbol || undefined,
+        paidAsset: input.paidSymbol || (input.inputMint === USDC ? "USDC" : input.inputMint === SOL ? "SOL" : undefined),
+        receivedAsset: input.recvSymbol || (input.outputMint === USDC ? "USDC" : input.symbol),
         route: alt.route,
         solFee: lastChainFeeSol(),
       });
-      if (!named.symbol) nameLater(alt.signature, named.mint, named.selling ? "sell" : "buy", input.usd, input.inputMint === USDC ? "USDC" : "");
     } catch {
       /* The wallet already signed. */
     }
@@ -1033,24 +1008,23 @@ export async function signRoute(input: {
   const won = await signRichest(lanes);
   quoted = { ...quoted, outUi: won.outUi, route: won.route };
   const signature = won.signature;
-  const named = assetName(input);
-  const symbol = named.symbol;
+  const selling = input.outputMint === USDC || input.outputMint === CASH;
+  const symbol = input.symbol || (selling ? "USDC" : "Token");
   const paidUi = Number(quoted.inAmount) / 10 ** inDecimals;
-  const paidName = realSymbol(input.paidSymbol) || (input.inputMint === USDC ? "USDC" : input.inputMint === SOL ? "SOL" : "");
   try {
     fileFill({
       owner: input.owner,
-      symbol: input.asSwap ? symbol || named.mint.slice(0, 4) : symbol || named.mint.slice(0, 4),
-      title: swapTitle(input) || (paidName && symbol ? `${paidName} → ${symbol}` : undefined),
-      side: named.selling ? "sell" : "buy",
+      symbol: input.asSwap ? input.recvSymbol || symbol : symbol,
+      title: swapTitle(input),
+      side: selling ? "sell" : "buy",
       usd: input.usd,
-      mint: named.mint,
+      mint: selling ? input.inputMint : input.outputMint,
       signature,
       qty: quoted.outUi,
       paidUi: Number.isFinite(paidUi) ? paidUi : undefined,
-      paidAsset: paidName || undefined,
-      receivedAsset: named.selling ? "USDC" : symbol || undefined,
-      executed: !named.selling && quoted.outUi > 0 ? input.usd / quoted.outUi : undefined,
+      paidAsset: input.paidSymbol || (input.inputMint === USDC ? "USDC" : input.inputMint === SOL ? "SOL" : "token"),
+      receivedAsset: input.recvSymbol || (selling ? "USDC" : symbol),
+      executed: !selling && quoted.outUi > 0 ? input.usd / quoted.outUi : undefined,
       refPrice: input.refPrice,
       quotedUi: quoted.outUi,
       slippageBps: usedSlip,
@@ -1058,7 +1032,6 @@ export async function signRoute(input: {
       route: quoted.route,
       solFee: lastChainFeeSol(),
     });
-    if (!symbol) nameLater(signature, named.mint, named.selling ? "sell" : "buy", input.usd, paidName);
   } catch {
     /* The wallet already signed. A notice must not look like a failed trade. */
   }
