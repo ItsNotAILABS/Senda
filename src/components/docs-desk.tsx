@@ -176,6 +176,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
             h: "Injected only",
             p: [
               "Phantom, Solflare, Backpack, and the other Solana wallets in the picker appear when their provider is in this window. Connect returns the public key. The secret stays in the wallet. Senda does not mint a key for you.",
+              "Look around on the intro opens the desk as a guest. It does not create an account and it does not connect a wallet. A trade still needs this phone's wallet, or a wallet you already have.",
             ],
           },
           {

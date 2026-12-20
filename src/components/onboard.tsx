@@ -64,6 +64,16 @@ export function Onboard() {
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  function lookAround() {
+    try {
+      sessionStorage.setItem("senda.door", "guest");
+      sessionStorage.setItem("senda.gate.v2", "1");
+    } catch {
+      /* the desk still opens for this visit */
+    }
+    setPhase("off");
+  }
+
   function opened() {
     seatPhone();
     try {
@@ -229,6 +239,9 @@ export function Onboard() {
             </button>
             <button type="button" disabled={busy} onClick={() => { setNote(""); setPhase("wallets"); }} className="relative mt-3 h-12 text-sm font-semibold text-white/70">
               {t.haveWallet}
+            </button>
+            <button type="button" disabled={busy} onClick={lookAround} className="relative mt-1 h-12 text-sm font-semibold text-white/45">
+              {t.look}
             </button>
           </>
         ) : null}

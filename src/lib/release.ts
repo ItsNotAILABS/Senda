@@ -7,6 +7,13 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.33",
+    notes: [
+      "The intro has Look around. That opens the desk as a guest. It does not create an account and it does not connect a wallet.",
+      "Sign in, a new wallet on this phone, and a wallet you already have are the accounts. A trade still needs one of those.",
+    ],
+  },
+  {
     version: "1.0.32",
     notes: [
       "The phone still remembers the screen lists before you connect: market order, watchlists, prices, holdings, a TWAP, the last card, and the book.",
@@ -251,6 +258,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
+  "Look around opens the desk as a guest. It is not an account and it is not a wallet.",
   "The phone still remembers your screen lists before you connect. The wallet is the account after you do.",
   "The account is the wallet. The title is the Senda tag on this phone.",
   "The account is the wallet. The title is the Senda tag on this phone.",

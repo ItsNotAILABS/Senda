@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.33
+
+- The intro has Look around. That opens the desk as a guest. It does not create an account and it does not connect a wallet.
+- Sign in, a new wallet on this phone, and a wallet you already have are the accounts. A trade still needs one of those.
+
 ## 1.0.32
 
 - The phone still remembers the screen lists before you connect: market order, watchlists, prices, holdings, a TWAP, the last card, and the book.
