@@ -54,7 +54,7 @@ export const Route = createFileRoute("/")({
     return { names: house, tape: rows, news: wire.slice(0, 12), trend: trendOf(rows) };
   },
   staleTime: 60 * 1000,
-  pendingMs: 800,
+  pendingMs: 20_000,
   component: Home,
   errorComponent: HomeError,
 });

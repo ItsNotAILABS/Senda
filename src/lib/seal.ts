@@ -87,6 +87,11 @@ export function sealOpen(): boolean {
   return aes != null;
 }
 
+/** The grant this wallet just signed. Empty until that signature lands. */
+export function sealGrant(): string {
+  return grant;
+}
+
 function tell() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(EVENT));
