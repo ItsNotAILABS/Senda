@@ -1,6 +1,6 @@
 import unittest
 
-from senda_wallet.engine import admit
+from senda_wallet.engine import admit, agent_price
 
 
 class AdmitTest(unittest.TestCase):
@@ -22,6 +22,12 @@ class AdmitTest(unittest.TestCase):
 
     def test_short_refused(self):
         self.assertFalse(admit("00")["ok"])
+
+    def test_agent_rate_is_two_bps(self):
+        got = agent_price(100)
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["bps"], 2)
+        self.assertEqual(got["usd"], 0.02)
 
 
 if __name__ == "__main__":

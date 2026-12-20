@@ -20,6 +20,13 @@ func TestAdmitTwoSigners(t *testing.T) {
 	}
 }
 
+func TestAgentPrice(t *testing.T) {
+	got := agentPrice(100)
+	if got["ok"] != true || got["bps"] != 2 {
+		t.Fatalf("%v", got)
+	}
+}
+
 func hexOf(raw []byte) string {
 	const hexd = "0123456789abcdef"
 	out := make([]byte, len(raw)*2)

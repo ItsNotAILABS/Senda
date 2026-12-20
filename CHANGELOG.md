@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.43
+
+- A trade the agent creates is 0.02%. A market buy a person places is still 0.10%. A resting buy a person places is still 0.05%.
+
 ## 1.0.42
 
 - A payment one node still calls processed is checked on a second node. It stays processing until a transaction body comes back with no error.

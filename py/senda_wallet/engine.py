@@ -9,6 +9,20 @@ import json
 import sys
 
 MAX = 1232
+AGENT_BPS = 2
+
+
+def agent_price(usd: object) -> dict:
+    if isinstance(usd, bool) or not isinstance(usd, (int, float)) or usd <= 0:
+        return {"ok": False, "reason": "no amount"}
+    cut = round(float(usd) * AGENT_BPS / 10_000, 4)
+    return {
+        "ok": True,
+        "lane": "agent",
+        "bps": AGENT_BPS,
+        "usd": cut,
+        "why": "A trade the agent creates is 0.02%. A trade a person places is not this rate.",
+    }
 
 
 def admit(message: str) -> dict:
@@ -38,6 +52,8 @@ def main() -> None:
     op = body.get("op")
     if op == "admit":
         out = admit(body.get("message", ""))
+    elif op == "agent":
+        out = agent_price(body.get("usd"))
     else:
         out = {"ok": False, "reason": "unknown"}
     json.dump(out, sys.stdout)

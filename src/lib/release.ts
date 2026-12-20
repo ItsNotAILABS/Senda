@@ -7,6 +7,12 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.43",
+    notes: [
+      "A trade the agent creates is 0.02%. A market buy a person places is still 0.10%. A resting buy a person places is still 0.05%.",
+    ],
+  },
+  {
     version: "1.0.42",
     notes: [
       "A payment one node still calls processed is checked on a second node. It stays processing until a transaction body comes back with no error.",
@@ -311,7 +317,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "A processed payment is checked on a second node before it is called confirmed.",
+  "A trade the agent creates is 0.02%. A trade you place is not.",
   "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",
