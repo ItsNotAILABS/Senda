@@ -7,6 +7,13 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.35",
+    notes: [
+      "The receipt reads the token name and the network fee from the chain. It does not ask Solscan.",
+      "The Solscan link stays on the receipt. It is the public page, not their API.",
+    ],
+  },
+  {
     version: "1.0.34",
     notes: [
       "Sign in, a new wallet on this phone, and a wallet you already have take the lists that were on the phone. A second wallet does not.",
@@ -265,6 +272,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
+  "The receipt reads the token name and the network fee from the chain.",
   "Sign in and a wallet take the lists on this phone. Look around does not.",
   "Look around opens the desk as a guest. It is not an account and it is not a wallet.",
   "The phone still remembers your screen lists before you connect. The wallet is the account after you do.",

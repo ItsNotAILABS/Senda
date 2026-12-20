@@ -4,31 +4,38 @@ import { lastQuoteMs } from "@/lib/jup-sign";
 import { lastBuildMs } from "@/lib/solana-pay";
 import { laneOf } from "@/lib/slot";
 import { noticeOn } from "@/lib/notices";
-import { knownSymbol, pullSymbol } from "@/lib/mint-name";
+import { knownSymbol, pullSymbol, pullTxFace } from "@/lib/mint-name";
 import { type TradeFill } from "@/lib/trade-log";
 
 /** Full confirmation after a signature. It stays until it is closed. */
 export function FillPaint() {
   const [fill, setFill] = useState<TradeFill | null>(null);
   const [pulled, setPulled] = useState("");
+  const [chainFee, setChainFee] = useState(0);
   useEffect(() => {
     return onTradesFromDetail(setFill);
   }, []);
   useEffect(() => {
     const raw = fill?.receivedAsset || fill?.symbol || "";
-    if (!fill?.mint || (raw && raw.toLowerCase() !== "token")) {
+    if (!fill || (raw && raw.toLowerCase() !== "token")) {
       setPulled("");
+      setChainFee(0);
       return;
     }
-    const known = knownSymbol(fill.mint);
+    const known = fill.mint ? knownSymbol(fill.mint) : "";
     if (known) {
       setPulled(known);
+      setChainFee(0);
       return;
     }
     let live = true;
-    void pullSymbol(fill.mint).then((name) => {
-      if (live && name) setPulled(name);
-    });
+    void (async () => {
+      const named = fill.mint ? await pullSymbol(fill.mint) : "";
+      const tx = !named && fill.signature ? await pullTxFace(fill.signature) : { symbol: "", feeSol: 0 };
+      if (!live) return;
+      if (named || tx.symbol) setPulled(named || tx.symbol);
+      setChainFee(tx.feeSol);
+    })();
     return () => {
       live = false;
     };
@@ -55,6 +62,7 @@ export function FillPaint() {
   rows.push(["Slippage room", `${((fill.slippageBps ?? 100) / 100).toFixed(1)}%`]);
   rows.push(["Senda fee", `${fill.platformFeeBps ?? 0} bps`]);
   if (fill.solFee != null) rows.push(["Network fee", `${fill.solFee.toFixed(6)} SOL`]);
+  else if (chainFee > 0) rows.push(["Network fee", `${chainFee.toFixed(6)} SOL`]);
   if (fill.ataNew) rows.push(["Token account", `${(fill.solRent ?? 0).toFixed(6)} SOL · once`]);
   else if (fill.solFee != null) rows.push(["Token account", "Already open"]);
   if (fill.solTotal != null) rows.push(["SOL spent", `${fill.solTotal.toFixed(6)} SOL`]);

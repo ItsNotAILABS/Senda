@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.35
+
+- The receipt reads the token name and the network fee from the chain. It does not ask Solscan.
+- The Solscan link stays on the receipt. It is the public page, not their API.
+
 ## 1.0.34
 
 - Sign in, a new wallet on this phone, and a wallet you already have take the lists that were on the phone. A second wallet does not.
