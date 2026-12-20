@@ -33,3 +33,14 @@ Stop. Put that file back from the commit before the erase. Do not continue the t
 ## Landing
 
 Do not land a sandbox tree onto main. Bring the lines that were asked for. A file that is on main and missing from the sandbox stays.
+
+## Where a record lives
+
+The desk is hybrid. A production app has more than one store. Do not collapse them.
+
+- On the phone, after that wallet is bound: the wallet document, the tag, fills, holdings, the tape, resting orders, watchlists, and agent memory. The key never leaves the wallet.
+- On the server, one row per wallet address: the account title, the open row, the grant, and sealed ciphertext. The server does not read the plaintext and does not hold the key.
+- On the chain: the tokens. A balance Senda shows is a read. Senda does not custody it.
+- Python `profile()` only accepts or refuses a name. It does not store a user.
+
+A phone record is not moved to the server because an account row exists. A server record is not moved onto the phone because the phone is preferred. A record moves only when the task names that record. The changelog in `src/lib/release.ts` and `CHANGELOG.md` is updated in the same change. A mistake is not an entry.

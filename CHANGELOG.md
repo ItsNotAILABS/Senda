@@ -1,5 +1,33 @@
 # Senda
 
+## 1.0.30
+
+- The account is the wallet. The title is saved on that address, and the same title is the Senda tag on this phone.
+- The desk stays on the phone: the wallet document, fills, holdings, tape, orders, and agent memory. One slot per wallet.
+- The server keeps the name, the open row, the grant, and sealed ciphertext. One row per wallet. It does not keep the key.
+- A second wallet does not read the first. A second phone of the same wallet reads the name and signs again for the grant.
+
+1.0.20 through 1.0.29 are in `src/lib/release.ts`, which is what Docs shows.
+
+## 1.0.19
+
+- One fee, on entry. A market buy or an open is 0.10%. Selling to USDC and closing are free. A resting buy is 0.05% when the fill pays USDC.
+- Markets has Tools: scanner, derivatives, sentiment, indicators, correlation, tape, and position size. The tape is the one already on the page. Candles and perps load when you ask.
+- Positions can close a quarter, a half, or all of a name. Flatten asks the wallet once per open position. Risk reads hourly VaR and Jupiter liquidation distance.
+- A limit can expire. MoneyGram shows the reference for the clerk once their status says completed.
+- The agent computer can scan the book, price a fee, size a stop, and read a MoneyGram pickup. It still does not hold a key.
+
+## 1.0.18
+
+- Bridge is one desk. deBridge, Relay, LI.FI, Mayan, Across, and Axelar answer with their own catalogs. Networks and protocols sit there with the bridges. A venue this wallet can sign is marked. A name that did not answer is left off.
+- Markets opens on a pulse of the tape already on the page. The ring is the share that is up. Three movers sit beside it. The book stays underneath.
+- Vaults are cards. Yield, size, and a buy sit on the card. The Kamino book lives on Vault.
+- Pay names the speed before you send. Standard keeps the market rate. Faster is 50 basis points. Fastest is 100. The screen shows what they receive. Venmo, Cash App, Zelle, Revolut, Wise, PayPal, Chime, and the rest stay on that rail.
+- Currency is its own account. Dollars stay USDC. Pesos, euros, pounds, and francs are a swap in the same wallet, separate from a trade.
+- Agents have a computer on the session. It reads the book, quotes a name, opens a link, and posts. The wallet still signs.
+- The entrance is a designed open. The desk is there when it finishes, and it does not play again.
+- The long market list sits under Markets, so the rest of the menu stays a menu.
+
 ## 1.0.17
 
 - The intro was playing a second time because the page put the video back after it had finished, and the desk hid while that happened. Once the clip ends, the video node is removed and a later render cannot start it again. The desk only hides while that video is actually on screen.

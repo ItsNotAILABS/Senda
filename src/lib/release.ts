@@ -7,6 +7,15 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.30",
+    notes: [
+      "The account is the wallet. The title is saved on that address, and the same title is the Senda tag on this phone.",
+      "The desk stays on the phone: the wallet document, fills, holdings, tape, orders, and agent memory. One slot per wallet.",
+      "The server keeps the name, the open row, the grant, and sealed ciphertext. One row per wallet. It does not keep the key.",
+      "A second wallet does not read the first. A second phone of the same wallet reads the name and signs again for the grant.",
+    ],
+  },
+  {
     version: "1.0.29",
     notes: [
       "The agent token lives in Settings. Get it once, copy the brief, paste it into the outside agent. The agent does not open its own token. Rotate kills the old bearer. Revoke stops it now. A 401 means ask for a new paste. /llms.txt says the same thing.",
@@ -228,6 +237,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
+  "The account is the wallet. The title is the Senda tag on this phone.",
   "A resting order is 0.05% in USDC before it opens. Leaving Solana is 0.05%, 0.15%, or 0.40%.",
   "Books, then Fees, is what the desk took and how long the last call took.",
   "Copy token is on Agents. A proposed trade is a card. Senda is the desk agent.",
