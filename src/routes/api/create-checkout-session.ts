@@ -1,14 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Stripe from "stripe";
+import { stripeClient } from "@/lib/money/stripe.server";
 
 export const Route = createFileRoute("/api/create-checkout-session")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const key = process.env.STRIPE_SECRET_KEY;
-        if (!key) {
+        const stripe = stripeClient();
+        if (!stripe) {
           return Response.json(
-            { error: "STRIPE_SECRET_KEY is not set. The publishable key can open Stripe.js. It cannot create a charge." },
+            { error: "Card charging is not open on the server. USDC does not use Stripe." },
             { status: 500 },
           );
         }
@@ -38,39 +38,19 @@ export const Route = createFileRoute("/api/create-checkout-session")({
         }
         if (!origin) return Response.json({ error: "Missing origin." }, { status: 400 });
         const desk = body.desk === "model" ? "model" : "card";
-        const stripe = new Stripe(key, { apiVersion: "2026-09-30.endive" });
         try {
-          if (desk === "model") {
-            const session = await stripe.checkout.sessions.create({
-              mode: "payment",
-              success_url: `${origin}/agents?credit={CHECKOUT_SESSION_ID}`,
-              cancel_url: `${origin}/agents?credit=cancel`,
-              line_items: [
-                {
-                  quantity: 1,
-                  price_data: {
-                    currency: "usd",
-                    unit_amount: cents,
-                    product_data: {
-                      name: "Grok credit",
-                      description: "Pays for Senda's Grok turns on this phone. It does not send USDC.",
-                    },
-                  },
-                },
-              ],
-              metadata: { desk: "model", name: "Grok credit" },
-            });
-            if (!session.url) return Response.json({ error: "Stripe did not return a checkout page." }, { status: 502 });
-            return Response.json({ url: session.url, id: session.id });
-          }
           const session = await stripe.checkout.sessions.create({
             ui_mode: "form",
             mode: "payment",
             billing_address_collection: "auto",
             phone_number_collection: { enabled: false },
             automatic_tax: { enabled: false },
+            allow_promotion_codes: false,
             submit_type: "pay",
-            return_url: `${origin}/cards?session_id={CHECKOUT_SESSION_ID}`,
+            wallet_options: { link: { display: "auto" } },
+            payment_method_options: { card: { request_three_d_secure: "automatic" } },
+            payment_intent_data: { statement_descriptor_suffix: "SENDA" },
+            return_url: desk === "model" ? `${origin}/agents?credit={CHECKOUT_SESSION_ID}` : `${origin}/cards?session_id={CHECKOUT_SESSION_ID}`,
             line_items: [
               {
                 quantity: 1,
@@ -78,13 +58,13 @@ export const Route = createFileRoute("/api/create-checkout-session")({
                   currency: "usd",
                   unit_amount: cents,
                   product_data: {
-                    name,
-                    description: "Stripe charges the card. This payment does not send USDC.",
+                    name: desk === "model" ? "Grok credit" : name,
+                    description: desk === "model" ? "A card payment to Senda. It is not a USDC transfer." : "Stripe charges the card. This payment does not send USDC.",
                   },
                 },
               },
             ],
-            metadata: { desk: "card", wallet, name },
+            metadata: { desk, wallet, name: desk === "model" ? "Grok credit" : name },
           });
           if (!session.client_secret || !session.id) {
             return Response.json({ error: "Stripe did not return a form secret." }, { status: 502 });

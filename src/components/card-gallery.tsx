@@ -1,7 +1,15 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { ArrowUp } from "lucide-react";
+import { CashWithdraw } from "@/components/cash-withdraw";
+import { pickOwner } from "@/lib/phantom";
+import { useWalletCtx } from "@/lib/wallet-context";
 
 /** Designed card faces for the Pay tabs. Colors are Senda: ink, bone, brass, lime, blue. */
 export function CardGallery() {
+  const { w } = useWalletCtx();
+  const owner = pickOwner(w.links);
+  const [cashOut, setCashOut] = useState(false);
   return (
     <section className="space-y-3">
       <div className="relative overflow-hidden rounded-[28px] border border-[#c6a36a]/40 bg-[#101210] p-5 text-[#e7e2d6]">
@@ -31,10 +39,16 @@ export function CardGallery() {
           <p className="mt-3 max-w-xs text-sm text-[#e7e2d6]/60">USDC leaves only when this wallet signs. A store number is a separate card, not this balance.</p>
           <div className="mt-5 flex items-end justify-between">
             <p className="font-mono text-sm tracking-[0.22em] text-[#e7e2d6]/70">···· ···· ····</p>
-            <Link to="/cards/pay" className="rounded-full bg-[#d6ff4a] px-4 py-2 text-sm font-semibold text-black">Pay</Link>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setCashOut(true)} aria-label="Withdraw" className="grid size-11 place-items-center rounded-full border-2 border-[#e6c15a] text-[#e6c15a] shadow-[0_0_16px_rgba(230,193,90,0.5)]">
+                <ArrowUp className="size-5" strokeWidth={2.5} />
+              </button>
+              <Link to="/cards/pay" className="rounded-full bg-[#d6ff4a] px-4 py-2 text-sm font-semibold text-black">Pay</Link>
+            </div>
           </div>
         </div>
       </div>
+      {cashOut ? <CashWithdraw owner={owner} onClose={() => setCashOut(false)} /> : null}
 
       <div className="grid grid-cols-2 gap-3">
         <Link to="/cards/rails" className="overflow-hidden rounded-[24px] bg-[#1a2744]">
@@ -75,6 +89,43 @@ export function CardGallery() {
           <div className="bg-[#101210] px-3 py-3">
             <p className="text-sm font-semibold text-[#e7e2d6]">Travel</p>
             <p className="mt-1 text-xs text-[#e7e2d6]/50">Phone, a haul, a trip. Cover you sign.</p>
+          </div>
+        </Link>
+        <Link to="/agents/meter" className="overflow-hidden rounded-[24px] bg-[#241818]">
+          <div className="grid h-28 place-items-center">
+            <svg viewBox="0 0 80 64" className="h-16 w-20" aria-hidden>
+              <circle cx="40" cy="32" r="16" fill="none" stroke="#d6ff4a" strokeWidth="3" />
+              <path d="M40 22v12l8 4" stroke="#e7e2d6" strokeWidth="2" />
+            </svg>
+          </div>
+          <div className="bg-[#101210] px-3 py-3">
+            <p className="text-sm font-semibold text-[#e7e2d6]">Agent credits</p>
+            <p className="mt-1 text-xs text-[#e7e2d6]/50">x402 on the meter. This wallet signs the USDC.</p>
+          </div>
+        </Link>
+        <Link to="/esim" className="overflow-hidden rounded-[24px] bg-[#14241c]">
+          <div className="grid h-28 place-items-center">
+            <svg viewBox="0 0 80 64" className="h-16 w-20" aria-hidden>
+              <rect x="26" y="8" width="28" height="48" rx="6" fill="#0c0c0b" />
+              <rect x="32" y="16" width="16" height="12" rx="2" fill="#d6ff4a" />
+              <path d="M34 36h12M34 42h8" stroke="#e7e2d6" strokeWidth="2" />
+            </svg>
+          </div>
+          <div className="bg-[#101210] px-3 py-3">
+            <p className="text-sm font-semibold text-[#e7e2d6]">eSIM</p>
+            <p className="mt-1 text-xs text-[#e7e2d6]/50">A real ESIMaccess order. The desk balance pays it.</p>
+          </div>
+        </Link>
+        <Link to="/payments/shop" className="overflow-hidden rounded-[24px] bg-[#1a2430]">
+          <div className="grid h-28 place-items-center">
+            <svg viewBox="0 0 80 64" className="h-16 w-20" aria-hidden>
+              <rect x="18" y="22" width="44" height="28" rx="4" fill="#0c0c0b" />
+              <path d="M28 22v-6a12 12 0 0 1 24 0v6" fill="none" stroke="#d6ff4a" strokeWidth="3" />
+            </svg>
+          </div>
+          <div className="bg-[#101210] px-3 py-3">
+            <p className="text-sm font-semibold text-[#e7e2d6]">Shop</p>
+            <p className="mt-1 text-xs text-[#e7e2d6]/50">USDC at the counter. You sign.</p>
           </div>
         </Link>
         <Link to="/invest" search={{ desk: "loans" }} className="overflow-hidden rounded-[24px] bg-[#1c2430]">

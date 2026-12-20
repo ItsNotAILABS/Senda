@@ -1,12 +1,12 @@
 /**
- * Episodic memory for agent sends.
- *
- * PGlite (already the auth database) can load pgvector. That database is the
- * wrong place for this: it is shared, server-side, and not the wallet. These
- * rows are one browser's past decisions. The vector is the market state
- * (premium, 24h change, drawdown, side), not a text embedding. There is no
- * embedding model in this app, so inventing one would be a fake.
+ * Episodic memory for one wallet.
+ * The vector is the market state, not a text embedding. There is no embedding
+ * model here. A hit under the MESIE coherence floor is not returned.
+ * Another wallet on this phone does not read these rows.
  */
+
+import { claimBlob, deskOwner, writeBlob } from "./desk-bind.ts";
+import { CPL_FLOOR, cosineSimilarity } from "./mesie-route.ts";
 
 const KEY = "senda.agent.memory.v1";
 
@@ -23,9 +23,10 @@ export type Memory = {
 export type Hit = { memory: Memory; score: number };
 
 function load(): Memory[] {
-  if (typeof window === "undefined") return [];
+  if (!deskOwner()) return [];
   try {
-    const p = JSON.parse(window.localStorage.getItem(KEY) || "[]") as Memory[];
+    const raw = claimBlob(KEY);
+    const p = JSON.parse(raw || "[]") as Memory[];
     return Array.isArray(p) ? p : [];
   } catch {
     return [];
@@ -42,22 +43,14 @@ export function recentMemories(): Memory[] {
 }
 
 export function cosine(a: number[], b: number[]): number {
-  let dot = 0;
-  let aa = 0;
-  let bb = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    dot += a[i] * b[i];
-    aa += a[i] * a[i];
-    bb += b[i] * b[i];
-  }
-  if (aa === 0 || bb === 0) return 0;
-  return dot / Math.sqrt(aa * bb);
+  return cosineSimilarity(a, b);
 }
 
 export function remember(row: Memory) {
+  if (!deskOwner()) return;
   const next = [...load(), row].slice(-40);
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(next));
+    writeBlob(KEY, JSON.stringify(next));
   } catch {
     /* quota */
   }
@@ -70,6 +63,7 @@ export function recall(
   const q = vec(query);
   return load()
     .map((memory) => ({ memory, score: cosine(q, vec(memory)) }))
+    .filter((hit) => hit.score >= CPL_FLOOR)
     .sort((a, b) => b.score - a.score)
     .slice(0, k);
 }

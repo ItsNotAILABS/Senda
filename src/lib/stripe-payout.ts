@@ -7,16 +7,13 @@ import { usdcValue } from "@/lib/usdc-minor";
 
 const VERSION = "2026-02-25.preview";
 
-function secret(): string {
-  return process.env.STRIPE_SECRET_KEY?.trim() || "";
-}
-
 function account(): string {
   return process.env.STRIPE_FINANCIAL_ACCOUNT?.trim() || "";
 }
 
 async function post(path: string, json: unknown): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; error: string }> {
-  const key = secret();
+  const { stripeSecret } = await import("@/lib/money/stripe.server");
+  const key = stripeSecret();
   if (!key) return { ok: false, error: "Stripe is not configured. STRIPE_SECRET_KEY is missing. Nothing was paid." };
   const res = await fetch(`https://api.stripe.com${path}`, {
     method: "POST",

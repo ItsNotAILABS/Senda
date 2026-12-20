@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { FLOOR_STICKERS, HOUSE_BADGES, readKit, writeKit, type ProfileKit } from "@/lib/profile-kit";
+import { saveProfile } from "@/lib/account-profile";
 import { cn } from "@/lib/utils";
 
 /** Profile picture, house badges, a sticker for the next swap, and one the person makes. */
@@ -12,6 +13,7 @@ export function BadgeBoard() {
 
   function save(next: ProfileKit) {
     setKit(writeKit(next));
+    void saveProfile({ data: { badge: next.badge, stickers: next.stickers } }).catch(() => undefined);
   }
 
   function onFile(file: File | undefined) {

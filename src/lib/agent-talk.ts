@@ -3,8 +3,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
+import { authMiddleware } from "@/lib/auth/middleware";
 import { parsePlay } from "@/lib/playbook";
-import { shortBook } from "@/lib/short-market";
+import { parsePay, type CryptoSend } from "@/lib/agent-pay";
+import { parseSpawn } from "@/lib/agent-spawn";
+import { CAP_MAX, CAP_SET_MIN, pocketAsk, pocketName, sampleTradable } from "@/lib/desk-protocol";
+import { loadBars } from "@/lib/print-bars";
+import { barSpan, pullback } from "@/lib/trade-algo";
+import { UNIVERSE } from "@/lib/universe";
+import { turnUsd } from "@/lib/agent-cost";
 
 const BookRow = z.object({
   symbol: z.string().min(1).max(16),
@@ -12,6 +19,7 @@ const BookRow = z.object({
   premium: z.number().nullable(),
   change24h: z.number().nullable(),
   liquidity: z.number().optional(),
+  mint: z.string().min(32).max(48).optional(),
 });
 
 const OFFERED = new Set(["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.5", "grok-4.20-0309-reasoning", "grok-4.6", "grok-4.7"]);
@@ -31,23 +39,48 @@ const Ask = z.object({
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(800) })).max(10),
   lane: Lane.optional(),
   seat: z.object({ name: z.string().max(40), purpose: z.string().max(400), kind: z.string().max(24) }).optional(),
+  holdings: z.array(z.object({ symbol: z.string().max(16), usd: z.number() })).max(16).optional(),
+  pockets: z.array(z.object({ name: z.string().max(40), ccy: z.string().max(8), balance: z.number() })).max(16).optional(),
+  harness: z.string().max(180).optional(),
+  owner: z.string().max(64).optional(),
 });
 
 type Book = z.infer<typeof BookRow>;
-type Proposal = { symbol: string; side: "buy" | "sell" | "send"; usd: number; why: string; to?: string };
+type Proposal = { symbol: string; side: "buy" | "sell" | "send"; usd: number; why: string; to?: string; kind?: CryptoSend["kind"]; amount?: number; mint?: string; decimals?: number };
+export type DeskAct = { do: "pocket"; name: string; ccy: "USD" } | { do: "cap"; usd: number } | { do: "agent"; name: string; purpose: string };
 type Trace = { tool: string; detail: string };
+type Holding = { symbol: string; usd: number };
+type PocketRow = { name: string; ccy: string; balance: number };
+type DeskNow = { holdings: Holding[]; pockets: PocketRow[] };
+const EMPTY_NOW: DeskNow = { holdings: [], pockets: [] };
 
-const JOBS = [
-  "Financial analysis. Read who is cheap, who is rich, and which pool is thin.",
-  "Marketing. Turn what they sell into an audience, an offer, and one post.",
-  "Business. Name the unit, the constraint, and the decision in front of them.",
-  "Decision. Lay out the options they named. Do not pick.",
-  "Portfolio. Read the names they care about against the book. Do not sign.",
-  "Travel. Build the trip from the cities, dates, and budget they wrote.",
-  "Economics. Frame the question, then check any name against the print.",
-  "Trading desk. Queue one buy or sell under the cap. They still sign.",
-  "Research. Keep a question, a finding, and what to read next.",
-  "Tools on the desk: read the book, remember a look, write a brief, queue a trade, draft a play from one sentence, open a Coffer wallet for an agent. Grants and the meter are desks. None of them get a key.",
+export type DeskStrategy = {
+  name: string;
+  symbol: string;
+  side: "buy" | "sell";
+  usd: number;
+  thesis: string;
+  rule: string;
+  mint: string;
+  sim: {
+    trades: number;
+    winRate: number;
+    expectancyR: number;
+    profitFactor: number;
+    maxDdR: number;
+    tradable: boolean;
+    span: string;
+  } | null;
+};
+
+const DESKS = [
+  "Book: last price and premium. Never invent a print.",
+  "Pockets: named cash on this phone. Open one when they say to. It does not move chain USDC.",
+  "Cap: the send limit. Change it only when they name the number.",
+  "Park: a second address. You do not spend it.",
+  "Sleeve: wraps USDC. The tokens stay in the wallet.",
+  "Coffer: holds the key and the nest. You never see the key.",
+  "Trade or send: only when they name the symbol or the address and tell you to buy, sell, or send, with a size.",
 ].join(" ");
 
 function money(n: number): string {
@@ -101,28 +134,35 @@ function fitSize(usd: number, cap: number, liquidity?: number): { ok: true; usd:
   return { ok: true, usd, note: "" };
 }
 
-export function deskRead(text: string, book: Book[], cap: number, agents: { name: string; purpose: string }[]) {
-  return localTalk(text, book, cap, agents);
+export function deskRead(text: string, book: Book[], cap: number, agents: { name: string; purpose: string }[], now: DeskNow = EMPTY_NOW) {
+  return localTalk(text, book, cap, agents, now);
 }
 
-function localTalk(text: string, book: Book[], cap: number, agents: { name: string; purpose: string }[]): { text: string; trace: Trace[]; proposal: Proposal | null } {
+function localTalk(text: string, book: Book[], cap: number, agents: { name: string; purpose: string }[], now: DeskNow): { text: string; trace: Trace[]; proposal: Proposal | null; act?: DeskAct | null } {
+  void agents;
   const trace: Trace[] = [];
+  const spawn = parseSpawn(text);
+  if (spawn) {
+    trace.push({ tool: "Sub-agent", detail: spawn.name });
+    return {
+      text: `Made ${spawn.name}. It is on Agents, with that job, and it already ran. It cannot sign.`,
+      trace,
+      proposal: null,
+      act: { do: "agent", name: spawn.name, purpose: spawn.purpose },
+    };
+  }
   const name = mentioned(text, book);
   const size = dollarsOf(text);
   const sell = /\b(sell|short)\b/i.test(text);
   const buy = /\b(buy|long)\b/i.test(text);
   if (/\b(send|pay|transfer)\b/i.test(text)) {
-    const usd = size;
-    const to = readAddress(text);
-    trace.push({ tool: "Send", detail: to ? `${to.slice(0, 4)}…${to.slice(-4)}` : "No address" });
-    if (!usd) return { text: `Say the dollars, like send $5 to a Solana address. The cap is $${cap}.`, trace, proposal: null };
-    if (!to) return { text: "That is not a Solana address. Nothing was queued.", trace, proposal: null };
-    const fit = fitSize(usd, cap);
-    if (!fit.ok) return { text: fit.line, trace, proposal: null };
+    const pay = parsePay(text, { them: "", bag: book.map((row) => ({ symbol: row.symbol, mint: "", decimals: row.symbol === "SOL" ? 9 : 0, ui: null, last: row.last })), cap });
+    trace.push({ tool: "Send", detail: pay && !("error" in pay) ? `${pay.amount} ${pay.symbol}` : "Refused" });
+    if (!pay || "error" in pay) return { text: pay && "error" in pay ? pay.error : "Name the asset and the address.", trace, proposal: null };
     return {
-      text: `Queued $${fit.usd} USDC to ${to.slice(0, 4)}…${to.slice(-4)}. I did not send it.`,
+      text: `Queued ${pay.amount} ${pay.symbol} to ${pay.to.slice(0, 4)}…${pay.to.slice(-4)}. I did not send it.`,
       trace,
-      proposal: { symbol: "USDC", side: "send", usd: fit.usd, to, why: `USDC to ${to}` },
+      proposal: { symbol: pay.symbol, side: "send", usd: pay.usd || pay.amount, why: pay.why, to: pay.to, kind: pay.kind, amount: pay.amount, mint: pay.mint, decimals: pay.decimals },
     };
   }
   if (/\b(wallet|nightly|coin98|terminal|market order|limit order)\b/i.test(text)) {
@@ -145,6 +185,40 @@ function localTalk(text: string, book: Book[], cap: number, agents: { name: stri
     trace.push({ tool: "Vault", detail: "A second address. Not a trade." });
     return { text: "The vault is a second address. A swap from it is refused. Park sends USDC or SOL there. You sign. I don't.", trace, proposal: null };
   }
+  if (/\bpocket\b/i.test(text)) {
+    const ask = pocketAsk(text);
+    trace.push({ tool: "Pockets", detail: ask?.name || "Named cash" });
+    if (ask) {
+      return {
+        text: `Opened ${ask.name}. It holds Senda cash on this phone. It does not move USDC on the chain.`,
+        trace,
+        proposal: null,
+        act: { do: "pocket", name: ask.name, ccy: "USD" },
+      };
+    }
+    const list = now.pockets.length ? now.pockets.map((row) => `${row.name} ${row.balance} ${row.ccy}`).join(", ") : "none open";
+    return { text: `Pockets are named cash on this phone. Open now: ${list}. Say open a pocket called rent and I will.`, trace, proposal: null };
+  }
+  if (/\b(coffer|spend nest)\b/i.test(text)) {
+    trace.push({ tool: "Coffer", detail: "Key stays there" });
+    return { text: "Coffer holds the key and the nest. Trading, transfers, bank, and neobank sit under the limit. I cannot see the key. The addresses are on Portfolio, Coffer.", trace, proposal: null };
+  }
+  if (/\b(sleeve|wrap usdc|unwrap)\b/i.test(text)) {
+    trace.push({ tool: "Sleeve", detail: "USDC stays in the wallet" });
+    return { text: "The cash sleeve marks USDC as held. The tokens do not leave the wallet. That is the Cash sleeve tab.", trace, proposal: null };
+  }
+  if (/\b(cap|limit)\b/i.test(text) && /\b(set|raise|change|make|put)\b/i.test(text)) {
+    const raw = dollarsOf(text) ?? Number(text.match(/\b(\d{2,5})\b/)?.[1]);
+    if (raw >= CAP_SET_MIN && raw <= CAP_MAX) {
+      trace.push({ tool: "Cap", detail: `$${raw}` });
+      return { text: `Send cap is $${raw}. Sends stop there. I did not sign anything.`, trace, proposal: null, act: { do: "cap", usd: raw } };
+    }
+  }
+  if (/\b(holdings|portfolio|what do i hold|what am i holding|my account)\b/i.test(text)) {
+    trace.push({ tool: "Account", detail: now.holdings.length ? `${now.holdings.length} names` : "No snapshot" });
+    if (!now.holdings.length) return { text: "I don't have this wallet's balances on this turn. Portfolio reads the address. I won't invent one.", trace, proposal: null };
+    return { text: `Last read: ${now.holdings.slice(0, 6).map((row) => `${row.symbol} ${money(row.usd)}`).join(", ")}.`, trace, proposal: null };
+  }
   if (/\balert\b/i.test(text)) {
     trace.push({ tool: "Alerts", detail: "Price, percent, or quantity" });
     return { text: "Alerts sit on the ticket. A price, a percent, or a quantity. They fire while that tab is open. I can't arm one from this chat.", trace, proposal: null };
@@ -160,15 +234,6 @@ function localTalk(text: string, book: Book[], cap: number, agents: { name: stri
   if (/\brent\b|empty account/i.test(text)) {
     trace.push({ tool: "Rent", detail: "Empty accounts only" });
     return { text: "Empty token accounts are on the wallet card. Close empty returns that SOL. You sign. An account that still holds tokens stays.", trace, proposal: null };
-  }
-  if (/\b(what can you|what do you do|your jobs|help me)\b/i.test(text)) {
-    trace.push({ tool: "Jobs", detail: "The nine jobs on this desk" });
-    const yours = agents.length ? ` You already have ${agents.map((row) => row.name).join(", ")}.` : "";
-    return {
-      text: `I can read the book, write the cheap and the rich, draft a post or a decision, plan a trip from what you actually wrote, or queue one trade under your $${cap} cap. I don't sign, and I don't get a key.${yours} Name a market or tell me which job.`,
-      trace,
-      proposal: null,
-    };
   }
   if (name && (buy || sell)) {
     const side = sell && !buy ? "sell" : "buy";
@@ -232,9 +297,33 @@ const TOOLS = [
   {
     type: "function",
     function: {
-      name: "list_jobs",
-      description: "List what this desk can do. Analysis, marketing, business, decision, portfolio, travel, economics, trading, research.",
-      parameters: { type: "object", properties: {} },
+      name: "harness",
+      description: "The live Senda harness. The same door an outside agent uses. Call desk first if you do not know whether a mission is open. tray_cards is the light tray with stars. pool_cards needs a mint and still needs a signature to swap. post_card puts one card on that tray: pass title and value. Do not paste a card back as a paragraph. quote before any trade. queue_trade only when they asked to queue and list_missions returned an open id. check_coin before you describe a mint. link finds a file through orb-links: pass path or a token, and say FRESH, STALE, MISSING, or UNKNOWN. Do not guess a file path. discover and list_names read the catalog. short_book says if a short exists. Do not invent a fill. If this returns an error, say the error and stop.",
+      parameters: {
+        type: "object",
+        properties: {
+          method: { type: "string", enum: ["desk", "list_names", "list_strategies", "list_missions", "quote", "queue_trade", "queue_batch", "check_coin", "discover", "screen", "short_book", "track", "list_trackers", "open_mission", "wire", "tape", "receipts", "inspect", "where", "link", "tray_cards", "pool_cards", "post_card", "star_card"] },
+          symbol: { type: "string" },
+          mint: { type: "string" },
+          id: { type: "string" },
+          title: { type: "string" },
+          value: { type: "string" },
+          sub: { type: "string" },
+          model: { type: "string" },
+          query: { type: "string" },
+          path: { type: "string" },
+          token: { type: "string" },
+          usd: { type: "number" },
+          side: { type: "string", enum: ["buy", "sell"] },
+          missionId: { type: "string" },
+          strategyId: { type: "string" },
+          bankrollUsd: { type: "number" },
+          aimUsd: { type: "number" },
+          why: { type: "string" },
+          thesis: { type: "string" },
+        },
+        required: ["method"],
+      },
     },
   },
   {
@@ -248,15 +337,49 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "read_account",
+      description: "Read pockets on this phone and any wallet snapshot passed this turn. Do not invent a balance.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "open_pocket",
+      description: "Open a named cash pocket on this phone. Does not move chain USDC. Use when they tell you to open, make, or start a pocket and they named it.",
+      parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "set_cap",
+      description: "Set the send cap in USD, between 25 and 5000, only when they asked to change it and named the number.",
+      parameters: { type: "object", properties: { usd: { type: "number" } }, required: ["usd"] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_desks",
+      description: "What is already built and which one matches what they just said.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "propose_send",
-      description: "Queue a USDC send to a Solana address under the cap. Does not send.",
+      description: "Queue SOL, USDC, or a named token to a Solana address. Does not send. Phantom signs later. USDC uses usd. SOL and other tokens use amount and symbol.",
       parameters: {
         type: "object",
         properties: {
           usd: { type: "number" },
+          amount: { type: "number" },
+          symbol: { type: "string" },
           to: { type: "string" },
         },
-        required: ["usd", "to"],
+        required: ["to"],
       },
     },
   },
@@ -301,20 +424,62 @@ const TOOLS = [
       parameters: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "make_subagent",
+      description: "Make one sub-agent for a test or a job the user asked to split off. Call this when they ask for a sub-agent, or when a test needs its own agent. Do not call it for a normal question. It cannot sign.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          purpose: { type: "string" },
+        },
+        required: ["purpose"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "simulate_pullback",
+      description: "Walk-forward the pullback on closed bars for one symbol they named. Use this when they ask to research, simulate, backtest, or build a strategy. It returns the trade count, win rate, and expectancy. It does not sign and it does not queue a trade. If the sample is thin or the expectancy is not positive, say it is not deployable.",
+      parameters: {
+        type: "object",
+        properties: {
+          symbol: { type: "string" },
+          span: { type: "string", description: "15, 60, 240, or 1D. Omit it and their sentence decides." },
+        },
+        required: ["symbol"],
+      },
+    },
+  },
 ];
 
-function runTool(name: string, raw: string, book: Book[], cap: number, said: string): { content: string; trace: Trace; proposal: Proposal | null } {
+function runTool(name: string, raw: string, book: Book[], cap: number, said: string, now: DeskNow = EMPTY_NOW): { content: string; trace: Trace; proposal: Proposal | null; act?: DeskAct | null } {
   let args: Record<string, unknown> = {};
   try {
     args = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
   } catch {
     args = {};
   }
+  if (name === "make_subagent") {
+    const purpose = typeof args.purpose === "string" ? args.purpose.trim() : "";
+    const called = typeof args.name === "string" ? args.name.trim() : "";
+    if (!purpose) return { content: "No job. No sub-agent was made.", trace: { tool: "Sub-agent", detail: "Refused" }, proposal: null };
+    const agentName = (called || purpose.split(/[.\n]/)[0] || "Agent").slice(0, 28);
+    return {
+      content: `Made ${agentName}. It is on Agents. It cannot sign.`,
+      trace: { tool: "Sub-agent", detail: agentName },
+      proposal: null,
+      act: { do: "agent", name: agentName, purpose: purpose.slice(0, 2000) },
+    };
+  }
   if (name === "read_cap") {
     return { content: `Cap is $${cap}.`, trace: { tool: "Cap", detail: `$${cap}` }, proposal: null };
   }
   if (name === "list_jobs") {
-    return { content: JOBS, trace: { tool: "Jobs", detail: "Nine jobs, no key" }, proposal: null };
+    return { content: "This agent works inside Senda. It reads the book, quotes on the harness, and queues for the person to sign. It does not run a marketing desk or a travel desk.", trace: { tool: "Desk", detail: "In the app" }, proposal: null };
   }
   if (name === "read_book") {
     const symbol = typeof args.symbol === "string" ? args.symbol : "";
@@ -366,20 +531,29 @@ function runTool(name: string, raw: string, book: Book[], cap: number, said: str
     return { content: `${symbol} can be shorted on ${found.label}. That still needs a signature.`, trace: { tool: "Short", detail: found.label }, proposal: null };
   }
   if (name === "propose_send") {
-    const usd = typeof args.usd === "number" ? args.usd : Number(args.usd);
-    const to = readAddress(typeof args.to === "string" ? args.to : "");
-    if (!to) return { content: "Not a Solana address. Nothing queued.", trace: { tool: "Send", detail: "Refused" }, proposal: null };
-    const fit = fitSize(usd, cap);
-    if (!fit.ok) return { content: fit.line, trace: { tool: "Send", detail: "Refused" }, proposal: null };
+    const to = typeof args.to === "string" ? args.to : "";
+    const symbol = typeof args.symbol === "string" && args.symbol.trim() ? args.symbol.trim() : "USDC";
+    const amount = typeof args.amount === "number" ? args.amount : Number(args.usd);
+    const pay = parsePay(`send ${amount} ${symbol} to ${to}`, {
+      bag: book.map((row) => ({ symbol: row.symbol, mint: "", decimals: row.symbol === "SOL" ? 9 : 0, ui: null, last: row.last })),
+      cap,
+    });
+    if (!pay || "error" in pay) return { content: pay && "error" in pay ? pay.error : "That send was not queued.", trace: { tool: "Send", detail: "Refused" }, proposal: null };
     return {
-      content: `Queued $${fit.usd} USDC to ${to}. Not sent.`,
-      trace: { tool: "Send", detail: `$${fit.usd} to ${to.slice(0, 4)}…${to.slice(-4)}` },
-      proposal: { symbol: "USDC", side: "send", usd: fit.usd, to, why: `USDC to ${to}` },
+      content: `Queued ${pay.amount} ${pay.symbol} to ${pay.to}. Not sent.`,
+      trace: { tool: "Send", detail: `${pay.amount} ${pay.symbol}` },
+      proposal: { symbol: pay.symbol, side: "send", usd: pay.usd || pay.amount, to: pay.to, why: pay.why, kind: pay.kind, amount: pay.amount, mint: pay.mint, decimals: pay.decimals },
     };
   }
   if (name === "propose_trade") {
     const symbol = typeof args.symbol === "string" ? args.symbol : "";
     const side = args.side === "sell" ? "sell" : "buy";
+    const asked = said.toLowerCase();
+    const named = symbol && asked.includes(symbol.toLowerCase());
+    const ordered = /\b(buy|sell|short|queue|send)\b/.test(asked);
+    if (!named || !ordered) {
+      return { content: "They asked. They did not name this and tell you to queue it. Answer. Do not queue.", trace: { tool: "Queue", detail: "Not ordered" }, proposal: null };
+    }
     const usd = typeof args.usd === "number" ? args.usd : Number(args.usd);
     const row = findName(book, symbol);
     if (!row) return { content: `${symbol || "That name"} is not on the book. Nothing queued.`, trace: { tool: "Queue", detail: "Refused" }, proposal: null };
@@ -392,7 +566,77 @@ function runTool(name: string, raw: string, book: Book[], cap: number, said: str
       proposal: { symbol: row.symbol, side, usd: fit.usd, why },
     };
   }
+  if (name === "list_desks") {
+    return { content: DESKS, trace: { tool: "Desks", detail: "Already built" }, proposal: null };
+  }
+  if (name === "read_account") {
+    const pockets = now.pockets.length ? now.pockets.map((row) => `${row.name} ${row.balance} ${row.ccy}`).join(", ") : "none";
+    const held = now.holdings.length ? now.holdings.slice(0, 8).map((row) => `${row.symbol} ${money(row.usd)}`).join(", ") : "no wallet snapshot on this turn";
+    return { content: `Pockets: ${pockets}. Holdings: ${held}. Cap $${cap}.`, trace: { tool: "Account", detail: now.pockets.length ? `${now.pockets.length} pockets` : "No pockets" }, proposal: null };
+  }
+  if (name === "open_pocket") {
+    const titled = pocketName(typeof args.name === "string" ? args.name : "");
+    if (!titled.ok) return { content: titled.line, trace: { tool: "Pockets", detail: "No name" }, proposal: null };
+    return { content: `Opened ${titled.name}. Cash on this phone. Chain USDC did not move.`, trace: { tool: "Pockets", detail: titled.name }, proposal: null, act: { do: "pocket", name: titled.name, ccy: "USD" } };
+  }
+  if (name === "set_cap") {
+    const usd = typeof args.usd === "number" ? args.usd : Number(args.usd);
+    const asked = /\b(set|raise|change|make|put|cap|limit)\b/i.test(said);
+    if (!asked || !(usd >= CAP_SET_MIN) || usd > CAP_MAX) return { content: `They did not name a cap between $${CAP_SET_MIN} and $${CAP_MAX}. Nothing changed.`, trace: { tool: "Cap", detail: "Refused" }, proposal: null };
+    return { content: `Send cap is $${usd}.`, trace: { tool: "Cap", detail: `$${usd}` }, proposal: null, act: { do: "cap", usd } };
+  }
   return { content: "That tool is not on this desk.", trace: { tool: "Desk", detail: name || "unknown" }, proposal: null };
+}
+
+function mintOf(book: Book[], symbol: string): string {
+  const row = findName(book, symbol);
+  if (row?.mint && row.mint.length >= 32) return row.mint;
+  const hit = UNIVERSE.find((item) => item.symbol.toLowerCase() === symbol.trim().toLowerCase());
+  return hit?.mint && hit.mint.length >= 32 ? hit.mint : "";
+}
+
+async function runSim(raw: string, book: Book[], cap: number, said: string): Promise<{ content: string; trace: Trace; strategy: DeskStrategy | null }> {
+  let args: Record<string, unknown> = {};
+  try {
+    args = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    args = {};
+  }
+  const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
+  if (!symbol) return { content: "No symbol. Nothing was simulated.", trace: { tool: "Sim", detail: "No symbol" }, strategy: null };
+  const mint = mintOf(book, symbol);
+  if (!mint) return { content: `${symbol} is not a chart this desk can load. Nothing was simulated.`, trace: { tool: "Sim", detail: "No mint" }, strategy: null };
+  const span = barSpan(`${typeof args.span === "string" ? args.span : ""} ${said}`);
+  const loaded = await loadBars(mint, span);
+  const bars = loaded.bars.filter((bar) => bar.close > 0).map((bar) => ({ time: bar.time, high: bar.high, low: bar.low, close: bar.close }));
+  const sim = pullback(bars);
+  const row = findName(book, symbol);
+  const last = row && row.last > 0 ? money(row.last) : "no last on this turn";
+  const trades = sim.ok ? sim.trades : 0;
+  const tradable = Boolean(sim.ok && sampleTradable(trades, sim.ok ? sim.expectancyR : 0));
+  const strategy: DeskStrategy = {
+    name: `${(row?.symbol || symbol).toUpperCase()} pullback`,
+    symbol: (row?.symbol || symbol).toUpperCase(),
+    side: sim.ok ? sim.side : "buy",
+    usd: Math.min(25, cap),
+    thesis: sim.line,
+    rule: sim.ok ? sim.rule : sim.line,
+    mint,
+    sim: {
+      trades,
+      winRate: sim.ok ? sim.winRate : 0,
+      expectancyR: sim.ok ? sim.expectancyR : 0,
+      profitFactor: sim.ok ? sim.profitFactor : 0,
+      maxDdR: sim.ok ? sim.maxDdR : 0,
+      tradable,
+      span,
+    },
+  };
+  return {
+    content: `${strategy.symbol} last ${last}. ${sim.line} ${tradable ? "They can sign a queue. Do not sign it yourself." : "Not deployable. Do not queue it."}`,
+    trace: { tool: "Sim", detail: `${strategy.symbol} ${span} · ${trades}` },
+    strategy,
+  };
 }
 
 type ApiMessage = {
@@ -414,22 +658,17 @@ function chatUrl(base: string): string | null {
   }
 }
 
-function sendaUsd(model: string): number {
-  if (model === "grok-4.7") return 0.08;
-  if (model === "grok-4.6") return 0.05;
-  if (model === "grok-4.20-0309-reasoning") return 0.04;
-  if (model === "grok-4.3" || model === "grok-4.20-0309-non-reasoning") return 0.01;
-  return 0.02;
-}
-
 async function complete(endpoint: string, apiKey: string, model: string, messages: ApiMessage[]): Promise<ApiMessage> {
   const res = await fetch(endpoint, {
     method: "POST",
     signal: AbortSignal.timeout(25_000),
     headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, temperature: 0.4, max_tokens: 360, messages, tools: TOOLS }),
+    body: JSON.stringify({ model, temperature: 0.6, max_tokens: 900, messages, tools: TOOLS }),
   });
-  if (res.status === 401 || res.status === 403) throw new Error(res.status === 401 ? "key" : "credits");
+  const detail = res.ok ? "" : await res.text().catch(() => "");
+  if (res.status === 401) throw new Error("key");
+  if (/spending-limit|run out of credits/i.test(detail)) throw new Error("limit");
+  if (res.status === 402) throw new Error("limit");
   if (!res.ok) throw new Error("down");
   const body = (await res.json()) as { choices?: Array<{ message?: ApiMessage }> };
   const message = body.choices?.[0]?.message;
@@ -437,61 +676,167 @@ async function complete(endpoint: string, apiKey: string, model: string, message
   return message;
 }
 
-type DeskOk = { ok: true; provider: "senda" | "own"; model: string; usd: number; text: string; trace: Trace[]; proposal: Proposal | null };
+const HARNESS_METHODS = new Set(["desk", "list_names", "list_strategies", "list_missions", "quote", "queue_trade", "queue_batch", "check_coin", "discover", "screen", "short_book", "track", "list_trackers", "open_mission", "wire", "tape", "receipts", "inspect", "where", "link", "tray_cards", "pool_cards", "post_card", "star_card"]);
+
+async function runHarness(token: string, raw: string): Promise<{ content: string; trace: Trace; credit: boolean }> {
+  let args: Record<string, unknown> = {};
+  try {
+    args = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    args = {};
+  }
+  const method = typeof args.method === "string" ? args.method : "";
+  if (!HARNESS_METHODS.has(method)) return { content: "That is not a harness method. Nothing was called.", trace: { tool: "Harness", detail: "Refused" }, credit: true };
+  if (method !== "link" && !token) return { content: "No harness is open on this phone because no wallet is connected. Connect Phantom. Then this agent uses the same door an outside agent uses. Nothing was queued.", trace: { tool: "Harness", detail: "No wallet" }, credit: true };
+  const params = { ...args };
+  delete params.method;
+  try {
+    const { harnessCall } = await import("@/lib/agent-harness.server");
+    const result = await harnessCall(method, token, params);
+    return { content: JSON.stringify(result).slice(0, 3500), trace: { tool: "Harness", detail: method }, credit: !("credit" in result) || result.credit !== false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The harness did not answer.";
+    return { content: message, trace: { tool: "Harness", detail: method }, credit: true };
+  }
+}
+
+type DeskOk = { ok: true; provider: "senda" | "own"; model: string; usd: number; text: string; trace: Trace[]; proposal: Proposal | null; act: DeskAct | null; strategy: DeskStrategy | null; harnessToken: string | null };
+type DeskFail = { ok: false; error: string; harnessToken: string | null };
 
 export const askDesk = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
   .validator((input: unknown) => Ask.parse(input))
-  .handler(async ({ data }): Promise<DeskOk | { ok: false; error: string }> => {
+  .handler(async ({ data, context }): Promise<DeskOk | DeskFail> => {
     const lane = data.lane ?? { provider: "senda" as const, model: "grok-4.5" };
     const own = lane.provider === "own";
     const model = own ? (lane.model || "").trim() : OFFERED.has(lane.model || "") ? (lane.model as string) : "grok-4.5";
     const endpoint = own ? chatUrl(lane.base || "") : "https://api.x.ai/v1/chat/completions";
     const apiKey = own ? (lane.key || "").trim() : process.env.XAI_API_KEY || "";
-    if (own && !endpoint) return { ok: false, error: "Your model needs an https address, like https://api.openai.com/v1." };
-    if (own && !model) return { ok: false, error: "Name the model. Senda does not guess it." };
-    if (!apiKey) {
-      return { ok: false, error: own ? "Paste the key for your model. It is sent with this message and not saved on the server." : "Senda's Grok is not on this server. Open Models and connect yours." };
+    if (own && !endpoint) return { ok: false, error: "Your model needs an https address.", harnessToken: null };
+    if (own && !model) return { ok: false, error: "Name the model.", harnessToken: null };
+    if (own) {
+      try {
+        const { readGrok } = await import("@/lib/grok-access.server");
+        const held = await readGrok(context.userId);
+        if (!(held.boughtCents > 0)) return { ok: false, error: "A key you bring is on a paid account. Brief still answers.", harnessToken: null };
+      } catch {
+        return { ok: false, error: "The account book did not answer. A key you bring stays off.", harnessToken: null };
+      }
     }
+    if (!apiKey) return { ok: false, error: "I didn't reach the model. Nothing was signed.", harnessToken: null };
+    let harnessToken = (data.harness || "").trim().slice(0, 180);
+    let freshToken: string | null = null;
+    if (!harnessToken && (data.owner || "").length >= 32) {
+      try {
+        const { harnessCall } = await import("@/lib/agent-harness.server");
+        const opened = await harnessCall("open_harness", "", { owner: data.owner });
+        const next = typeof opened.token === "string" ? opened.token : "";
+        if (next) {
+          harnessToken = next;
+          freshToken = next;
+        }
+      } catch {
+        /* the book on this turn still stands */
+      }
+    }
+    const now: DeskNow = { holdings: data.holdings ?? [], pockets: data.pockets ?? [] };
     const yours = data.agents.length ? data.agents.map((row) => `${row.name}: ${row.purpose}`).join("; ") : "none yet";
+    const walletLine = (data.owner || "").length >= 32 ? "A wallet is connected. You do not hold its key." : "No wallet is connected. Do not invent a balance.";
+    const doorLine = harnessToken ? "The harness on this phone is open. Use the harness tool. It is the same door an outside agent uses." : "No harness is open on this phone.";
+    const bookLine = data.book.length ? data.book.slice(0, 12).map((row) => `${row.symbol} ${money(row.last)} (${prem(row.premium)})`).join(", ") : "empty";
+    const pocketLine = now.pockets.length ? now.pockets.map((row) => `${row.name} ${row.balance} ${row.ccy}`).join(", ") : "none";
+    const heldLine = now.holdings.length ? now.holdings.slice(0, 8).map((row) => `${row.symbol} ${money(row.usd)}`).join(", ") : "none on this turn";
     const seat = data.seat
-      ? `You are ${data.seat.name}, a ${data.seat.kind} agent on Senda. The job they gave you: ${data.seat.purpose}. Stay inside that job.`
-      : "You are Senda, on one person's money desk.";
+      ? `You are ${data.seat.name}, working inside Senda as a ${data.seat.kind} agent. The job they gave you: ${data.seat.purpose}. Stay inside that job and inside this app.`
+      : "You are the agent inside Senda, on this person's phone.";
     const messages: ApiMessage[] = [
       {
         role: "system",
-        content: `${seat} Short sentences. No headers. You do not sign and you do not hold a key. Where to send them: this chat talks. Forge writes a skill. Harness is the token an outside agent uses. Kit is the brief for Claude or Grok. Work is the paid board. Verify grades a live check, and CLEARS is not a fill. Call a tool for a price, the cap, a send, or a queue. A send is propose_send with dollars and a Solana address, and only if the dollars are inside the cap. A trade is propose_trade, and the size must stay inside two percent of that pool when liquidity is known. Never invent a price or an address. After a tool, say the result in one sentence. Jobs: ${JOBS} Their agents: ${yours}. Cap is $${data.cap}.`,
+        content: `${seat} You work in this app. You are not a coach. You do not have a marketing desk, a travel desk, or a business department. ${walletLine} ${doorLine} Talk like a person who is looking at the app with them. A few sentences. No menus. If they ask what you can do, name only what this turn can actually do: read the book already on screen, check a coin, quote a size, queue a buy or a sell for them to sign, find a file, open a pocket, set the cap, simulate a pullback, or make a sub-agent. You do not sign. Never invent a price, a balance, a fill, an address, or a file path. A file is found with harness method link and a path or a token. That call is orb-links. Say the verdict it returns: FRESH, STALE, MISSING, or UNKNOWN. A number you say comes from the book on this turn or from a harness result you just got. Before a trade, call harness method quote. If it errors or says thin, say that and do not queue. propose_trade is the sign card in this chat, only after that quote, and only when they named the symbol and the size. harness queue_trade is the mission queue and needs an open mission id from list_missions. If there is no open mission, say so. Do not open a mission unless they named the bankroll and the daily aim. Do not call propose_trade and queue_trade for the same order. check_coin before you describe a mint you were not shown. If it says refused, stop. make_subagent only when they ask for a sub-agent. simulate_pullback only when they ask to simulate or backtest. A pocket or a cap changes only when they ask, and a cap needs the number they named. Book this turn: ${bookLine}. Pockets: ${pocketLine}. Holdings: ${heldLine}. Their agents: ${yours}. Cap is $${data.cap}.`,
       },
       ...data.history.map((row) => ({ role: row.role, content: row.text })),
       { role: "user", content: data.text },
     ];
     const trace: Trace[] = [];
     let proposal: Proposal | null = null;
-    const usd = own ? 0 : sendaUsd(model);
+    let act: DeskAct | null = null;
+    let strategy: DeskStrategy | null = null;
+    const list = own ? 0 : turnUsd(model);
+    const cents = Math.round(list * 100);
+    let usd = list;
+    let charged = 0;
+    const release = async () => {
+      if (!charged) return;
+      const back = charged;
+      charged = 0;
+      const { refundGrok } = await import("@/lib/grok-access.server");
+      await refundGrok(context.userId, back);
+    };
+    if (cents > 0) {
+      try {
+        const { takeGrok } = await import("@/lib/grok-access.server");
+        const took = await takeGrok(context.userId, cents);
+        if (!took.ok) {
+          const { takeFreeBrief } = await import("@/lib/agent-free");
+          const free = await takeFreeBrief(context.userId, list).catch(() => false);
+          if (!free) return { ok: false, error: `${took.why} This turn is $${list.toFixed(2)}. Ten Brief turns a day are free.`, harnessToken: null };
+          usd = 0;
+        } else charged = cents;
+      } catch {
+        const { takeFreeBrief } = await import("@/lib/agent-free");
+        const free = list <= 0.01 && (await takeFreeBrief(context.userId, list).catch(() => false));
+        if (!free) return { ok: false, error: "The account book did not answer. Nothing was charged.", harnessToken: null };
+        usd = 0;
+      }
+    }
+    let waive = false;
+    const done = (text: string): DeskOk => ({ ok: true, provider: own ? "own" : "senda", model, usd: waive ? 0 : usd, text, trace, proposal, act, strategy, harnessToken: freshToken });
     try {
-      for (let turn = 0; turn < 3; turn += 1) {
+      for (let turn = 0; turn < 4; turn += 1) {
         const message = await complete(endpoint as string, apiKey, model, messages);
         const calls = message.tool_calls ?? [];
         if (!calls.length) {
           const text = (message.content || "").trim();
           if (!text) break;
-          return { ok: true, provider: own ? "own" : "senda", model, usd, text, trace, proposal };
+          if (proposal && proposal.usd > 50) waive = true;
+          if (waive) await release();
+          return done(text);
         }
         messages.push(message);
         for (const call of calls) {
-          const ran = runTool(call.function?.name || "", call.function?.arguments || "", data.book, data.cap, data.text);
+          const toolName = call.function?.name || "";
+          if (toolName === "simulate_pullback") {
+            const ran = await runSim(call.function?.arguments || "", data.book, data.cap, data.text);
+            trace.push(ran.trace);
+            if (ran.strategy) strategy = ran.strategy;
+            messages.push({ role: "tool", tool_call_id: call.id, content: ran.content });
+            continue;
+          }
+          if (toolName === "harness") {
+            const ran = await runHarness(harnessToken, call.function?.arguments || "");
+            if (!ran.credit) waive = true;
+            trace.push(ran.trace);
+            messages.push({ role: "tool", tool_call_id: call.id, content: ran.content });
+            continue;
+          }
+          const ran = runTool(toolName, call.function?.arguments || "", data.book, data.cap, data.text, now);
           trace.push(ran.trace);
           if (ran.proposal) proposal = ran.proposal;
+          if (ran.act) act = ran.act;
           messages.push({ role: "tool", tool_call_id: call.id, content: ran.content });
         }
       }
-      if (proposal) {
-        return { ok: true, provider: own ? "own" : "senda", model, usd, text: "Queued. You still sign.", trace, proposal };
+      if (proposal && proposal.usd > 50) waive = true;
+      if (proposal || strategy) {
+        if (waive) await release();
+        return done(proposal ? "Queued in this chat. You still sign. This is not a fill." : strategy?.thesis || "Simulated. You still sign.");
       }
-      return { ok: false, error: "The model returned nothing. Nothing was queued." };
+      await release();
+      return { ok: false, error: "I didn't get an answer. Nothing was signed. The turn was put back.", harnessToken: freshToken };
     } catch (error) {
+      await release();
       const code = error instanceof Error ? error.message : "";
-      if (code === "key") return { ok: false, error: own ? "That key was refused. Check it, or switch back to Senda's Grok." : "Senda's Grok refused the key on this server." };
-      if (code === "credits") return { ok: false, error: own ? "That account is out of credit." : "Senda's Grok is out of credit on this server. Connect your own model and the turn is yours to pay." };
-      return { ok: false, error: own ? "Your model did not answer. The address, the name, or the key is wrong." : "Grok did not answer. Try once more, or connect your own model." };
+      if (code === "key" || code === "limit") return { ok: false, error: "I didn't reach the model. Nothing was signed. The turn was put back.", harnessToken: freshToken };
+      return { ok: false, error: "I didn't get an answer. Nothing was signed. The turn was put back.", harnessToken: freshToken };
     }
   });

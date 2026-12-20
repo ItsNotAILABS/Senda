@@ -37,9 +37,15 @@ function Finance() {
 
   useEffect(() => {
     setCap(spendCap());
+    const onCap = () => setCap(spendCap());
+    window.addEventListener("senda-cap", onCap);
     const pull = () => setFills(listTrades());
     pull();
-    return onTrades(pull);
+    const stop = onTrades(pull);
+    return () => {
+      window.removeEventListener("senda-cap", onCap);
+      stop();
+    };
   }, []);
 
   useEffect(() => {

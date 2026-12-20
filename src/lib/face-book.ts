@@ -2,7 +2,6 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { UNIVERSE } from "@/lib/universe";
-import { facesOf } from "@/lib/venue-book";
 
 export type FaceRow = { mint: string; symbol: string; name: string; icon: string };
 
@@ -71,16 +70,13 @@ export function trustIcon(mint: string): string {
 }
 
 export const loadFaceBook = createServerFn({ method: "GET" }).handler(async (): Promise<FaceRow[]> => {
-  const names = UNIVERSE;
-  const faces = await facesOf(names.map((row) => row.mint)).catch(() => new Map());
-  return names.map((row) => {
-    const face = faces.get(row.mint);
+  return UNIVERSE.map((row) => {
     const brand = brandIcon(row.symbol);
     return {
       mint: row.mint,
-      symbol: face?.symbol || row.symbol,
-      name: face?.name || row.symbol,
-      icon: brand || face?.icon || equityIcon(row.symbol) || tokenListIcon(row.mint) || "",
+      symbol: row.symbol,
+      name: row.symbol,
+      icon: brand || equityIcon(row.symbol) || tokenListIcon(row.mint) || trustIcon(row.mint) || "",
     };
   });
 });

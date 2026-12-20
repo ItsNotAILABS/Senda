@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readHarnessToken, writeHarnessToken } from "@/lib/harness-token";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ProPanel } from "@/components/pro-panel";
@@ -35,8 +36,21 @@ export function AgentHarness() {
   const [aim, setAim] = useState(0.5);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(TOKEN) || "";
-    if (saved) setToken(saved);
+    let live = true;
+    void connectPhantom({ onlyIfTrusted: true })
+      .then((addr) => {
+        if (!live) return;
+        const saved = readHarnessToken(addr || "");
+        if (saved) setToken(saved);
+      })
+      .catch(() => {
+        if (!live) return;
+        const saved = readHarnessToken("");
+        if (saved) setToken(saved);
+      });
+    return () => {
+      live = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -67,7 +81,7 @@ export function AgentHarness() {
       const data = await call("", "open_harness", { owner });
       const next = String(data.token || "");
       if (!next) throw new Error("The harness did not return a token.");
-      window.localStorage.setItem(TOKEN, next);
+      writeHarnessToken(owner, next);
       setToken(next);
       setShown(next);
       toast.success("Harness open. Copy the token if another agent should use it.");
@@ -109,7 +123,7 @@ export function AgentHarness() {
     const owner = await connectPhantom();
     const side = row.side === "sell" ? "sell" : "buy";
     const done = await runPrestock({ owner, mint: row.mint, side, usd: row.usd, symbol: row.symbol });
-    await call(token, "mark_signed", { id: row.id, signature: done.signature });
+    await call(token, "mark_signed", { id: row.id, signature: done.signature, signer: owner });
   }
 
   return (

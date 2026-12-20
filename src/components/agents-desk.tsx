@@ -304,6 +304,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
           amountRaw: Math.floor(solAmt * 1e9),
           outDecimals: dOut,
           usd,
+          agent: true,
         });
         if (id === "daily" && picked) put({ ...jobs, daily: { symbol: picked.symbol, mint: picked.mint, usd, lastDay: todayKey() } });
         if (id === "cheap" && cheap) put({ ...jobs, cheap: { usd, under: cheap.premium ?? 0 } });
@@ -1084,7 +1085,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                   {s.symbols.length ? ` · ${s.symbols.join(" ")}` : ""}
                 </p>
                 <button type="button" onClick={() => armStrategy(s)} className="mt-3 min-h-11 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg">
-                  {on ? "Update" : "Arm"}
+                  {on ? "Update" : "Accept"}
                 </button>
               </div>
             );

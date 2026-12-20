@@ -59,14 +59,14 @@ export function RouteProPanel() {
         </button>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        {([30, 50, 80, 100] as const).map((n) => (
+        {([1, 10, 30, 50, 80, 100] as const).map((n) => (
           <button key={n} type="button" onClick={() => put({ ...pro, slippageBps: n })} className={cn("min-h-10 rounded-full px-3 font-mono text-xs", pro.slippageBps === n ? "bg-accent text-accent-fg" : "bg-white/10")}>
             {(n / 100).toFixed(2)}% slip
           </button>
         ))}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        {([0.5, 1, 3, 5] as const).map((n) => (
+        {([0.5, 1] as const).map((n) => (
           <button key={n} type="button" onClick={() => put({ ...pro, maxImpact: n })} className={cn("min-h-10 rounded-full px-3 font-mono text-xs", pro.maxImpact === n ? "bg-accent text-accent-fg" : "bg-white/10")}>
             {n}% impact
           </button>

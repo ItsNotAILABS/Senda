@@ -90,7 +90,15 @@
     "jsqr": "^1.4.0",
     "lightweight-charts": "^4.2.3",
     "qrcode": "^1.5.4",
-    "stripe": "^23.0.1"
+    "stripe": "^23.0.1",
+    "@bonfida/spl-name-service": "^4.0.1",
+    "@coral-xyz/anchor": "^0.32.1",
+    "@huggingface/transformers": "^3.8.1",
+    "@meteora-ag/dlmm": "^1.9.14",
+    "@noble/post-quantum": "0.7.1",
+    "@raydium-io/raydium-sdk-v2": "^0.2.88-alpha",
+    "@zkp2p/sdk": "^0.17.0",
+    "bn.js": "^5.2.5"
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",

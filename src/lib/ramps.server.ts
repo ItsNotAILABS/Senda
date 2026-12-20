@@ -1,10 +1,9 @@
 /** MoneyGram Ramps. The secret stays here. No key means no session and no reference. */
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { applyStatus, emptyOrders, hintId, remember, type RampsOrder } from "@/lib/ramps-book";
-
-const FILE = "data/ramps-orders.json";
+import { readHost, writeHost } from "@/lib/host-dir";
 const SANDBOX = "https://playground.xramps.moneygram.com";
+const LIVE = "https://xramps.moneygram.com";
 
 function secret(): string {
   return process.env.MONEYGRAM_RAMPS_SECRET?.trim() || "";
@@ -16,22 +15,23 @@ export function rampsBase(): { url: string; sandbox: boolean } | { error: string
   const override = process.env.MONEYGRAM_RAMPS_BASE?.trim().replace(/\/$/, "") || "";
   if (override) return { url: override, sandbox: sk.includes("_sbox_") };
   if (sk.startsWith("ramps_sk_sbox_")) return { url: SANDBOX, sandbox: true };
-  if (sk.startsWith("ramps_sk_prod_")) return { error: "A production key needs MONEYGRAM_RAMPS_BASE. MoneyGram does not publish that host." };
+  if (sk.startsWith("ramps_sk_prod_")) return { url: LIVE, sandbox: false };
   return { error: "That is not a MoneyGram Ramps secret." };
 }
 
 async function load(): Promise<RampsOrder[]> {
+  const raw = await readHost("ramps-orders.json");
+  if (!raw) return emptyOrders();
   try {
-    const raw = JSON.parse(await readFile(FILE, "utf8")) as RampsOrder[];
-    return Array.isArray(raw) ? raw : emptyOrders();
+    const rows = JSON.parse(raw) as RampsOrder[];
+    return Array.isArray(rows) ? rows : emptyOrders();
   } catch {
     return emptyOrders();
   }
 }
 
 async function save(rows: RampsOrder[]): Promise<void> {
-  await mkdir("data", { recursive: true });
-  await writeFile(FILE, JSON.stringify(rows));
+  await writeHost("ramps-orders.json", JSON.stringify(rows));
 }
 
 export async function rampsOrders(wallet = ""): Promise<{ configured: boolean; sandbox: boolean; orders: RampsOrder[]; error?: string }> {

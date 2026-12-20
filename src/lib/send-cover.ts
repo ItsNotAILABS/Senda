@@ -2,16 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { Keypair, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { z } from "zod";
 import { priorityIx, slotHash } from "@/lib/slot";
-import { deskFeeAccount, sendCut } from "@/lib/desk-fee";
+import { isUsdcMintAccount, noteSkippedFee, sendCut, usdcFeeAccount } from "@/lib/desk-fee";
+import { readHost, writeHost } from "@/lib/host-dir";
 
 const TOKEN = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ATA_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 const MEMO = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 const SYSTEM = new PublicKey("11111111111111111111111111111111");
 const USDC = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
-const KEY = "/workspace/data/send-cover-key.json";
-const LEDGER = "/workspace/data/send-cover-ledger.json";
 const DAY_LAMPORTS = 80_000_000;
+const COVER_EMPTY = "Send cover is empty. The USDC was not sent.";
 
 function ata(owner: PublicKey): PublicKey {
   return PublicKey.findProgramAddressSync([owner.toBuffer(), TOKEN.toBuffer(), USDC.toBuffer()], ATA_PROGRAM)[0];
@@ -49,35 +49,44 @@ async function rpc(method: string, params: unknown[]): Promise<unknown> {
 }
 
 async function sponsor(): Promise<Keypair> {
-  const { mkdir, readFile, writeFile } = await import("node:fs/promises");
+  let saved: string | null = null;
   try {
-    await mkdir("/workspace/data", { recursive: true });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "";
-    if (/ENOENT|EACCES|EPERM|EROFS|no such file|read-only/i.test(msg)) {
-      throw new Error("Send cover is empty. The USDC was not sent.");
-    }
-    throw error;
-  }
-  try {
-    const saved = JSON.parse(await readFile(KEY, "utf8")) as number[];
-    return Keypair.fromSecretKey(Uint8Array.from(saved));
+    saved = await readHost("send-cover-key.json");
   } catch {
-    const made = Keypair.generate();
-    await writeFile(KEY, JSON.stringify(Array.from(made.secretKey)), { mode: 0o600 });
-    return made;
+    throw new Error(COVER_EMPTY);
   }
+  if (saved) {
+    try {
+      return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(saved) as number[]));
+    } catch {
+      /* unreadable key, write a new one */
+    }
+  }
+  const made = Keypair.generate();
+  try {
+    await writeHost("send-cover-key.json", JSON.stringify(Array.from(made.secretKey)));
+  } catch {
+    throw new Error(COVER_EMPTY);
+  }
+  return made;
 }
 
 async function room(address: string, need: number): Promise<void> {
-  const { readFile, writeFile } = await import("node:fs/promises");
   const day = new Date().toISOString().slice(0, 10);
   let row = { day, lamports: 0 };
+  let saved: string | null = null;
   try {
-    const saved = JSON.parse(await readFile(LEDGER, "utf8")) as { day?: string; lamports?: number };
-    if (saved.day === day) row = { day, lamports: Number(saved.lamports) || 0 };
+    saved = await readHost("send-cover-ledger.json");
   } catch {
-    /* a new day starts at zero */
+    throw new Error(COVER_EMPTY);
+  }
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved) as { day?: string; lamports?: number };
+      if (parsed.day === day) row = { day, lamports: Number(parsed.lamports) || 0 };
+    } catch {
+      /* a new day starts at zero */
+    }
   }
   if (row.lamports + need > DAY_LAMPORTS) {
     throw new Error("Send cover is used up for today. The USDC was not sent.");
@@ -86,7 +95,11 @@ async function room(address: string, need: number): Promise<void> {
   if ((bal?.value ?? 0) < need) {
     throw new Error(`Send cover is empty. ${address} needs a little SOL. The USDC was not sent.`);
   }
-  await writeFile(LEDGER, JSON.stringify({ day, lamports: row.lamports + need }));
+  try {
+    await writeHost("send-cover-ledger.json", JSON.stringify({ day, lamports: row.lamports + need }));
+  } catch {
+    throw new Error(COVER_EMPTY);
+  }
 }
 
 /** The cover pays the network fee and opens a new USDC account. The sender still signs the USDC. */
@@ -160,30 +173,35 @@ export const coverUsdc = createServerFn({ method: "POST" })
       }),
     );
     let feeUsd = 0;
-    if (data.deskFee) {
-      const cut = sendCut(usd);
-      const acct = deskFeeAccount();
-      if (cut.usd > 0 && acct) {
-        try {
-          const feeDest = new PublicKey(acct);
-          const feeInfo = (await rpc("getAccountInfo", [feeDest.toBase58(), { encoding: "base64" }])) as { value?: unknown };
-          if (!feeDest.equals(dest) && feeInfo?.value) {
-            feeUsd = cut.usd;
-            ix.push(
-              new TransactionInstruction({
-                programId: TOKEN,
-                keys: [
-                  { pubkey: source, isSigner: false, isWritable: true },
-                  { pubkey: feeDest, isSigner: false, isWritable: true },
-                  { pubkey: owner, isSigner: true, isWritable: false },
-                ],
-                data: Buffer.from(u64(BigInt(Math.round(feeUsd * 1_000_000)))),
-              }),
-            );
-          }
-        } catch {
-          feeUsd = 0;
+    const cut = sendCut(usd);
+    if (cut.usd > 0 && data.deskFee === false) noteSkippedFee("the send asked to skip the USDC fee");
+    if (cut.usd > 0 && data.deskFee !== false) {
+      const acct = usdcFeeAccount();
+      try {
+        const feeDest = new PublicKey(acct);
+        const feeInfo = (await rpc("getAccountInfo", [feeDest.toBase58(), { encoding: "base64" }])) as {
+          value?: { owner?: string; data?: [string, string] } | null;
+        };
+        const row = feeInfo?.value;
+        const data64 = row?.data?.[0] || "";
+        if (!feeDest.equals(dest) && row && isUsdcMintAccount(row.owner || "", data64)) {
+          feeUsd = cut.usd;
+          ix.push(
+            new TransactionInstruction({
+              programId: TOKEN,
+              keys: [
+                { pubkey: source, isSigner: false, isWritable: true },
+                { pubkey: feeDest, isSigner: false, isWritable: true },
+                { pubkey: owner, isSigner: true, isWritable: false },
+              ],
+              data: Buffer.from(u64(BigInt(Math.round(feeUsd * 1_000_000)))),
+            }),
+          );
+        } else {
+          noteSkippedFee(row ? "the fee address is not a USDC token account, so the send went without it" : "the fee USDC account is not open, so the send went without it");
         }
+      } catch (error) {
+        noteSkippedFee(error instanceof Error ? error.message : "the fee account could not be read");
       }
     }
     const slot = await slotHash(rpc);

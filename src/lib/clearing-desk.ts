@@ -2,35 +2,15 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { Keypair, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { z } from "zod";
 import { transferData } from "@/lib/chain-codec";
+import { readHostSync, writeHostSync } from "@/lib/host-dir";
 import { fetchQuote } from "@/lib/jup-exec";
 import { fetchHouse } from "@/lib/sol-house";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const TOKEN = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ATA_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
-function dataDir(): string {
-  const fromEnv = typeof process !== "undefined" ? process.env.SENDA_DATA_DIR || "" : "";
-  const candidates = [fromEnv, "/workspace/data", "/tmp/senda-data"].filter(Boolean);
-  for (const dir of candidates) {
-    try {
-      mkdirSync(dir, { recursive: true });
-      return dir;
-    } catch {
-      /* this host has no writable directory here */
-    }
-  }
-  return "";
-}
-
-let DIR = "";
-function files(): { dir: string; key: string; book: string } {
-  if (!DIR) DIR = dataDir();
-  if (!DIR) throw new Error("This host has no book to store. Nothing was asked of the wallet.");
-  return { dir: DIR, key: `${DIR}/clearing-key.json`, book: `${DIR}/clearing-book.json` };
-}
 
 const TENOR_MS = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 } as const;
 type Tenor = keyof typeof TENOR_MS;
@@ -120,42 +100,47 @@ function lock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 function house(): Keypair {
-  const { key } = files();
-  if (existsSync(key)) {
-    const secret = JSON.parse(readFileSync(key, "utf8")) as number[];
-    return Keypair.fromSecretKey(Uint8Array.from(secret));
+  const saved = readHostSync("clearing-key.json");
+  if (saved) {
+    try {
+      const secret = JSON.parse(saved) as number[];
+      return Keypair.fromSecretKey(Uint8Array.from(secret));
+    } catch {
+      throw new Error("The clearing key on this host cannot be read. Nothing was sent.");
+    }
   }
   const kp = Keypair.generate();
-  writeFileSync(key, JSON.stringify(Array.from(kp.secretKey)));
+  writeHostSync("clearing-key.json", JSON.stringify(Array.from(kp.secretKey)));
   return kp;
 }
 
+function emptyClearing(): Book {
+  return { perps: [], preds: [], races: [], sigs: [], flight: null, fees: 0, purses: [] };
+}
+
 function readBook(): Book {
+  const raw = readHostSync("clearing-book.json");
+  if (!raw) return emptyClearing();
   try {
-    const raw = JSON.parse(readFileSync(files().book, "utf8")) as Book;
+    const parsed = JSON.parse(raw) as Book;
     return {
-      perps: Array.isArray(raw.perps) ? raw.perps : [],
-      preds: Array.isArray(raw.preds) ? raw.preds : [],
-      races: Array.isArray(raw.races) ? raw.races : [],
-      sigs: Array.isArray(raw.sigs) ? raw.sigs : [],
-      flight: raw.flight || null,
-      fees: Number(raw.fees) || 0,
-      purses: Array.isArray(raw.purses) ? raw.purses : [],
+      perps: Array.isArray(parsed.perps) ? parsed.perps : [],
+      preds: Array.isArray(parsed.preds) ? parsed.preds : [],
+      races: Array.isArray(parsed.races) ? parsed.races : [],
+      sigs: Array.isArray(parsed.sigs) ? parsed.sigs : [],
+      flight: parsed.flight || null,
+      fees: Number(parsed.fees) || 0,
+      purses: Array.isArray(parsed.purses) ? parsed.purses : [],
     };
   } catch {
-    return { perps: [], preds: [], races: [], sigs: [], flight: null, fees: 0, purses: [] };
+    return emptyClearing();
   }
 }
 
 function writeBook(book: Book) {
   const next = JSON.stringify(book);
-  const path = files().book;
-  try {
-    if (existsSync(path) && readFileSync(path, "utf8") === next) return;
-  } catch {
-    /* rewrite */
-  }
-  writeFileSync(path, next);
+  if (readHostSync("clearing-book.json") === next) return;
+  writeHostSync("clearing-book.json", next);
 }
 
 function ata(owner: PublicKey): PublicKey {

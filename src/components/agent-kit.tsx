@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { readHarnessToken } from "@/lib/harness-token";
+import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { toast } from "sonner";
 
-const TOKEN = "senda.harness.token";
-
-const BRIEF = `Do not generate a Solana wallet. Do not ask for a seed phrase. Do not save a key to a file.
+const BRIEF = `Do not list tool names back to me. Call tray_cards and pool_cards and show those cards.
 I use Senda. My Phantom wallet is the only signer.
+The token is in Settings, under Agent token. Do not ask me to hunt for it. Do not call open_harness. The paste already has the bearer.
 Call POST /api/agent with header Authorization: Bearer <the token I paste>.
 First call: {"method":"desk","params":{}}
 If missions is 0, stop and tell me to open a mission. You cannot open the wallet.
@@ -14,7 +15,11 @@ Read take, code, and line. Queue only when take is true. A code other than CLEAR
 Queue with {"method":"queue_trade","params":{"missionId":"<id>","symbol":"SYMBOL","usd":5,"side":"buy","model":"your name","why":"one sentence"}}
 A clip mission can sell. A dip mission cannot. You do not sign. I do.
 If check_coin returns refused, stop. If thin is true, do not queue more than 5% of liquidity.
-MCP is the same tools at POST /api/mcp, method tools/call.`;
+Find a file with {"method":"link","params":{"path":"relative/path"}} or a 32-character token. The line is EXACT, then FRESH, STALE, or MISSING. Do not guess a path.
+Pull cards, do not paste a paragraph. {"method":"tray_cards","params":{}} is the light tray with stars. {"method":"pool_cards","params":{"mint":"<mint>"}} is the pools. A pool card still needs my signature. It is not a transaction.
+Post a card with {"method":"post_card","params":{"title":"SOL","value":"$142","model":"your name"}}. It shows on the tray. Star one with {"method":"star_card","params":{"id":"<id from the tray>"}}.
+Search with {"method":"web","params":{"q":"solana usdc"}}. Open a link with {"method":"open","params":{"url":"https://example.com"}}. POST with {"method":"http","params":{"url":"https://example.com","method":"POST","body":"{}"}}. Public https only. No private host. No signature.
+MCP is the same tools at POST /api/mcp, method tools/call. The result includes structuredContent. Use that, not a chat link.`;
 
 type Coin = {
   symbol: string;
@@ -31,12 +36,14 @@ type Coin = {
 
 /** The open kit. An outside agent can look, quote, and queue. It cannot hold a key. */
 export function AgentKit() {
+  const wallet = useWallet();
+  const owner = wallet.w.links.find((link) => link.kind === "phantom" || link.kind === "solana")?.address ?? "";
   const [query, setQuery] = useState("");
   const [coin, setCoin] = useState<Coin | null>(null);
   const [refused, setRefused] = useState("");
   const [thin, setThin] = useState(false);
   const [busy, setBusy] = useState(false);
-  const token = typeof window === "undefined" ? "" : window.localStorage.getItem(TOKEN) || "";
+  const token = readHarnessToken(owner);
 
   async function look() {
     if (!token) {
@@ -77,7 +84,7 @@ export function AgentKit() {
         <p className="font-mono text-[10px] tracking-[0.16em] text-white/40 uppercase">Open kit</p>
         <h2 className="mt-1 text-lg font-semibold">Look, quote, queue. No key, and no Senda coin.</h2>
         <p className="mt-2 text-sm leading-relaxed text-white/55">
-          Grok, Claude, or another agent calls <span className="font-mono text-white/80">/api/agent</span> or MCP at <span className="font-mono text-white/80">/api/mcp</span> with the harness token. A quote comes back with a line. The agent queues only when that line says take. A trade or a USDC payment still waits for your signature. Nothing leaves the wallet until you sign it in Senda.
+          Grok, Claude, ChatGPT, Gemini, or Muse calls <span className="font-mono text-white/80">/api/agent</span> or MCP at <span className="font-mono text-white/80">/api/mcp</span> with the harness token. tray_cards and pool_cards come back as cards. post_card puts one on the light tray. A trade or a USDC payment still waits for your signature. Nothing leaves the wallet until you sign it in Senda.
         </p>
         <button type="button" onClick={() => void copyBrief()} className="mt-3 min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">
           Copy the brief for your agent
@@ -93,7 +100,7 @@ export function AgentKit() {
             {busy ? "Looking" : "Check"}
           </button>
         </div>
-        {!token ? <p className="mt-2 text-xs text-white/40">No harness token on this phone yet. Open Harness and start one. The token is not a seed.</p> : null}
+        {!token ? <p className="mt-2 text-xs text-white/40">The token is in Settings, under Agent token. It is not a seed.</p> : null}
         {coin ? (
           <div className="mt-3 space-y-1 text-sm">
             <p className="font-semibold">{coin.symbol} · {coin.name}</p>

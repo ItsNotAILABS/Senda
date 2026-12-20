@@ -120,6 +120,32 @@ export function lineOf(bars: Bar[], id: "sma" | "ema20" | "ema50" | "bbUp" | "bb
   return points;
 }
 
+export function paneOf(bars: Bar[], id: "rsi" | "macd" | "atr"): { time: number; value: number }[] {
+  const closes = bars.map((b) => b.close);
+  let values: number[] = [];
+  if (id === "rsi") values = rsi(closes);
+  else if (id === "atr") values = atr(bars);
+  else {
+    const fast = ema(closes, 12);
+    const slow = ema(closes, 26);
+    const macdLine = fast.map((v, i) => (Number.isFinite(v) && Number.isFinite(slow[i]) ? v - slow[i] : Number.NaN));
+    const compact = macdLine.filter((v) => Number.isFinite(v));
+    const sig = ema(compact, 9);
+    let cursor = 0;
+    values = macdLine.map((v) => {
+      if (!Number.isFinite(v)) return Number.NaN;
+      const signal = sig[cursor] ?? Number.NaN;
+      cursor += 1;
+      return Number.isFinite(signal) ? v - signal : Number.NaN;
+    });
+  }
+  const points: { time: number; value: number }[] = [];
+  bars.forEach((bar, i) => {
+    if (Number.isFinite(values[i])) points.push({ time: bar.time, value: values[i] });
+  });
+  return points;
+}
+
 export function readTape(bars: Bar[]): TapeRead | null {
   const rows = bars.filter((b) => b.close > 0);
   if (rows.length < 20) return null;

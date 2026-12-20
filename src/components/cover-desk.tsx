@@ -20,6 +20,7 @@ import { connectPhantom, readChain, splHolding } from "@/lib/phantom";
 import { runPrestock } from "@/lib/prestock";
 import { formatUsd, type HouseListing } from "@/lib/sol-house";
 import { readUsing } from "@/lib/using";
+import { AlphaMark } from "@/components/alpha-mark";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -158,6 +159,7 @@ export function CoverDesk({ names, view = "all" }: { names: HouseListing[]; view
 
   return (
     <div className="space-y-3 px-3 py-3 lg:px-4">
+      <AlphaMark line="A drop sells what this wallet holds. Life cover does not move USDC yet." />
       {view === "all" ? (
       <>
       <TabLead

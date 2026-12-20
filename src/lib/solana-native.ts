@@ -7,6 +7,7 @@ import { explainPayment } from "@/lib/payment-error";
 import { admit, defaultPolicy, type SignPolicy } from "@/lib/sign-policy";
 import { ultraGasless, ultraLand, ensureFeeSol, capSwapPriority, MAX_PRIORITY_LAMPORTS } from "@/lib/jup-sign";
 import { release, take } from "@/lib/grant-service";
+import { readHost, readTreasuryNote, writeHost } from "@/lib/host-dir";
 
 export { fileGrant, grantStatus } from "@/lib/grant-service";
 
@@ -62,8 +63,7 @@ export const cliMove = createServerFn({ method: "POST" })
 async function cofferKey(): Promise<string> {
   const env = (process.env.COFFER_API_KEY || "").trim();
   if (env) return env;
-  const { readFile } = await import("node:fs/promises");
-  const text = await readFile("/workspace/artifacts/senda-treasury-keys.txt", "utf8");
+  const text = await readTreasuryNote();
   return text.match(/COFFER API KEY\n(\S+)/)?.[1] ?? "";
 }
 
@@ -107,8 +107,12 @@ export const agentTransfer = createServerFn({ method: "POST" })
     await take(owner, "send", 0);
     const { writeFile, unlink, mkdir } = await import("node:fs/promises");
     const file = `/tmp/senda-keys/spend-${data.fromId}.json`;
-    await mkdir("/tmp/senda-keys", { recursive: true });
-    await writeFile(file, JSON.stringify(body.secret_key.keypair_json), { mode: 0o600 });
+    try {
+      await mkdir("/tmp/senda-keys", { recursive: true });
+      await writeFile(file, JSON.stringify(body.secret_key.keypair_json), { mode: 0o600 });
+    } catch {
+      throw new Error("This host cannot hold a signing key. Nothing was sent.");
+    }
     try {
       const sent = await cliSendFrom(file, data.to, data.sol);
       return { signature: sent.signature, from: sent.from, fromSol: sent.fromSol, toSol: sent.toSol };
@@ -119,23 +123,23 @@ export const agentTransfer = createServerFn({ method: "POST" })
     }
   });
 
-const POLICY_PATH = "/workspace/data/sign-policy.json";
+const POLICY_NAME = "sign-policy.json";
 
 async function readPolicy(): Promise<SignPolicy> {
-  const { readFile } = await import("node:fs/promises");
+  const raw = await readHost(POLICY_NAME);
+  if (!raw) return defaultPolicy();
   try {
-    const row = JSON.parse(await readFile(POLICY_PATH, "utf8")) as SignPolicy;
+    const row = JSON.parse(raw) as SignPolicy;
     if (row.version !== 2) return defaultPolicy();
     return row;
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("no book to store")) throw error;
     return defaultPolicy();
   }
 }
 
 async function writePolicy(row: SignPolicy): Promise<void> {
-  const { mkdir, writeFile } = await import("node:fs/promises");
-  await mkdir("/workspace/data", { recursive: true });
-  await writeFile(POLICY_PATH, JSON.stringify(row));
+  await writeHost(POLICY_NAME, JSON.stringify(row));
 }
 
 export const signPolicy = createServerFn({ method: "GET" }).handler(async () => {
@@ -195,8 +199,14 @@ export const cappedUsdc = createServerFn({ method: "POST" })
     }
     const { writeFile, unlink, mkdir } = await import("node:fs/promises");
     const file = `/tmp/senda-keys/usdc-${data.fromId}.json`;
-    await mkdir("/tmp/senda-keys", { recursive: true });
-    await writeFile(file, JSON.stringify(body.secret_key.keypair_json), { mode: 0o600 });
+    try {
+      await mkdir("/tmp/senda-keys", { recursive: true });
+      await writeFile(file, JSON.stringify(body.secret_key.keypair_json), { mode: 0o600 });
+    } catch {
+      await writePolicy(prior);
+      if (held) await release(held, data.usd);
+      throw new Error("This host cannot hold a signing key. Nothing was signed.");
+    }
     try {
       const sent = await cliUsdcSend(file, data.to, data.usd);
       return { signature: sent.signature, from: sent.from, fromUsdc: sent.fromUsdc, toUsdc: sent.toUsdc, leftUsd: gate.leftUsd };

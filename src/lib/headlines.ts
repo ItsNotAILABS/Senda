@@ -1,6 +1,7 @@
 /** Public headlines. Titles and the publisher link. Nothing is invented. */
 
 import { createServerFn } from "@tanstack/react-start";
+import { readHost, writeHost } from "@/lib/host-dir";
 
 export type NewsDesk = "crypto" | "finance" | "ai" | "commodities" | "names" | "macro";
 export type Headline = { title: string; source: string; url: string; desk: NewsDesk; at: number; blurb: string; image: string; copy: string };
@@ -12,6 +13,10 @@ const FEEDS: Array<{ desk: NewsDesk; source: string; url: string }> = [
   { desk: "crypto", source: "The Block", url: "https://www.theblock.co/rss.xml" },
   { desk: "crypto", source: "CryptoSlate", url: "https://cryptoslate.com/feed/" },
   { desk: "crypto", source: "Bitcoin Magazine", url: "https://bitcoinmagazine.com/feed" },
+  { desk: "crypto", source: "BeInCrypto", url: "https://beincrypto.com/feed/" },
+  { desk: "crypto", source: "Bitcoinist", url: "https://bitcoinist.com/feed/" },
+  { desk: "crypto", source: "NewsBTC", url: "https://www.newsbtc.com/feed/" },
+  { desk: "crypto", source: "AMBCrypto", url: "https://ambcrypto.com/feed/" },
   { desk: "crypto", source: "The Defiant", url: "https://thedefiant.io/feed" },
   { desk: "crypto", source: "Blockworks", url: "https://blockworks.com/feed" },
   { desk: "crypto", source: "CoinJournal", url: "https://coinjournal.net/feed/" },
@@ -20,8 +25,9 @@ const FEEDS: Array<{ desk: NewsDesk; source: string; url: string }> = [
   {
     desk: "crypto",
     source: "Wire",
-    url: "https://news.google.com/rss/search?q=bitcoin+OR+ethereum+OR+solana+when:1d&hl=en-US&gl=US&ceid=US:en",
+    url: "https://news.google.com/rss/search?q=(Solana+OR+Jupiter+OR+BONK+OR+WIF+OR+Raydium+OR+Orca+OR+Render)+crypto+when:2d&hl=en-US&gl=US&ceid=US:en",
   },
+  { desk: "finance", source: "Investing", url: "https://www.investing.com/rss/news.rss" },
   {
     desk: "finance",
     source: "Wire",
@@ -63,6 +69,11 @@ const FEEDS: Array<{ desk: NewsDesk; source: string; url: string }> = [
     desk: "commodities",
     source: "Wire",
     url: "https://news.google.com/rss/search?q=gold+OR+silver+OR+%22crude+oil%22+OR+copper+OR+commodities+when:1d&hl=en-US&gl=US&ceid=US:en",
+  },
+  {
+    desk: "names",
+    source: "Wire",
+    url: "https://news.google.com/rss/search?q=(Apple+OR+Nvidia+OR+Tesla+OR+Micron+OR+SpaceX+OR+Anthropic)+when:2d&hl=en-US&gl=US&ceid=US:en",
   },
   {
     desk: "names",
@@ -149,7 +160,7 @@ function imageOf(block: string): string {
     "";
   const url = decode(raw);
   if (!url.startsWith("http")) return "";
-  if (/1x1|pixel|spacer|tracking/i.test(url)) return "";
+  if (/1x1|pixel|spacer|tracking|logo|banner|wordmark|sprite|badge|favicon/i.test(url)) return "";
   return url;
 }
 
@@ -173,11 +184,13 @@ function titles(xml: string, desk: NewsDesk, source: string): Headline[] {
     );
     const stamp = decode(block.match(/<(?:pubDate|updated|published)[^>]*>([\s\S]*?)<\/(?:pubDate|updated|published)>/i)?.[1] || "");
     const encoded = decodeCopy(block.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i)?.[1] || "");
+    const atom = decodeCopy(block.match(/<content(?:\s[^>]*)?>([\s\S]*?)<\/content>/i)?.[1] || "");
     const described = decodeCopy(block.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || block.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i)?.[1] || "");
     const named = title.includes(" - ") ? title.split(" - ").slice(-1)[0]?.trim() : "";
     const cleanTitle = title.replace(/ - [^-]+$/, "") || title;
     const display = (named && source === "Wire" ? named : source).replace(/^www\./i, "");
-    let copy = (encoded.length > described.length ? encoded : described).slice(0, 12000);
+    const fullest = [encoded, atom, described].sort((a, b) => b.length - a.length)[0] || "";
+    let copy = fullest.slice(0, 12000);
     if (echo(cleanTitle, copy, display) || challenge(copy)) copy = "";
     const blurb = copy && echo(cleanTitle, copy.slice(0, 180), display) ? "" : copy.slice(0, 180);
     const image = imageOf(block);
@@ -190,7 +203,7 @@ function titles(xml: string, desk: NewsDesk, source: string): Headline[] {
 function httpsImage(raw: string): string {
   const url = decode(raw).trim();
   if (!url.startsWith("https://")) return "";
-  if (/pixel|spacer|1x1/i.test(url)) return "";
+  if (/pixel|spacer|1x1|logo|banner|wordmark|favicon/i.test(url)) return "";
   return url;
 }
 
@@ -301,7 +314,24 @@ function mix(lanes: Headline[][]): Headline[] {
 
 let cached: { at: number; rows: Headline[] } | null = null;
 
-export const loadHeadlines = createServerFn({ method: "GET" }).handler(async (): Promise<Headline[]> => {
+/** Newest first. A frozen feed does not sit on top of today's wire. At most three from one outlet. */
+function rank(rows: Headline[]): Headline[] {
+  const now = Date.now();
+  const fresh = rows.filter((row) => row.url.startsWith("https://") && row.at > 0 && row.at <= now + 3_600_000 && now - row.at <= 3 * 86_400_000);
+  const sorted = [...fresh].sort((a, b) => b.at - a.at);
+  const counts = new Map<string, number>();
+  const out: Headline[] = [];
+  for (const row of sorted) {
+    const n = counts.get(row.source) || 0;
+    if (n >= 3) continue;
+    counts.set(row.source, n + 1);
+    out.push(row);
+    if (out.length >= 36) break;
+  }
+  return out;
+}
+
+export async function pullHeadlines(): Promise<Headline[]> {
   if (cached && Date.now() - cached.at < 60_000) return cached.rows;
   const batches = await Promise.all(
     FEEDS.map(async (feed) => {
@@ -321,21 +351,52 @@ export const loadHeadlines = createServerFn({ method: "GET" }).handler(async ():
     }),
   );
   const seen = new Set<string>();
-  const bySource = new Map<string, Headline[]>();
+  const flat: Headline[] = [];
   for (const batch of batches) {
     for (const row of batch) {
       const key = row.title.toLowerCase();
-      if (seen.has(key)) continue;
+      if (seen.has(key) || !row.url.startsWith("https://")) continue;
       seen.add(key);
-      const list = bySource.get(row.source) || [];
-      list.push(row);
-      bySource.set(row.source, list);
+      flat.push(row);
     }
   }
-  for (const list of bySource.values()) list.sort((a, b) => b.at - a.at);
-  const rows = mix([...bySource.values()]);
+  const rows = rank(flat);
   if (!rows.length) return cached?.rows ?? [];
-  await paint(rows);
   cached = { at: Date.now(), rows };
+  void paint(rows);
   return rows;
+}
+
+const WIRE_FILE = "news-wire.json";
+
+export const loadHeadlines = createServerFn({ method: "GET" }).handler(async () => {
+  const saved = await readHost(WIRE_FILE).catch(() => null);
+  let held: Headline[] = [];
+  let heldAt = 0;
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved) as { at?: number; rows?: Headline[] };
+      if (Array.isArray(parsed.rows)) {
+        held = parsed.rows;
+        heldAt = parsed.at || 0;
+      }
+    } catch {
+      held = [];
+    }
+  }
+  if (held.length && Date.now() - heldAt < 120_000) return held;
+  try {
+    const { pullWire } = await import("@/lib/wire-run");
+    const rows = await pullWire(FEEDS);
+    if (rows.length) {
+      cached = { at: Date.now(), rows };
+      await writeHost(WIRE_FILE, JSON.stringify({ at: Date.now(), rows })).catch(() => undefined);
+      return rows;
+    }
+  } catch {
+    /* the saved wire, then the TypeScript pull */
+  }
+  if (held.length) return held;
+  return pullHeadlines();
 });
+

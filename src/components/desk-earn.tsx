@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { addAd, dropAd, readEarn, saveFee, type DeskEarn } from "@/lib/desk-earn";
 import { connectPhantom } from "@/lib/phantom";
 import { payUsdc } from "@/lib/solana-pay";
+import { SENDA_USDC } from "@/lib/senda-receive";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 /** The only money this shop can take: a signed USDC cut, a link you added, or a machine on someone else's map. */
@@ -17,6 +18,13 @@ export function DeskEarn() {
   const [line, setLine] = useState("");
   const [city, setCity] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (book.fee) return;
+    const next = saveFee(SENDA_USDC);
+    setBook(next);
+    setFee(SENDA_USDC);
+  }, [book.fee]);
 
   async function pay() {
     const n = Number(usd);

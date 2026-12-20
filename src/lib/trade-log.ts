@@ -1,6 +1,7 @@
 /** Signed swaps this browser has sent. The signature is public. The list is not sealed. */
 
-import { invalidateChain, showInPhantom } from "@/lib/phantom";
+import { confirmSig, invalidateChain, showInPhantom } from "@/lib/phantom";
+import { countRecovery } from "@/lib/desk-fee";
 
 const KEY = "senda.trades.v1";
 const EVENT = "senda-trade";
@@ -49,6 +50,8 @@ export type TradeFill = {
   platformFeeBps?: number;
   impact?: number;
   route?: string;
+  /** Who was paid, when this was a send. */
+  to?: string;
   /** Signature + priority, in SOL. */
   solFee?: number;
   /** Rent for a token account created in this transaction. Once per mint. */
@@ -89,12 +92,81 @@ export function rememberTrade(row: Omit<TradeFill, "at">) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: next }));
 }
 
-/** One signed fill. The blotter, the balances, and Phantom's list all hear it. */
+/** Open the receipt for a signature this phone already has. The chain record does not change. */
+export function showReceipt(row: TradeFill) {
+  if (typeof window === "undefined" || !row.signature) return;
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: row }));
+}
+
+/** One signed fill. The blotter hears it now. The host book hears it after the chain has seen the signature. */
 export function fileFill(row: Omit<TradeFill, "at"> & { owner?: string }) {
+  const seen = listTrades().some((item) => item.signature === row.signature);
   rememberTrade(row);
+  if (!seen && row.owner && (row.side === "buy" || row.side === "sell")) countRecovery(row.owner, row.signature);
   if (row.owner) invalidateChain(row.owner);
   if (row.side === "buy" && row.mint && !SKIP_WATCH.has(row.mint)) void showInPhantom(row.mint);
   if (row.owner) watchSpend(row.signature, row.owner, row);
+  void settle(row);
+}
+
+const statusOf = new Map<string, { state: "landed" | "rejected" | "unconfirmed"; line?: string }>();
+
+function tell(signature: string, state: "landed" | "rejected" | "unconfirmed", line?: string) {
+  statusOf.set(signature, { state, line });
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("senda-trade-status", { detail: { signature, state, line } }));
+}
+
+export function tradeStatus(signature: string) {
+  return statusOf.get(signature);
+}
+
+async function settle(row: Omit<TradeFill, "at"> & { owner?: string }) {
+  let rejected = false;
+  try {
+    await confirmSig(row.signature);
+  } catch (error) {
+    const line = error instanceof Error ? error.message : "The chain has not confirmed it.";
+    if (!line.startsWith("The chain rejected")) {
+      tell(row.signature, "unconfirmed", line);
+      return;
+    }
+    rejected = true;
+  }
+  const data = {
+    signature: row.signature,
+    at: Date.now(),
+    side: row.side,
+    symbol: row.symbol || "SOL",
+    mint: row.mint || "",
+    usd: Number(row.usd) || 0,
+    paidUi: row.paidUi,
+    paidAsset: row.paidAsset,
+    title: row.title,
+    route: row.route,
+    owner: row.owner,
+    to: row.to,
+  };
+  let last = "The chain has not confirmed it. Do not send it again.";
+  for (let i = 0; i < 4; i += 1) {
+    try {
+      const { fileChain } = await import("@/lib/chain-book-fns");
+      const done = await fileChain({ data });
+      if (!done.ok) {
+        last = done.error;
+      } else if (done.err || rejected) {
+        tell(row.signature, "rejected", "The chain rejected the transaction.");
+        return;
+      } else {
+        tell(row.signature, "landed");
+        return;
+      }
+    } catch (error) {
+      last = error instanceof Error ? error.message : last;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
+  tell(row.signature, rejected ? "rejected" : "unconfirmed", last);
 }
 
 function watchSpend(signature: string, owner: string, row: Omit<TradeFill, "at">) {

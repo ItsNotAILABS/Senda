@@ -1,18 +1,22 @@
-/** Senda's router asks Jupiter, Raydium, DFlow, and Ultra for the same pair. The wallet signs the quote that returns the most tokens. Senda writes the priority. A venue does not. A refusal stops. Senda never holds the key. */
+/** Senda's router asks Jupiter twice for the same pair. The capsule gate keeps a route. The faster kept quote is the one the wallet signs. Senda never holds the key. */
 
+import { keepRoute } from "./capsule.ts";
 import { impactFromRaw, relayQuote, USDC } from "@/lib/jup-exec";
+import { deskFeeAccount, feeQuoteParam, feeSwapBody, noteSkippedFee, routeEarn, sendaFeeAta, tradeSpread } from "@/lib/desk-fee";
 import { checkBook } from "@/lib/book-check";
 import { readMintFlags } from "@/lib/mint-flags";
 import { chainRpc, rpc, sendVersioned, signSerializedTx } from "@/lib/phantom";
 import { fileFill } from "@/lib/trade-log";
 import { spendCap } from "@/lib/spend-cap";
-import { routeEarn, deskFeeAccount } from "@/lib/desk-fee";
+import { SENDA_SOL } from "@/lib/senda-receive";
 import { priorityPlan } from "@/lib/priority-pick";
 import { routeAfterJupiter } from "@/lib/sol-sign";
 import { jupAuthHeaders } from "@/lib/jup-key";
 import { raydiumSwap } from "@/lib/raydium";
 import { routerRoute, routerToast, venueSwapBody } from "@/lib/senda-router";
+import { routePro } from "@/lib/route-pro";
 import { refuseVaultAddress } from "@/lib/vault-park";
+import { requireFunds } from "@/lib/passport";
 
 let quoteMs = 0;
 
@@ -217,7 +221,7 @@ async function guardSwap(tx: SwapTx & { serialize: () => Uint8Array }, inputMint
   }
   let tipped = 0;
   if (plan.senda > 0) {
-    const dest = deskFeeAccount();
+    const dest = SENDA_SOL;
     if (dest && (await attachSolTip(tx, plan.senda, dest))) {
       tipped = plan.senda;
       keys = await messageKeys(tx);
@@ -299,6 +303,7 @@ export type RouteQuote = {
   minUi: number;
   impact: number;
   route: string;
+  quoteMs?: number;
   /** The Jupiter body this quote was checked against. The swap is built from this, not a second fetch. */
   raw?: RawQuote;
 };
@@ -327,11 +332,13 @@ export async function quoteRoute(input: {
   slippageBps?: number;
   onlyDirect?: boolean;
   maxImpact?: number;
+  platformFeeBps?: number;
 }): Promise<RouteQuote> {
   if (!(input.amountRaw > 0)) throw new Error("Enter an amount.");
-  const slip = input.slippageBps ?? 100;
+  const slip = input.slippageBps ?? 50;
   const direct = input.onlyDirect ? "&onlyDirectRoutes=true" : "";
-  const base = `inputMint=${input.inputMint}&outputMint=${input.outputMint}&amount=${Math.floor(input.amountRaw)}&slippageBps=${slip}${direct}`;
+  const fee = feeQuoteParam(input.platformFeeBps ?? 0);
+  const base = `inputMint=${input.inputMint}&outputMint=${input.outputMint}&amount=${Math.floor(input.amountRaw)}&slippageBps=${slip}${direct}${fee}`;
   let last = "Jupiter did not quote.";
   const finish = (quote: RawQuote) => {
     const impact = impactFromRaw(quote.priceImpactPct);
@@ -356,6 +363,7 @@ export async function quoteRoute(input: {
   };
   const pull = async (restrict: boolean): Promise<RouteQuote | null> => {
     const qs = `${base}${restrict ? "&restrictIntermediateTokens=true" : ""}`;
+    const started = performance.now();
     let lane = "Jupiter did not quote.";
     for (const url of QUOTE_URLS) {
       try {
@@ -373,7 +381,8 @@ export async function quoteRoute(input: {
           lane = res.status === 429 ? "Jupiter is busy. Wait a moment." : quote.error || `Jupiter quote ${res.status}`;
           continue;
         }
-        return finish(quote);
+        const done = finish(quote);
+        return { ...done, quoteMs: Math.round(performance.now() - started) };
       } catch (error) {
         if (error instanceof Error && /impact/i.test(error.message)) throw error;
         lane = error instanceof Error && error.message && !/failed to fetch/i.test(error.message) ? error.message : "Jupiter did not quote.";
@@ -385,7 +394,11 @@ export async function quoteRoute(input: {
   try {
     const lanes = input.onlyDirect ? [pull(true)] : [pull(true), pull(false)];
     const rows = (await Promise.all(lanes)).filter((row): row is RouteQuote => Boolean(row));
-    if (rows.length) return rows.sort((a, b) => Number(b.outAmount) - Number(a.outAmount))[0];
+    if (rows.length) {
+      const bins = rows.map((row) => ({ out: Number(row.outAmount) || 0, impact: row.impact, ms: row.quoteMs ?? 0 }));
+      const kept = keepRoute(bins);
+      return rows[kept ? bins.indexOf(kept) : 0] ?? rows[0];
+    }
   } catch (error) {
     if (error instanceof Error && /impact/i.test(error.message)) throw error;
     last = error instanceof Error ? error.message : last;
@@ -398,6 +411,7 @@ export async function quoteRoute(input: {
         amount: Math.floor(input.amountRaw),
         slippageBps: slip,
         onlyDirect: Boolean(input.onlyDirect),
+        platformFeeBps: input.platformFeeBps,
       },
     });
     if (relayed.ok) {
@@ -420,7 +434,12 @@ export async function raceRoute(input: {
   outDecimals: number;
   pro?: RoutePro;
 }): Promise<RouteQuote & { ms: number; direct: boolean; why: string; coherence: number; cosine: number; logDistance: number; resonance: number; plainOut: number }> {
-  const pro = input.pro ?? { aim: "fast", slippageBps: 50, maxImpact: 5 };
+  const asked = input.pro ?? { aim: "fast" as const, slippageBps: 50, maxImpact: 1 };
+  const pro = {
+    ...asked,
+    slippageBps: Math.min(100, Math.max(1, asked.slippageBps ?? 50)),
+    maxImpact: Math.min(1, asked.maxImpact && asked.maxImpact > 0 ? asked.maxImpact : 1),
+  };
   const lanes = pro.direct ? [true] : [true, false];
   const t0 = performance.now();
   const settled = await Promise.all(
@@ -596,7 +615,7 @@ export async function ultraLand(signedTransaction: string, requestId: string): P
   return done.signature;
 }
 
-/** Convert spare USDC into just enough SOL for a network fee. A wallet that already has it is left alone. */
+/** Convert spare USDC into just enough SOL for a network fee. No desk fee. A wallet that already has SOL is left alone. */
 export async function ensureFeeSol(
   owner: string,
   opts?: { needLamports?: number; reserveRaw?: number; sign?: (tx: string) => Promise<string> },
@@ -751,6 +770,33 @@ async function signRichest(rows: Lane[]): Promise<Lane & { signature: string }> 
   throw new Error(last);
 }
 
+/** The curve or the house pool, added beside Jupiter, Ultra, Raydium, and DFlow. A miss here does not drop the others. */
+async function bookLanes(input: {
+  owner: string;
+  inputMint: string;
+  outputMint: string;
+  amountRaw: number;
+  usd: number;
+  alsoCurve?: boolean;
+  curveQuote?: string;
+}, lanes: Lane[]): Promise<Lane[]> {
+  try {
+    const { curveLanes } = await import("@/lib/launch-market");
+    const extra = await curveLanes({
+      owner: input.owner,
+      inputMint: input.inputMint,
+      outputMint: input.outputMint,
+      amountRaw: input.amountRaw,
+      usd: input.usd,
+      alsoCurve: input.alsoCurve === true,
+      curveQuote: input.curveQuote,
+    });
+    return extra.length ? [...lanes, ...extra] : lanes;
+  } catch {
+    return lanes;
+  }
+}
+
 export async function signRoute(input: {
   owner: string;
   inputMint: string;
@@ -758,6 +804,9 @@ export async function signRoute(input: {
   amountRaw: number;
   outDecimals: number;
   usd: number;
+  /** A market is 0.10%. A convert (asSwap) is free, including each leg of a two-step convert. */
+  batch?: boolean;
+  agent?: boolean;
   inDecimals?: number;
   symbol?: string;
   paidSymbol?: string;
@@ -767,8 +816,13 @@ export async function signRoute(input: {
   refPrice?: number;
   /** Monroe's lane. Omitted keeps the desk's usual quote. */
   onlyDirect?: boolean;
+  /** This mint has a launch curve or pool. Ask that lane too. Do not drop Jupiter. */
+  alsoCurve?: boolean;
+  /** Quote mint on that curve. SOL when omitted. */
+  curveQuote?: string;
 }): Promise<{ signature: string; outUi: number }> {
   refuseVaultAddress(input.owner);
+  requireFunds();
   if (!(input.usd > 0)) throw new Error("Enter an amount.");
   assertPrestockRoute(input.inputMint, input.outputMint);
   const cap = spendCap();
@@ -779,30 +833,51 @@ export async function signRoute(input: {
       reserveRaw: input.inputMint === USDC ? input.amountRaw : 0,
     });
   }
-  let quoted: RouteQuote;
+  let quoted: RouteQuote | undefined;
   let outFlags: Awaited<ReturnType<typeof readMintFlags>>;
   let inFlags: Awaited<ReturnType<typeof readMintFlags>>;
   const quoteStarted = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const choice = routePro();
+  const startSlip = Math.min(100, Math.max(1, choice.slippageBps));
+  const maxImpact = Math.min(1, choice.maxImpact);
+  const steps = [startSlip, 50, 80, 100].filter((n, i, all) => n >= startSlip && all.indexOf(n) === i);
+  const sellingNow = input.outputMint === USDC || input.outputMint === CASH;
+  const laneNow = input.batch ? "batch" : input.agent ? "agent" : "hand";
+  const spread = tradeSpread(input.usd, laneNow, sellingNow ? "sell" : "buy", input.owner);
+  let usedSlip = startSlip;
+  let quoteError: Error | null = null;
+  const flags = Promise.all([readMintFlags(input.outputMint), readMintFlags(input.inputMint)]);
+  for (const slip of steps) {
+    try {
+      quoted = await quoteRoute({ ...input, slippageBps: slip, maxImpact, onlyDirect: input.onlyDirect === true, platformFeeBps: spread.bps });
+      usedSlip = slip;
+      quoteError = null;
+      break;
+    } catch (error) {
+      quoteError = error instanceof Error ? error : new Error("Jupiter did not quote.");
+      const msg = quoteError.message;
+      if (routeAfterJupiter(msg) === "stop" && !/impact|above the/i.test(msg)) throw quoteError;
+    }
+  }
   try {
-    [quoted, outFlags, inFlags] = await Promise.all([
-      quoteRoute({ ...input, onlyDirect: input.onlyDirect === true }),
-      readMintFlags(input.outputMint),
-      readMintFlags(input.inputMint),
-    ]);
-    quoteMs = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - quoteStarted);
+    [outFlags, inFlags] = await flags;
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "Jupiter did not quote.";
-    if (routeAfterJupiter(msg) === "stop") throw error;
-    const lanes = await sideQuotes({
+    throw error instanceof Error ? error : new Error("The mint could not be read.");
+  }
+  quoteMs = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - quoteStarted);
+  if (!quoted) {
+    const msg = quoteError?.message || "Jupiter did not quote.";
+    if (routeAfterJupiter(msg) === "stop" && !/impact|above the/i.test(msg)) throw quoteError ?? new Error(msg);
+    const lanes = await bookLanes(input, await sideQuotes({
       owner: input.owner,
       inputMint: input.inputMint,
       outputMint: input.outputMint,
       amountRaw: input.amountRaw,
       outDecimals: input.outDecimals,
       onlyDirect: input.onlyDirect === true,
-    });
+    }));
     const alt = await signRichest(lanes).catch(() => null);
-    if (!alt) throw error;
+    if (!alt) throw quoteError ?? new Error(msg);
     try {
       fileFill({
         owner: input.owner,
@@ -834,7 +909,7 @@ export async function signRoute(input: {
     inDecimals,
     outDecimals: input.outDecimals,
     impactPct: quoted.impact,
-    slippageBps: 100,
+    slippageBps: usedSlip,
     shownIn: input.inputMint === USDC ? input.usd : undefined,
     symbol: input.symbol,
     mark: input.inputMint === USDC && input.refPrice && input.refPrice > 0 ? input.refPrice : undefined,
@@ -848,49 +923,79 @@ export async function signRoute(input: {
     input.outputMint !== USDC &&
     input.outputMint !== SOL &&
     (await ataBlocked(input.owner, input.outputMint, outFlags.token2022));
-  const lanes = await sideQuotes({
+  const lanes = await bookLanes(input, await sideQuotes({
     owner: input.owner,
     inputMint: input.inputMint,
     outputMint: input.outputMint,
     amountRaw: input.amountRaw,
     outDecimals: input.outDecimals,
     onlyDirect: input.onlyDirect === true,
-  });
-  if (!blocked && quoted.outAmount) {
+  }));
+  if (!blocked && quoted?.outAmount) {
+    const held = quoted;
     const at = lanes.findIndex((row) => row.route !== "Jupiter Ultra");
     lanes.splice(at < 0 ? lanes.length : at, 0, {
-      route: quoted.route || "Jupiter",
-      out: BigInt(quoted.outAmount),
-      outUi: quoted.outUi,
+      route: held.route || "Jupiter",
+      out: BigInt(held.outAmount),
+      outUi: held.outUi,
       sign: async () => {
-        const quote = quoted.raw;
+        const quote = held.raw;
         if (!quote?.outAmount) throw new Error("Jupiter did not quote.");
+        const sellingNow = input.outputMint === USDC || input.outputMint === CASH;
+        const laneNow = input.batch ? "batch" : input.agent ? "agent" : "hand";
+        const spreadNow = tradeSpread(input.usd, laneNow, sellingNow ? "sell" : "buy", input.owner);
+        const feeBody = feeSwapBody(spreadNow.bps);
+        const feeAccount = feeBody.feeAccount || deskFeeAccount() || sendaFeeAta();
         let swapTx = "";
         let swapErr = "Jupiter did not build a transaction.";
-        const asks = [
+        const plain = [
           venueSwapBody(quote, input.owner),
           { ...venueSwapBody(quote, input.owner), prioritizationFeeLamports: priorityPlan().chain },
         ];
-        for (const base of SWAP_URLS) {
-          for (const ask of asks) {
-            const swapRes = await fetch(base, {
-              method: "POST",
-              headers: { "content-type": "application/json", accept: "application/json", ...jupAuthHeaders(base) },
-              body: JSON.stringify(ask),
-            });
-            const text = await swapRes.text();
-            try {
-              const swap = JSON.parse(text) as { swapTransaction?: string; error?: string };
-              if (swap.swapTransaction) {
-                swapTx = swap.swapTransaction;
-                break;
+        const asks = feeAccount && feeBody.platformFeeBps ? plain.map((row) => ({ ...row, ...feeBody })) : plain;
+        const pull = async (bodies: typeof asks, quoteBody: RawQuote) => {
+          const shaped = bodies.map((row) => ({ ...row, quoteResponse: quoteBody }));
+          for (const base of SWAP_URLS) {
+            for (const ask of shaped) {
+              const swapRes = await fetch(base, {
+                method: "POST",
+                headers: { "content-type": "application/json", accept: "application/json", ...jupAuthHeaders(base) },
+                body: JSON.stringify(ask),
+              });
+              const text = await swapRes.text();
+              try {
+                const swap = JSON.parse(text) as { swapTransaction?: string; error?: string };
+                if (swap.swapTransaction) {
+                  swapTx = swap.swapTransaction;
+                  return;
+                }
+                if (swap.error) swapErr = swap.error;
+              } catch {
+                if (swapRes.status === 429) swapErr = "Jupiter is busy. Wait a moment.";
               }
-              if (swap.error) swapErr = swap.error;
-            } catch {
-              if (swapRes.status === 429) swapErr = "Jupiter is busy. Wait a moment.";
             }
+            if (swapTx) return;
           }
-          if (swapTx) break;
+        };
+        await pull(asks, quote);
+        if (!swapTx && feeAccount && spread.bps > 0) {
+          const { takeCut } = await import("@/lib/fee-take");
+          await takeCut({ owner: input.owner, usd: input.usd, bps: spread.bps, lane: laneNow });
+          noteSkippedFee(swapErr || "Jupiter did not take the fee account. The USDC cut was signed first.");
+          try {
+            const bare = await quoteRoute({
+              inputMint: input.inputMint,
+              outputMint: input.outputMint,
+              amountRaw: input.amountRaw,
+              outDecimals: input.outDecimals,
+              slippageBps: usedSlip,
+              maxImpact,
+              onlyDirect: input.onlyDirect === true,
+            });
+            if (bare.raw?.outAmount) await pull(plain, bare.raw);
+          } catch {
+            /* the fee quote already recorded why */
+          }
         }
         if (!swapTx) throw new Error(swapErr);
         return sendB64(swapTx, input.inputMint);
@@ -922,7 +1027,7 @@ export async function signRoute(input: {
       executed: !selling && quoted.outUi > 0 ? input.usd / quoted.outUi : undefined,
       refPrice: input.refPrice,
       quotedUi: quoted.outUi,
-      slippageBps: 100,
+      slippageBps: usedSlip,
       impact: quoted.impact,
       route: quoted.route,
       solFee: lastChainFeeSol(),

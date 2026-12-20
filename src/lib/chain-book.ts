@@ -1,3 +1,33 @@
+/** A signed Solana move kept on the host. The signature is the id. Solscan is that signature. */
+
+const SIG = /^[1-9A-HJ-NP-Za-km-z]{64,100}$/;
+
+export type ChainRow = {
+  signature: string;
+  at: number;
+  side: "buy" | "sell" | "send";
+  symbol: string;
+  mint: string;
+  usd: number;
+  paidUi?: number;
+  paidAsset?: string;
+  title?: string;
+  route?: string;
+  owner?: string;
+  to?: string;
+  /** The chain included the signature and then rejected it. */
+  err?: boolean;
+};
+
+export function isSig(signature: string): boolean {
+  return SIG.test(signature);
+}
+
+/** A Solscan transaction URL, or the explorer home when the signature is not one. */
+export function solscanTx(signature: string): string {
+  if (!isSig(signature)) return "https://solscan.io";
+  return `https://solscan.io/tx/${signature}`;
+}
 /** Inventory of every chain and every desk. Add a row. Do not delete one to make room. */
 
 export type ChainLane = {

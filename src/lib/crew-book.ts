@@ -162,7 +162,7 @@ export async function payCrew(id: string, payer: string): Promise<string> {
   const memo = `crew ${row.kind} ${row.venue} ${row.title}`;
   const sig =
     row.net === "Solana"
-      ? (await payUsdc({ owner: payer, to: row.payee, usd: row.usd, memo, deskFee: false })).signature
+      ? (await payUsdc({ owner: payer, to: row.payee, usd: row.usd, memo, deskFee: true })).signature
       : await payUsdcEvm(row.net as EvmPayChain, row.payee, row.usd);
   row.sig = sig;
   row.draws += 1;

@@ -16,6 +16,8 @@ import {
   type ComputerKind,
   type FsId,
 } from "@/lib/actor-runtime";
+import { openChain } from "@/lib/chain-desk";
+import { chainKind, speakAccount, speakTx } from "@/lib/chain-machine";
 import { cn } from "@/lib/utils";
 
 export function ActorDesk() {
@@ -36,6 +38,47 @@ export function ActorDesk() {
     }
     saveWorld(next);
     setWorld(next);
+  }
+
+  async function say(worldNow: ActorWorld, id: string, said: string, onChain: boolean, hasChain: boolean) {
+    const chainQuery = said.match(/^chain(?:\s+(.+))?$/i);
+    const bare = onChain && chainKind(said) ? said : "";
+    if (chainQuery || bare) {
+      if (chainQuery && !hasChain) {
+        const refused = runTurn(worldNow, id, said);
+        if ("error" in refused) {
+          toast.error(refused.error);
+          return;
+        }
+        commit(refused);
+        setLine("");
+        return;
+      }
+      const q = (bare || chainQuery?.[1] || "").trim();
+      if (!chainKind(q)) {
+        commit(noteTurn(worldNow, id, said, "Say chain, then a Solana address or a signature. This computer only reads. Nothing is signed."));
+        setLine("");
+        return;
+      }
+      try {
+        const row = await openChain({ data: { q } });
+        const reply = row.kind === "account" ? speakAccount(row.tape) : speakTx(row.tape);
+        const next = noteTurn(worldNow, id, said, reply);
+        if ("error" in next) throw new Error(next.error);
+        commit(next);
+        setLine("");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "The chain did not answer.");
+      }
+      return;
+    }
+    const next = runTurn(worldNow, id, said);
+    if ("error" in next) {
+      toast.error(next.error);
+      return;
+    }
+    commit(next);
+    setLine("");
   }
 
   const selected = world.instances.find((row) => row.id === instanceId) ?? world.instances[0] ?? null;
@@ -111,7 +154,7 @@ export function ActorDesk() {
               <div key={row.id} className="flex items-center justify-between gap-2 rounded-xl glass px-3 py-2">
                 <div>
                   <p className="text-sm">{row.name}</p>
-                  <p className="text-[11px] text-white/40">{row.provider} · {row.checkpoint} · {world.instances.filter((item) => item.computerId === row.id).length} actors</p>
+                  <p className="text-[11px] text-white/40">{row.provider === "chain" ? "mainnet · reads only · does not sign" : `${row.provider} · ${row.checkpoint}`} · {world.instances.filter((item) => item.computerId === row.id).length} actors</p>
                 </div>
                 <button type="button" onClick={() => commit(cloneCheckpoint(world, row.id))} className="min-h-9 rounded-full border border-white/15 px-3 text-xs">
                   Clone
@@ -142,7 +185,7 @@ export function ActorDesk() {
           {(session?.turns ?? []).map((turn, index) => (
             <p key={`${turn.at}-${index}`} className={cn("whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm", turn.role === "you" ? "bg-white/8" : "bg-accent/15")}>{turn.text}</p>
           ))}
-          {!session?.turns.length ? <p className="text-sm text-white/40">No turns. A hook is written as: hook when price say check the book</p> : null}
+          {!session?.turns.length ? <p className="text-sm text-white/40">No turns. On Solana, paste an address. Anywhere else: chain, then the address. A hook is: hook when price say check the book</p> : null}
         </div>
         <form
           className="mt-2 flex gap-2"
@@ -151,10 +194,7 @@ export function ActorDesk() {
             if (!selected || !def) return toast.error("Start an actor first.");
             const rail = def.id === "def-mexico" ? "mexico" : def.id === "def-brazil" ? "brazil" : "";
             if (!rail) {
-              const next = runTurn(world, selected.id, line);
-              if ("error" in next) return toast.error(next.error);
-              commit(next);
-              setLine("");
+              void say(world, selected.id, line, cpu?.provider === "chain", def.tools.includes("chain"));
               return;
             }
             void fetch("/api/rails", {

@@ -1,4 +1,5 @@
 import { getSql } from "@/lib/db";
+import { corridorUsdc } from "@/lib/senda-receive";
 import { HOUSE_RULES, checkAccount, corridorById, price, type Corridor } from "@/lib/house-rails";
 import { fillReference, speiCheck, type SpeiPayout } from "@/lib/spei";
 import { pixCheck, type PixPayout } from "@/lib/pix";
@@ -28,7 +29,7 @@ export type HouseOrder = {
 };
 
 function receive(): string {
-  return process.env.HOUSE_USDC_ADDRESS?.trim() || "";
+  return corridorUsdc();
 }
 
 export function collectAccount(corridorId: string): Record<string, string> | null {

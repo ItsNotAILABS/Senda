@@ -62,7 +62,7 @@ export function BroughtDesk() {
       const owner = await connectPhantom();
       const signature = row.asset === "SOL"
         ? await paySol({ owner, to: row.address, sol: n })
-        : (await payUsdc({ owner, to: row.address, usd: n, memo: "bring", deskFee: false })).signature;
+        : (await payUsdc({ owner, to: row.address, usd: n, memo: "bring", deskFee: true })).signature;
       toast.success(`Sent. ${signature.slice(0, 8)}… Their card still lives in their app.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Nothing was sent.");

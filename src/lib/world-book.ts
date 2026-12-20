@@ -1,6 +1,7 @@
 /** Ostium prints, and the Jupiter tokens that can actually be signed. */
 
 import { createServerFn } from "@tanstack/react-start";
+import { hostJson } from "@/lib/host-io";
 
 export type WorldLane = "fx" | "metals" | "energy" | "softs" | "index" | "crypto" | "shares";
 
@@ -231,6 +232,11 @@ function splitPair(id: string): { base: string; quote: string } {
 }
 
 async function getJson(url: string, ms: number): Promise<unknown> {
+  if (typeof window === "undefined") {
+    const via = await hostJson(url, ms, { accept: "application/json", "user-agent": "Senda" });
+    if (via?.ok) return via.body;
+    if (via && via.status >= 400 && via.status !== 502) throw new Error(String(via.status));
+  }
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {

@@ -169,8 +169,8 @@ function fail(
 
 export function checkBook(ticket: BookTicket): BookVerdict {
   let checks = 0;
-  const hard = ticket.hardImpact != null && ticket.hardImpact > 0 ? ticket.hardImpact : 5;
-  const slip = ticket.slippageBps != null ? ticket.slippageBps : 100;
+  const hard = ticket.hardImpact != null && ticket.hardImpact > 0 ? ticket.hardImpact : 1;
+  const slip = ticket.slippageBps != null ? ticket.slippageBps : 50;
   const impact = Number(ticket.impactPct);
   const blank = { inRaw: 0n, outRaw: 0n, minRaw: 0n, netRaw: 0n, feeRaw: 0n, impactPct: Number.isFinite(impact) ? impact : 0, slippageBps: slip };
   const name = ticket.symbol ? ` for ${ticket.symbol}` : "";
@@ -227,6 +227,9 @@ export function checkBook(ticket: BookTicket): BookVerdict {
   checks += 1;
   if (!Number.isInteger(slip) || slip < 0 || slip > 5_000) {
     return fail("SLIP_HIDDEN", "The slippage on screen is not a real bound. Nothing was sent.", checks, base);
+  }
+  if (slip > 100) {
+    return fail("SLIP_HIDDEN", `Slippage is ${(slip / 100).toFixed(2)}%. The desk signs between 0.01% and 1%. Nothing was sent.`, checks, base);
   }
   const floor = (outRaw * BigInt(10_000 - slip)) / 10_000n;
   if (minRaw + 1n < floor) {

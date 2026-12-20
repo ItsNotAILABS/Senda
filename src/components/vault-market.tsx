@@ -8,6 +8,18 @@ function fee(bps: number): string {
   return `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}% perf fee`;
 }
 
+function money(n: number): string {
+  if (!(n > 0)) return "$0";
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`;
+  return `$${n.toFixed(0)}`;
+}
+
+function apy(n: number): string {
+  if (!(n > 0)) return "—";
+  return `${n.toFixed(2)}%`;
+}
+
 export function VaultMarket() {
   const [rows, setRows] = useState<KaminoVault[]>([]);
   const [err, setErr] = useState("");
@@ -64,16 +76,23 @@ export function VaultMarket() {
       </ul>
 
       <h3 className="mt-5 text-sm font-semibold">Kamino vaults · {rows.length || "…"}</h3>
-      <p className="mt-1 text-xs text-white/45">Buy share asks Jupiter for the share token. If there is no pool, the wallet is not asked. This is not a Kamino deposit.</p>
+      <p className="mt-1 text-xs text-white/45">Largest first. The yield is Kamino’s own APY, not a Senda promise. Buy share asks Jupiter for the share token. If there is no pool, the wallet is not asked.</p>
       <input value={q} onChange={(e) => { setQ(e.target.value); setCap(24); }} placeholder="Search vaults" className="mt-2 min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none" />
       {err ? <p className="mt-2 text-sm text-[#ff5d73]">{err}</p> : null}
-      <ul className="mt-2 divide-y divide-white/10 rounded-[22px] bg-[#101114] px-3">
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
         {shown.slice(0, cap).map((row) => (
-          <li key={row.address} className="py-3">
-            <p className="font-semibold">{row.name}</p>
-            <p className="mt-1 text-[11px] text-white/40">{fee(row.perfBps)}{row.mgmtBps ? ` · ${(row.mgmtBps / 100).toFixed(2)}% mgmt` : ""}</p>
-            <div className="mt-2">
-              <FillButton mint={row.sharesMint} usd={usd} symbol={row.name} label={`Buy $${usd} share`} className="min-h-10 rounded-full bg-[#d7e36a] px-4 text-xs font-semibold text-black" />
+          <li key={row.address} className="rounded-[22px] border border-white/10 bg-[#10141c] p-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-semibold leading-tight">{row.name}</p>
+              <p className="font-mono text-lg tabular-nums text-[#d6ff4a]">{apy(row.apy)}</p>
+            </div>
+            <p className="mt-2 font-mono text-[11px] text-white/45">
+              {money(row.tvlUsd)} in
+              {row.holders ? ` · ${row.holders.toLocaleString("en-US")} holders` : ""}
+            </p>
+            <p className="mt-1 text-[11px] text-white/35">7d {apy(row.apy7d)} · {fee(row.perfBps)}{row.mgmtBps ? ` · ${(row.mgmtBps / 100).toFixed(2)}% mgmt` : ""}</p>
+            <div className="mt-3">
+              <FillButton mint={row.sharesMint} usd={usd} symbol={row.name} label={`Buy $${usd} share`} className="min-h-10 rounded-full bg-[#d6ff4a] px-4 text-xs font-semibold text-black" />
             </div>
           </li>
         ))}

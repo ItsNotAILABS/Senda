@@ -173,7 +173,7 @@ export function LoansDesk({ nav = true }: { nav?: boolean }) {
         live={["Kamino deposit, borrow, repay, and withdraw.", "Aave supply, borrow, and repay on Ethereum and Base.", "Your open Kamino loans, read from the market."]}
         coming={["A loan on a chain that has no transaction builder yet."]}
       />
-      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+      <section className="glass-dark rounded-[22px] p-4">
         <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Solana · Kamino</p>
         <div className="mt-3 flex gap-1">
           {["Main", "xStocks"].map((name) => (
@@ -242,7 +242,7 @@ export function LoansDesk({ nav = true }: { nav?: boolean }) {
         </p>
       </section>
       <MarginfiBook />
-      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+      <section className="glass-dark rounded-[22px] p-4">
         <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Ethereum and Base · Aave</p>
         <div className="mt-3 flex gap-1">
           {AAVE.map((row) => (
@@ -271,7 +271,7 @@ export function LoansDesk({ nav = true }: { nav?: boolean }) {
         </div>
         <p className="mt-2 text-[11px] text-subtle">Supply asks for an approval, then the deposit. Borrow fails on the chain if this address has no collateral. Variable rate. You need a little ETH on that network for the fee.</p>
       </section>
-      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
+      <section className="glass-dark rounded-[22px] p-5">
         <p className="text-[11px] tracking-[0.16em] text-accent uppercase">PreStock lock</p>
         <h2 className="mt-1 text-xl tracking-tight">Lock a share. Pay the lender if the print breaks the floor.</h2>
         <p className="mt-2 max-w-2xl text-sm text-muted">

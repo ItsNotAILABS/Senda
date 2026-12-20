@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { AlphaMark } from "@/components/alpha-mark";
 import { LEGAL } from "@/lib/ecosystem";
 import { pre8 } from "@/lib/pre8";
 import { formatUsd, formatValuation, type HouseListing } from "@/lib/sol-house";
@@ -7,6 +8,7 @@ export function EcosystemDesk({ house }: { house: HouseListing[] }) {
   const idx = pre8(house);
   return (
     <div className="px-4 pb-10 pt-4">
+      <AlphaMark line="These rails are the issuer's pools. A trade here is still a Jupiter signature." />
       <h2 className="font-display text-3xl tracking-tight">PreStocks rails</h2>
       <p className="mt-2 text-sm text-muted">
         SPL tokens on Solana mainnet. 1:1 SPV-backed economic exposure. Spot on Jupiter. Liquidity on Meteora DLMM and

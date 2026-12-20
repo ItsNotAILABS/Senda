@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { AgentFloor } from "@/components/agent-floor";
-import { addModelCredit } from "@/lib/model-lane";
+import { grantCard } from "@/lib/grok-meter";
 import { getHouse, HOUSE_FALLBACK } from "@/lib/sol-house";
 
 export const Route = createFileRoute("/agents/")({
@@ -20,7 +20,7 @@ function Page() {
     }
     let live = true;
     void fetch(`/api/checkout-status?id=${encodeURIComponent(id)}`)
-      .then((res) => res.json() as Promise<{ paid?: boolean; amount?: number; desk?: string; error?: string }>)
+      .then((res) => res.json() as Promise<{ paid?: boolean; amount?: number; desk?: string; wallet?: string; error?: string }>)
       .then((row) => {
         if (!live) return;
         const usd = Math.round(Number(row.amount || 0)) / 100;
@@ -28,8 +28,11 @@ function Page() {
           toast.error(row.error || "Stripe has not marked that payment paid.");
           return;
         }
-        const added = addModelCredit(usd, id);
-        toast.success(added ? `$${usd.toFixed(2)} of Grok credit is on this phone.` : "That card receipt was already applied.");
+        void grantCard({ data: { session: id } }).then((saved) => {
+          toast.success(saved.applied ? `Stripe paid Senda $${usd.toFixed(2)}. Grok is open on this account.` : "That card is already on the account.");
+        }).catch((error) => {
+          toast.error(error instanceof Error ? error.message : "The card did not land on the account.");
+        });
         const url = new URL(window.location.href);
         url.searchParams.delete("credit");
         window.history.replaceState({}, "", url.pathname + url.search);

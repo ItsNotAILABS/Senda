@@ -36,6 +36,9 @@ import {
   type ToolId,
   type Worker,
 } from "@/lib/agent-workspace";
+import { look, missing } from "@/lib/desk-links";
+import { agentDesk } from "@/lib/agent-desk";
+import { loadFolios } from "@/lib/folios";
 import { assignAgentWallet } from "@/lib/coffer-agent";
 import { connectPhantom } from "@/lib/phantom";
 import { runPrestock } from "@/lib/prestock";
@@ -60,7 +63,7 @@ const STARTERS: Starter[] = [
     category: "markets",
     purpose: "Watch my selected names and give me a clean market brief.",
     instructions: "Call out the cheapest and richest names versus their marks. Keep the brief short.",
-    tools: ["planner", "book", "memory"],
+    tools: ["planner", "tape", "wire", "memory"],
     trigger: "on_open",
     autonomy: "draft",
     side: "buy",
@@ -70,7 +73,7 @@ const STARTERS: Starter[] = [
     category: "markets",
     purpose: "Watch for a bounded opportunity and prepare the next action for my approval.",
     instructions: "Never exceed the cap. Queue at most one action per run. Never sign.",
-    tools: ["book", "memory", "trade"],
+    tools: ["book", "tape", "chain", "memory", "trade"],
     trigger: "manual",
     autonomy: "queue",
     side: "buy",
@@ -80,7 +83,7 @@ const STARTERS: Starter[] = [
     category: "research",
     purpose: "Turn a research question into a focused plan and working brief.",
     instructions: "Separate what is known from what still needs evidence.",
-    tools: ["planner", "notes"],
+    tools: ["planner", "notes", "wire"],
     trigger: "manual",
     autonomy: "draft",
     side: "buy",
@@ -243,7 +246,7 @@ export function AgentWorkspace({ names, pane = "studio" }: { names: HouseListing
     ];
   }
 
-  function run(row: Worker, automatic = false) {
+  async function run(row: Worker, automatic = false) {
     if (row.status === "paused") {
       if (!automatic) toast.error("Resume this agent before running it.");
       return;
@@ -252,6 +255,21 @@ export function AgentWorkspace({ names, pane = "studio" }: { names: HouseListing
     const lines: { text: string; kind?: "info" | "action" | "success" }[] = [];
     let queue = row.queue;
     let checklist = row.checklist;
+
+    for (const folio of loadFolios()) {
+      const verdict = look(`folio/${folio.id}`, JSON.stringify({ name: folio.name, mints: folio.mints }));
+      if (verdict === "STALE") {
+        lines.push({ text: folio.name + " changed since the last read. This pass uses the names in it now.", kind: "action" });
+      }
+    }
+    if (queue) {
+      const verdict = look(`queue/${row.id}`, JSON.stringify(queue));
+      if (verdict === "STALE") {
+        queue = null;
+        missing(`queue/${row.id}`);
+        lines.push({ text: "The queued trade does not match the last read. It was dropped. Nothing will be signed from it.", kind: "action" });
+      }
+    }
 
     if (row.tools.includes("planner")) {
       checklist = buildChecklist(row);
@@ -307,6 +325,24 @@ export function AgentWorkspace({ names, pane = "studio" }: { names: HouseListing
         });
       }
     }
+    let board = row.board;
+    if (row.tools.some((tool) => tool === "wire" || tool === "tape" || tool === "chain")) {
+      try {
+        const next = await agentDesk();
+        board = next;
+        if (row.tools.includes("tape") && next.tape.length) {
+          lines.push({ text: "Tape — " + next.tape.map((item) => item.symbol + " " + formatUsd(item.price)).join(" · "), kind: "action" });
+        } else if (row.tools.includes("tape")) lines.push({ text: "The tape did not come back." });
+        if (row.tools.includes("wire") && next.wire.length) {
+          lines.push({ text: "Wire — " + next.wire.slice(0, 3).map((item) => item.source + ": " + item.title).join(" · "), kind: "action" });
+        } else if (row.tools.includes("wire")) lines.push({ text: "The wire did not come back." });
+        if (row.tools.includes("chain") && next.chain.length) {
+          lines.push({ text: "Receipts — " + next.chain.map((item) => item.side + " " + item.symbol).join(" · "), kind: "action" });
+        } else if (row.tools.includes("chain")) lines.push({ text: "No receipt is on the book yet." });
+      } catch {
+        lines.push({ text: "The desk did not answer. The other tools still ran." });
+      }
+    }
     if (row.tools.includes("memory")) {
       const item = pool[0];
       if (item) {
@@ -323,10 +359,13 @@ export function AgentWorkspace({ names, pane = "studio" }: { names: HouseListing
       }
     }
     if (!lines.length) lines.push({ text: "No enabled tool produced work on this run." });
+    if (queue) look(`queue/${row.id}`, JSON.stringify(queue));
+    else missing(`queue/${row.id}`);
     for (const line of lines) logWorker(row.id, line.text, line.kind);
     patchWorker(row.id, {
       queue,
       checklist,
+      board,
       lastRunAt: new Date().toISOString(),
       runs: row.runs + 1,
     });
@@ -346,6 +385,13 @@ export function AgentWorkspace({ names, pane = "studio" }: { names: HouseListing
 
   async function sign(row: Worker) {
     if (!row.queue) return toast.error("Nothing is queued.");
+    const verdict = look(`queue/${row.id}`, JSON.stringify(row.queue));
+    if (verdict !== "FRESH") {
+      missing(`queue/${row.id}`);
+      patchWorker(row.id, { queue: null });
+      refresh(row.id);
+      return toast.error("That queued trade changed since it was read. It was dropped.");
+    }
     const listing = book.find((item) => item.symbol === row.queue?.symbol);
     if (!listing) return toast.error("That name is not on the live book.");
     setBusy(true);
@@ -369,6 +415,7 @@ export function AgentWorkspace({ names, pane = "studio" }: { names: HouseListing
         "success",
       );
       patchWorker(row.id, { queue: null });
+      missing(`queue/${row.id}`);
       refresh(row.id);
       toast.success("Signed. " + done.signature.slice(0, 8) + "…");
     } catch (error) {
@@ -595,6 +642,27 @@ function AgentDetail({
         </div>
       </div>
 
+      <dl className="mt-7 grid gap-px overflow-hidden rounded-3xl border border-white/10 bg-white/10 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["Status", row.status],
+          ["Side", row.side],
+          ["Cap", "$" + row.maxUsd],
+          ["Runs", String(row.runs)],
+          ["Trigger", TRIGGER_LABELS[row.trigger]],
+          ["Autonomy", AUTONOMY_LABELS[row.autonomy]],
+          ["Names", row.symbols.length ? row.symbols.join(" ") : "None pinned"],
+          ["Wallet", row.coffer?.address ? row.coffer.address.slice(0, 4) + "…" + row.coffer.address.slice(-4) : "Not opened"],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-[#0c0e14] px-4 py-3">
+            <dt className="text-[10px] tracking-[0.14em] text-white/35 uppercase">{label}</dt>
+            <dd className="mt-1 truncate text-sm font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {row.queue ? (
+        <p className="mt-3 text-sm text-white/70">Waiting on you. {row.queue.side} {row.queue.symbol} ${row.queue.usd}. {row.queue.why}</p>
+      ) : null}
+
       <dl className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat icon={<Clock3 className="size-4" />} label="Trigger" value={TRIGGER_LABELS[row.trigger]} />
         <Stat icon={<ShieldCheck className="size-4" />} label="Autonomy" value={AUTONOMY_LABELS[row.autonomy]} />
@@ -620,6 +688,49 @@ function AgentDetail({
               </ol>
             ) : (
               <p className="mt-3 text-sm text-white/35">Run the agent to create its first working plan.</p>
+            )}
+          </section>
+
+          <section className="mt-6">
+            <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Desk</p>
+            <h3 className="mt-1 text-xl">What this agent can see</h3>
+            {row.board ? (
+              <div className="mt-4 grid gap-3 lg:grid-cols-3">
+                <div className="rounded-2xl border border-white/10 p-4">
+                  <p className="text-[11px] tracking-[0.14em] text-white/40 uppercase">Tape</p>
+                  <ul className="mt-3 space-y-2">
+                    {row.board.tape.length ? row.board.tape.map((item) => (
+                      <li key={item.symbol} className="flex justify-between text-sm">
+                        <span>{item.symbol}</span>
+                        <span className="font-mono text-xs text-white/55">{formatUsd(item.price)}</span>
+                      </li>
+                    )) : <li className="text-xs text-white/35">No print on the last run.</li>}
+                  </ul>
+                </div>
+                <div className="rounded-2xl border border-white/10 p-4">
+                  <p className="text-[11px] tracking-[0.14em] text-white/40 uppercase">Wire</p>
+                  <ul className="mt-3 space-y-2">
+                    {row.board.wire.length ? row.board.wire.map((item) => (
+                      <li key={item.url}>
+                        <a href={item.url} target="_blank" rel="noreferrer" className="text-sm text-white/75 hover:text-white">{item.title}</a>
+                        <p className="text-[10px] text-white/35">{item.source}</p>
+                      </li>
+                    )) : <li className="text-xs text-white/35">No headline on the last run.</li>}
+                  </ul>
+                </div>
+                <div className="rounded-2xl border border-white/10 p-4">
+                  <p className="text-[11px] tracking-[0.14em] text-white/40 uppercase">Receipts</p>
+                  <ul className="mt-3 space-y-2">
+                    {row.board.chain.length ? row.board.chain.map((item) => (
+                      <li key={item.solscan} className="text-sm">
+                        <a href={item.solscan} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">{item.side} {item.symbol}</a>
+                      </li>
+                    )) : <li className="text-xs text-white/35">Nothing filed yet.</li>}
+                  </ul>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-white/35">Give it the tape, the wire, or receipts, then run it. Those land here.</p>
             )}
           </section>
 

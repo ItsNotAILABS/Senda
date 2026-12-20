@@ -77,7 +77,7 @@ export async function quoteRaydium(input: {
   const outAmount = json.data?.outputAmount;
   if (!json.success || !outAmount) return { ok: false, reason: "Raydium had no pool for this pair." };
   const impactPct = Math.abs(Number(json.data?.priceImpactPct || 0));
-  if (impactPct > 5) return { ok: false, reason: `Raydium impact is ${impactPct.toFixed(1)}%. The wallet was not asked to sign.` };
+  if (impactPct > 1) return { ok: false, reason: `Raydium impact is ${impactPct.toFixed(2)}%. Above the 1% cap. The wallet was not asked to sign.` };
   const hops = json.data?.routePlan?.length ?? 1;
   const transactions = input.owner ? await buildTx(input.owner, json, input.inputMint, input.outputMint) : [];
   return {

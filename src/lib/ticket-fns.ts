@@ -1,29 +1,28 @@
 /** Ticket payments the house can see. The secret never arrives. */
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServerFn } from "@tanstack/react-start";
 import { PublicKey } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import { z } from "zod";
+import { readHost, writeHost } from "@/lib/host-dir";
 import { acceptPay, statement, type TicketPay } from "@/lib/ticket-book";
-
-const FILE = "data/ticket-pays.json";
 const USDC = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const TOKEN = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ATA = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 async function load(): Promise<TicketPay[]> {
+  const raw = await readHost("ticket-pays.json");
+  if (!raw) return [];
   try {
-    const raw = JSON.parse(await readFile(FILE, "utf8")) as TicketPay[];
-    return Array.isArray(raw) ? raw : [];
+    const rows = JSON.parse(raw) as TicketPay[];
+    return Array.isArray(rows) ? rows : [];
   } catch {
     return [];
   }
 }
 
 async function save(rows: TicketPay[]): Promise<void> {
-  await mkdir("data", { recursive: true });
-  await writeFile(FILE, JSON.stringify(rows));
+  await writeHost("ticket-pays.json", JSON.stringify(rows));
 }
 
 async function heldCents(ticket: string): Promise<number> {

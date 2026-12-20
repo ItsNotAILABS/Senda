@@ -6,6 +6,7 @@ import { bumpClears } from "@/components/clear-strip";
 import { rememberClear } from "@/lib/clear-tape";
 import { connectPhantom } from "@/lib/phantom";
 import { payBatch, payUsdc } from "@/lib/solana-pay";
+import { AlphaMark } from "@/components/alpha-mark";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx } from "@/lib/wallet-context";
 import { cancelJob, fundJob, listJobs, releaseJob, workUsdc, type WorkJob } from "@/lib/work-escrow";
@@ -381,6 +382,7 @@ export function WorkDesk({ names }: { names: HouseListing[] }) {
 
   return (
     <div className="space-y-3 px-3 py-3">
+      <AlphaMark line="A note on a name. Paying the person is still the USDC send you already sign." />
       <JumpStrip />
       <PrivateRail rail="Work" />
       <StoreStand />

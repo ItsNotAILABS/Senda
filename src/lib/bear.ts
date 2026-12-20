@@ -6,7 +6,7 @@ import { ACCOUNT_SIZE, createAssociatedTokenAccountIdempotentInstruction, create
 import { broadcastSigned, phantomProvider, rpc, signAndBroadcast } from "@/lib/phantom";
 import { bearerLink, makeBearer } from "@/lib/bear-link";
 import { planSeries } from "@/lib/series-plan";
-import { assertUnlabeled, transferData, usdcTransferIx } from "@/lib/bear-plan";
+import { assertUnlabeled, FEE_OWNER, fundSteps, splitFund, transferData, usdcTransferIx } from "@/lib/bear-plan";
 import { spendCap } from "@/lib/spend-cap";
 import { ticketOpen, ticketSettle } from "@/lib/ticket-fns";
 
@@ -143,21 +143,6 @@ function ataFor(owner: PublicKey, mint: PublicKey, program: PublicKey): PublicKe
   return PublicKey.findProgramAddressSync([owner.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
 }
 
-function ataIx(payer: PublicKey, owner: PublicKey, mint: PublicKey, program: PublicKey, dest: PublicKey): TransactionInstruction {
-  return new TransactionInstruction({
-    programId: ATA_PROGRAM,
-    keys: [
-      { pubkey: payer, isSigner: true, isWritable: true },
-      { pubkey: dest, isSigner: false, isWritable: true },
-      { pubkey: owner, isSigner: false, isWritable: false },
-      { pubkey: mint, isSigner: false, isWritable: false },
-      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-      { pubkey: program, isSigner: false, isWritable: false },
-    ],
-    data: Buffer.alloc(0),
-  });
-}
-
 export async function depositBear(input: { owner: string; bear: string; mint: string; symbol: string; amount: number; decimals: number }): Promise<string> {
   if (!(input.amount > 0)) throw new Error("Enter an amount.");
   if (input.mint === USDC_MINT.toBase58()) return fundBear({ owner: input.owner, bear: input.bear, usd: input.amount });
@@ -184,6 +169,12 @@ export async function depositBear(input: { owner: string; bear: string; mint: st
   const dest = ataFor(bear, mint, program);
   const raw = BigInt(Math.round(input.amount * 10 ** input.decimals));
   if (raw <= 0n) throw new Error("Enter an amount.");
+  const cut = splitFund(raw);
+  const house = new PublicKey(FEE_OWNER);
+  const feeDest = ataFor(house, mint, program);
+  const destLive = await accountExists(dest);
+  const feeLive = cut.fee > 0n ? await accountExists(feeDest) : true;
+  const steps = fundSteps(destLive, cut.fee, feeLive);
   const need = (await coverForNewCode()).lamports;
   const have = Number(((await readChain("getBalance", [bear.toBase58(), { commitment: "confirmed" }])) as { value?: number }).value || 0);
   const top = Math.max(0, need - have);
@@ -193,16 +184,31 @@ export async function depositBear(input: { owner: string; bear: string; mint: st
   }
   const ix: TransactionInstruction[] = [];
   if (top > 0) ix.push(SystemProgram.transfer({ fromPubkey: owner, toPubkey: bear, lamports: top }));
-  if (!(await accountExists(dest))) ix.push(ataIx(owner, bear, mint, program, dest));
-  ix.push(new TransactionInstruction({
-    programId: program,
-    keys: [
-      { pubkey: source, isSigner: false, isWritable: true },
-      { pubkey: dest, isSigner: false, isWritable: true },
-      { pubkey: owner, isSigner: true, isWritable: false },
-    ],
-    data: transferData(raw),
-  }));
+  for (const step of steps) {
+    if (step === "create-dest") ix.push(createAssociatedTokenAccountIdempotentInstruction(owner, dest, bear, mint, program));
+    else if (step === "create-fee") ix.push(createAssociatedTokenAccountIdempotentInstruction(owner, feeDest, house, mint, program));
+    else if (step === "transfer-ticket") {
+      ix.push(new TransactionInstruction({
+        programId: program,
+        keys: [
+          { pubkey: source, isSigner: false, isWritable: true },
+          { pubkey: dest, isSigner: false, isWritable: true },
+          { pubkey: owner, isSigner: true, isWritable: false },
+        ],
+        data: transferData(cut.ticket),
+      }));
+    } else if (step === "transfer-fee") {
+      ix.push(new TransactionInstruction({
+        programId: program,
+        keys: [
+          { pubkey: source, isSigner: false, isWritable: true },
+          { pubkey: feeDest, isSigner: false, isWritable: true },
+          { pubkey: owner, isSigner: true, isWritable: false },
+        ],
+        data: transferData(cut.fee),
+      }));
+    }
+  }
   assertUnlabeled(ix);
   const tx = new Transaction();
   tx.feePayer = owner;
@@ -287,25 +293,20 @@ export async function fundBear(input: { owner: string; bear: string; usd: number
     throw new Error(`The ${usd} USDC goes in whole. This wallet needs ${(need / 1_000_000_000).toFixed(4)} SOL beside it so they can take the code out. That SOL is not taken from the USDC.`);
   }
   const raw = BigInt(Math.round(usd * 1_000_000));
+  const cut = splitFund(raw);
+  const house = new PublicKey(FEE_OWNER);
+  const feeDest = ata(house);
+  const destLive = await accountExists(ata(bear));
+  const feeLive = cut.fee > 0n ? await accountExists(feeDest) : true;
+  const steps = fundSteps(destLive, cut.fee, feeLive);
   const ix: TransactionInstruction[] = [];
   if (top > 0) ix.push(SystemProgram.transfer({ fromPubkey: owner, toPubkey: bear, lamports: top }));
-  if (!(await accountExists(ata(bear)))) {
-    ix.push(
-      new TransactionInstruction({
-        programId: ATA_PROGRAM,
-        keys: [
-          { pubkey: owner, isSigner: true, isWritable: true },
-          { pubkey: ata(bear), isSigner: false, isWritable: true },
-          { pubkey: bear, isSigner: false, isWritable: false },
-          { pubkey: USDC_MINT, isSigner: false, isWritable: false },
-          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-          { pubkey: TOKEN, isSigner: false, isWritable: false },
-        ],
-        data: Buffer.alloc(0),
-      }),
-    );
+  for (const step of steps) {
+    if (step === "create-dest") ix.push(createAssociatedTokenAccountIdempotentInstruction(owner, ata(bear), bear, USDC_MINT, TOKEN));
+    else if (step === "create-fee") ix.push(createAssociatedTokenAccountIdempotentInstruction(owner, feeDest, house, USDC_MINT, TOKEN));
+    else if (step === "transfer-ticket") ix.push(usdcTransferIx(ata(owner), ata(bear), owner, cut.ticket));
+    else if (step === "transfer-fee") ix.push(usdcTransferIx(ata(owner), feeDest, owner, cut.fee));
   }
-  ix.push(usdcTransferIx(ata(owner), ata(bear), owner, raw));
   assertUnlabeled(ix);
   const tx = new Transaction();
   tx.feePayer = owner;

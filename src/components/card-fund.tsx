@@ -178,7 +178,7 @@ export function CardFund({ owner }: { owner: string }) {
           const bound = bindCardSend({ program: id, symbol: quoted.asset, dest: to, amount });
           const sigOut = bound.asset.native
             ? await paySol({ owner: who, to: bound.dest, sol: amount })
-            : (await payUsdc({ owner: who, to: bound.dest, usd: amount, memo: id, deskFee: false })).signature;
+            : (await payUsdc({ owner: who, to: bound.dest, usd: amount, memo: id, deskFee: true })).signature;
           prior[id] = bound.dest;
           localStorage.setItem(KEY, JSON.stringify(prior));
           setSig(sigOut);
@@ -211,7 +211,7 @@ export function CardFund({ owner }: { owner: string }) {
         const sigOut = bound.asset.native
           ? await paySol({ owner: whoPay, to: bound.dest, sol: amount })
           : bound.asset.symbol === "USDC"
-            ? (await payUsdc({ owner: whoPay, to: bound.dest, usd: amount, memo: id, deskFee: false })).signature
+            ? (await payUsdc({ owner: whoPay, to: bound.dest, usd: amount, memo: id, deskFee: true })).signature
             : (await payToken({ owner: whoPay, to: bound.dest, mint: bound.asset.mint, symbol: bound.asset.symbol, amount, decimals: bound.asset.decimals })).signature;
         const prior = saved();
         prior[id] = bound.dest;

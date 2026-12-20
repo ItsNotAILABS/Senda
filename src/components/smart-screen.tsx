@@ -145,7 +145,7 @@ export function SmartScreen() {
         <p className="font-mono text-[10px] tracking-[0.16em] text-accent uppercase">Smart</p>
         <h2 className="mt-1 text-lg font-semibold">Two routes. The cheaper one is the one that pays more token.</h2>
         <p className="mt-2 text-sm text-muted">
-          Direct and routed are both quoted. The gap is this size, this moment. Senda adds 0 bps. A 10 bps platform fee on this ticket would take ${drag.toFixed(2)}. It is not charged. PrimeRevenue announced time drafts on Solana. Jupiter lists no mint, so there is nothing here to buy.
+          Direct and routed are both quoted. The gap is this size, this moment. Picking the one that pays more token is free. The market fee on the fill is 0.10%, ${drag.toFixed(2)} on this ticket. That is not a second cut for the comparison. A convert is free. PrimeRevenue announced time drafts on Solana. Jupiter lists no mint, so there is nothing here to buy.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {MAJORS.map((row) => (
@@ -173,7 +173,7 @@ export function SmartScreen() {
                   ? `Fast lane is close enough. Gap is ${compared.edge.bps.toFixed(1)} bps.`
                   : `${compared.edge.lane === "routed" ? "Routed" : "Direct"} pays ${compared.edge.bps.toFixed(1)} bps more token.`}
             </p>
-            <p className="text-xs text-muted">Senda fee $0. The sign builds a fresh quote. The gap can move. Impact over 1% does not open the wallet.</p>
+            <p className="text-xs text-muted">Market fee is 0.10%. The gap between direct and routed is not a fee. The sign builds a fresh quote. The gap can move. Impact over 1% does not open the wallet.</p>
             <button type="button" disabled={busy !== ""} onClick={() => void sign()} className="min-h-11 w-full rounded-full border border-white/20 text-sm font-semibold disabled:opacity-40">Sign the cheaper lane</button>
           </div>
         ) : null}

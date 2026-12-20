@@ -5,7 +5,7 @@ import { spendCap } from "@/lib/spend-cap";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import type { Worker } from "@/lib/agent-workspace";
 
-export type StudioDesk = "floor" | "any" | "play" | "trade" | "harness" | "kit" | "robo" | "forge" | "actors";
+export type StudioDesk = "floor" | "any" | "play" | "trade" | "harness" | "kit" | "robo" | "forge" | "actors" | "chain";
 
 type Seat = "floor" | "trade" | "harness" | "play" | "forge";
 

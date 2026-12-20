@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { claimRecords, readClaim, readShot, takeClaim, type BearRead, type ClaimRecord } from "@/lib/bear-run";
+import { claimRecords, readClaim, readShot, settleWitness, takeClaim, type BearRead, type ClaimRecord } from "@/lib/bear-run";
 import { tapeNow } from "@/lib/live-tape";
 import { connectPhantom, liveSolAddress, pickOwner } from "@/lib/phantom";
 import { asSolanaAddress, formatSol, scanExcess, withdrawExcess, type ExcessRent } from "@/lib/rent-scan";
@@ -166,6 +166,51 @@ export function ReclaimHost({ children }: { children: ReactNode }) {
   const [wrote, setWrote] = useState<{ usd: number; signature: string } | null>(null);
   const [way, setWay] = useState<"link" | "code" | "image">("link");
   const [book, setBook] = useState<ClaimRecord[]>([]);
+  const [inflight, setInflight] = useState<{ address: string; signature: string; to: string; at: number } | null>(null);
+
+  function heldWords(read: BearRead): string {
+    if (read.unread) return "Still on this sheet. The chain did not answer.";
+    if (read.settled) return "Claimed.";
+    return read.holds || "Empty. Nothing to move.";
+  }
+
+  async function showRead(read: BearRead) {
+    const pending = inflight && inflight.address === read.bearer.address ? inflight : null;
+    if (pending && !read.settled) {
+      const witness = await settleWitness(pending.signature);
+      if (witness === "failed") {
+        setInflight(null);
+        setHeld(read);
+        setHeldUsd(read.usd);
+        setHeldLine(heldWords(read));
+        setStep("cover");
+        setBearNote("The chain rejected it. Nothing is in the wallet.");
+        return;
+      }
+      const face = { signature: pending.signature, to: pending.to, at: pending.at };
+      setHeld({
+        ...read,
+        settled: face,
+        coverOk: false,
+        unread: false,
+        cover: witness === "final" ? "This ticket has already been claimed." : "Sent. Still confirming. Do not send it again.",
+      });
+      setHeldUsd(read.usd);
+      setHeldLine(witness === "final" ? "Claimed." : "Still confirming. Do not send it again.");
+      setStep("confirm");
+      setBearNote(witness === "final" ? "" : "Sent. Still confirming. The ticket stays on this sheet.");
+      if (witness === "final") setInflight(null);
+      return;
+    }
+    if (read.settled) setInflight(null);
+    setHeld(read);
+    setHeldUsd(read.usd);
+    setHeldLine(heldWords(read));
+    setStep("cover");
+    if (read.unread || !read.holds) setBearNote(read.cover);
+    else if (!read.coverOk) setBearNote(read.cover);
+    else setBearNote("");
+  }
 
   useEffect(() => {
     let live = true;
@@ -211,12 +256,7 @@ export function ReclaimHost({ children }: { children: ReactNode }) {
       const text = await readShot(file);
       setPaste(text);
       const read = await readClaim(text);
-      setHeld(read);
-      setHeldUsd(read.usd);
-      setHeldLine(read.holds || "Empty. Nothing to move.");
-      setStep("cover");
-      if (!read.holds) setBearNote(read.cover);
-      else if (!read.coverOk) setBearNote(read.cover);
+      await showRead(read);
     } catch (error) {
       setHeld(null);
       setStep("");
@@ -233,12 +273,7 @@ export function ReclaimHost({ children }: { children: ReactNode }) {
     setHeld(null);
     try {
       const read = await readClaim(paste);
-      setHeld(read);
-      setHeldUsd(read.usd);
-      setHeldLine(read.holds || "Empty. Nothing to move.");
-      setStep("cover");
-      if (!read.holds) setBearNote(read.cover);
-      else if (!read.coverOk) setBearNote(read.cover);
+      await showRead(read);
     } catch (error) {
       setHeld(null);
       setStep("");
@@ -258,17 +293,17 @@ export function ReclaimHost({ children }: { children: ReactNode }) {
       if (!who) throw new Error("Connect the wallet that should receive it.");
       const wrote = await takeClaim(held, who);
       setStep("confirm");
-      if (!wrote.confirmed) {
-        setBearNote(`Submitted. Not confirmed yet. ${wrote.signature}`);
+      const face = { signature: wrote.signature, to: wrote.to || who, at: Date.now() };
+      if (wrote.lost || wrote.witness === "final") {
+        setInflight(null);
+        setHeld({ ...held, settled: face, holds: "", coverOk: false, cover: "This ticket has already been claimed." });
+        setBearNote(wrote.lost ? "The first claim paid. There is nothing left on this link." : "");
+        setBook(claimRecords());
         return;
       }
-      const usd = held.usd;
-      setHeld(null);
-      setPaste("");
-      setOpen(false);
-      setLane("rent");
-      setWrote({ usd, signature: wrote.signature });
-      setBook(claimRecords());
+      setInflight({ address: held.bearer.address, signature: wrote.signature, to: wrote.to || who, at: face.at });
+      setHeld({ ...held, settled: face, holds: "", coverOk: false, cover: "Sent. Still confirming. Do not send it again." });
+      setBearNote("Sent. Still confirming. The ticket stays on this sheet.");
     } catch (error) {
       setStep("cover");
       setBearNote(error instanceof Error ? error.message : "The claim did not send.");
@@ -318,7 +353,16 @@ export function ReclaimHost({ children }: { children: ReactNode }) {
                 <li className={step === "write" ? "text-[#d7e36a]" : ""}>3. The code writes the transaction</li>
                 <li className={step === "confirm" ? "text-[#d7e36a]" : ""}>4. Wait until the chain confirms it</li>
               </ol>
-              {held ? (
+              {held?.settled ? (
+                <div className="mt-3 rounded-2xl border border-white/10 px-3 py-3">
+                  <p className="text-[11px] font-semibold tracking-[0.16em] text-[#ffb4a2]">{held.cover.startsWith("Sent. Still") ? "STILL CONFIRMING" : "ALREADY CLAIMED"}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-white/55">{held.cover.startsWith("Sent. Still") ? "Sent once. The chain has not finished. Do not send it again." : "A bearer ticket pays the first claim. This one has paid. There is nothing left on this link."}</p>
+                  <p className="mt-2 break-all font-mono text-[10px] text-white/40">{held.bearer.address}</p>
+                  <a className="mt-2 block break-all font-mono text-[11px] text-[#d7e36a]" href={`https://solscan.io/tx/${held.settled.signature}`} target="_blank" rel="noreferrer">{held.settled.signature.slice(0, 8)}…{held.settled.signature.slice(-8)}</a>
+                  {held.settled.to ? <p className="mt-1 font-mono text-[11px] text-white/70">Into {held.settled.to.slice(0, 4)}…{held.settled.to.slice(-4)}</p> : null}
+                  <p className="mt-1 text-[11px] text-white/40">{new Date(held.settled.at).toLocaleString()}</p>
+                </div>
+              ) : held ? (
                 <div className="mt-3 text-center">
                   <p className="font-mono text-2xl text-[#d7e36a]">{heldLine}</p>
                   <p className="mt-1 break-all font-mono text-[10px] text-white/35">{held.bearer.address}</p>
@@ -327,8 +371,8 @@ export function ReclaimHost({ children }: { children: ReactNode }) {
                 </div>
               ) : null}
               {bearNote ? <p className="mt-2 text-center text-xs text-[#ff8d9a]">{bearNote}</p> : null}
-              <button type="button" disabled={reading} onClick={() => void readBear()} className="mt-3 min-h-11 w-full rounded-full border border-white/15 text-sm font-semibold text-white disabled:opacity-40">{reading ? "Reading…" : "Read it"}</button>
-              <button type="button" disabled={!held || claiming || !held.holds || !held.coverOk} onClick={() => void takeBear()} className="mt-2 min-h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black disabled:opacity-40">{claiming ? (step === "confirm" ? "Waiting on the chain…" : "Writing the transaction…") : owner ? "Take it into this wallet" : "Connect and take it"}</button>
+              <button type="button" disabled={reading} onClick={() => void readBear()} className="mt-3 min-h-11 w-full rounded-full border border-white/15 text-sm font-semibold text-white disabled:opacity-40">{reading ? "Reading…" : held?.unread ? "Retry the read" : "Read it"}</button>
+              <button type="button" disabled={!held || claiming || Boolean(held.settled) || held.unread || !held.holds || !held.coverOk || inflight?.address === held.bearer.address} onClick={() => void takeBear()} className="mt-2 min-h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black disabled:opacity-40">{claiming ? "Writing the transaction…" : held?.settled ? (held.cover.startsWith("Sent. Still") ? "Confirming" : "Claimed") : owner ? "Take it into this wallet" : "Connect and take it"}</button>
               {book.length ? (
                 <ul className="mt-3 space-y-1">
                   {book.slice(0, 3).map((row) => (

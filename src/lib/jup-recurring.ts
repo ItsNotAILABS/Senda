@@ -1,4 +1,4 @@
-/** A Jupiter time order. One signature opens it. Jupiter runs the slices. */
+/** A Jupiter time order. One signature opens it. Jupiter runs the slices. The create body has no partner-fee field, so this signature does not add the 0.05% book. A market fill of the same size does. */
 
 import { jupAuthHeaders } from "@/lib/jup-key";
 
@@ -22,6 +22,12 @@ export async function placeTwap(input: {
   const { Buffer } = await import("buffer");
   const { VersionedTransaction } = await import("@solana/web3.js");
   const { requirePhantom, broadcastSigned } = await import("@/lib/phantom");
+  const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  if (input.inputMint === USDC) {
+    const { takeCut } = await import("@/lib/fee-take");
+    const { chargedBps, ORDER_FEE_BPS } = await import("@/lib/desk-fee");
+    await takeCut({ owner: input.user, usd: Number(input.inAmount) / 1_000_000, bps: chargedBps(ORDER_FEE_BPS, input.user), lane: "recurring" });
+  }
   const orders = Math.max(2, Math.floor(input.numberOfOrders));
   const interval = Math.max(60, Math.floor(input.interval));
   let built: { transaction?: string; requestId?: string; error?: string } | null = null;

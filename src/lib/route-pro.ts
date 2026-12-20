@@ -4,8 +4,8 @@ export type RouteAim = "fast" | "price";
 
 export type RoutePro = {
   aim: RouteAim;
-  slippageBps: 30 | 50 | 80 | 100;
-  maxImpact: 0.5 | 1 | 3 | 5;
+  slippageBps: 1 | 10 | 30 | 50 | 80 | 100;
+  maxImpact: 0.5 | 1;
   direct: boolean;
 };
 
@@ -18,8 +18,8 @@ export function routePro(): RoutePro {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || "null") as Partial<RoutePro> | null;
     if (!raw) return ROUTE_PRO;
-    const slippageBps = ([30, 50, 80, 100] as const).find((n) => n === raw.slippageBps) ?? ROUTE_PRO.slippageBps;
-    const maxImpact = ([0.5, 1, 3, 5] as const).find((n) => n === raw.maxImpact) ?? ROUTE_PRO.maxImpact;
+    const slippageBps = ([1, 10, 30, 50, 80, 100] as const).find((n) => n === raw.slippageBps) ?? ROUTE_PRO.slippageBps;
+    const maxImpact = ([0.5, 1] as const).find((n) => n === raw.maxImpact) ?? ROUTE_PRO.maxImpact;
     return {
       aim: raw.aim === "price" ? "price" : "fast",
       slippageBps,

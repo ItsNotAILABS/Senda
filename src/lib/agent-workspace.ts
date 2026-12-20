@@ -1,13 +1,19 @@
 /** A worker the user made. Every capability below has a real local implementation. */
 
+import type { AgentBoard } from "@/lib/agent-desk";
+
 const KEY = "senda.workspace.v2";
 
 export const TOOLS = [
   { id: "planner", label: "Plan work", line: "Turns the goal into a clear, saved checklist." },
   { id: "notes", label: "Write a brief", line: "Writes a concise brief into the run log." },
   { id: "book", label: "Read the book", line: "Reads live PreStock prices for the names it watches." },
+  { id: "tape", label: "Read the tape", line: "SOL, BTC, ETH and the names Jupiter is trading, from the host." },
+  { id: "wire", label: "Read the wire", line: "The headlines the desk just pulled. Title, source, and link. It does not write news." },
+  { id: "chain", label: "Read receipts", line: "The last payments and swaps this desk filed, each with its Solscan link." },
   { id: "memory", label: "Remember context", line: "Keeps the latest market observation for the next run." },
   { id: "trade", label: "Queue a trade", line: "Prepares one bounded buy or sell. The wallet still signs." },
+  { id: "link", label: "Check the record", line: "Says if a saved portfolio or a queued trade is fresh, stale, or gone. It does not guess." },
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];
@@ -36,6 +42,7 @@ export type Worker = {
   lastRunAt: string;
   runs: number;
   coffer: { id: string; address: string; network: "devnet" | "mainnet-beta"; type: "agent" } | null;
+  board: AgentBoard | null;
 };
 
 function normalize(row: Partial<Worker> & Pick<Worker, "id" | "name" | "purpose">): Worker {
@@ -59,7 +66,15 @@ function normalize(row: Partial<Worker> & Pick<Worker, "id" | "name" | "purpose"
     lastRunAt: row.lastRunAt || "",
     runs: Number(row.runs) || 0,
     coffer: cofferOf(row.coffer),
+    board: boardOf(row.board),
   };
+}
+
+function boardOf(value: unknown): AgentBoard | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as AgentBoard;
+  if (!Array.isArray(row.wire) || !Array.isArray(row.tape) || !Array.isArray(row.chain)) return null;
+  return row;
 }
 
 function cofferOf(value: unknown): Worker["coffer"] {
@@ -127,6 +142,7 @@ export function createWorker(input: {
     lastRunAt: "",
     runs: 0,
     coffer: null,
+    board: null,
   };
   save([row, ...load()]);
   return row;

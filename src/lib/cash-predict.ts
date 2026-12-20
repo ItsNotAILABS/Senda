@@ -203,6 +203,26 @@ export async function outcomeFor(query: string, side: "yes" | "no"): Promise<str
   throw new Error("No outcome token for that contract. Phantom was not asked to sign.");
 }
 
+/** Jupiter's prediction book. Yes and no levels are [cents, size]. The wallet still signs the order. */
+export const predictBook = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ marketId: z.string().min(1).max(80) }).parse(input))
+  .handler(async ({ data }) => {
+    const { jupAuthHeaders } = await import("@/lib/jup-key");
+    const url = `${PRED}/orderbook/${encodeURIComponent(data.marketId)}`;
+    const res = await fetch(url, {
+      headers: { accept: "application/json", ...jupAuthHeaders(url) },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error("The prediction book did not answer.");
+    const json = (await res.json()) as { yes?: number[][]; no?: number[][] };
+    const levels = (rows: number[][] | undefined) =>
+      (Array.isArray(rows) ? rows : [])
+        .slice(0, 8)
+        .map((row) => ({ cents: Number(row?.[0]), size: Number(row?.[1]) }))
+        .filter((row) => row.cents > 0 && row.size > 0);
+    return { yes: levels(json.yes), no: levels(json.no) };
+  });
+
 /** Jupiter builds the prediction order. Phantom signs it. Nothing is filled until that signature lands. */
 export async function signPrediction(input: {
   owner: string;

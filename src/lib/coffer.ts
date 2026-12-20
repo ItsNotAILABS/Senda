@@ -2,6 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { readTreasuryNote } from "@/lib/host-dir";
 
 const BASE = "https://coffer.pocketnova.app/v1";
 
@@ -29,13 +30,8 @@ export function matchWallet(wallets: Listed[], want: { type: string; network: st
 async function apiKey(): Promise<string> {
   const env = (process.env.COFFER_API_KEY || "").trim();
   if (env) return env;
-  try {
-    const { readFile } = await import("node:fs/promises");
-    const text = await readFile("/workspace/artifacts/senda-treasury-keys.txt", "utf8");
-    return text.match(/COFFER API KEY\n(\S+)/)?.[1] ?? "";
-  } catch {
-    return "";
-  }
+  const text = await readTreasuryNote();
+  return text.match(/COFFER API KEY\n(\S+)/)?.[1] ?? "";
 }
 
 async function coffer(path: string, token: string, init?: RequestInit): Promise<unknown> {
@@ -249,7 +245,7 @@ export const cofferWallet = createServerFn({ method: "POST" })
   .validator((input: unknown) => Ask.parse(input))
   .handler(async ({ data }): Promise<CofferWallet> => {
     const token = await apiKey();
-    if (!token) throw new Error("COFFER_API_KEY is not set. The agent has no wallet.");
+    if (!token) throw new Error("This server has no agent wallet yet. Nothing was opened.");
     const listed = await listAll(token);
     const found = matchWallet(listed, data);
     if (found?.id && found.address) {

@@ -1,6 +1,7 @@
 /** On-device passport. The biometric or passphrase unwraps a master key. It is not the identity. */
 
 import nacl from "tweetnacl";
+import { PublicKey } from "@solana/web3.js";
 import { openText, sealText } from "@/lib/private-box";
 import { lockSeal, sealState, unlockSealWithMaster } from "@/lib/seal";
 
@@ -40,6 +41,28 @@ let pub = "";
 
 export function passportUnlocked(): boolean {
   return master != null && secret != null && pub.length > 0;
+}
+
+/** A swap or a send in this browser. The phone key is open, or this visit already connected a wallet. */
+export function requireFunds(): void {
+  if (typeof window === "undefined") return;
+  if (passportUnlocked()) return;
+  try {
+    if (sessionStorage.getItem("senda.door") === "wallet") return;
+  } catch {
+    /* private mode */
+  }
+  throw new Error("Sign in with this phone, or the wallet you already use.");
+}
+
+/** The on-device key, as a Solana address. Empty until this visit is open. */
+export function passportSolana(): string {
+  if (!pub) return "";
+  try {
+    return new PublicKey(unb64(pub)).toBase58();
+  } catch {
+    return "";
+  }
 }
 
 export function passportPublic(): string {

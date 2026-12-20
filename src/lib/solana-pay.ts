@@ -12,7 +12,8 @@ import { spendCap } from "@/lib/spend-cap";
 import { fileFill } from "@/lib/trade-log";
 import { addressRisk, rememberPayee } from "@/lib/address-risk";
 import { priorityIx, slotHash } from "@/lib/slot";
-import { isVaultReturn, refuseVaultAddress } from "@/lib/vault-park";
+import { isUsdcMintAccount, noteSkippedFee, recordTake, SEND_FEE_BPS, sendCut, usdcFeeAccount } from "@/lib/desk-fee";
+import { requireFunds } from "@/lib/passport";
 
 const TOKEN = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const TOKEN_2022 = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
@@ -67,6 +68,50 @@ function u64(amount: bigint): Uint8Array {
   return d;
 }
 
+function checkedData(amount: bigint, decimals: number): Uint8Array {
+  const d = new Uint8Array(10);
+  d[0] = 12;
+  new DataView(d.buffer).setBigUint64(1, amount, true);
+  d[9] = decimals;
+  return d;
+}
+
+const HOOK = 14;
+const NON_TRANSFERABLE = 9;
+
+type MintRead = { program: PublicKey; decimals: number };
+
+async function readMint(mint: PublicKey): Promise<MintRead> {
+  const info = (await rpc("getAccountInfo", [mint.toBase58(), { encoding: "base64" }])) as {
+    value?: { owner?: string; data?: [string, string] } | null;
+  };
+  const row = info?.value;
+  if (!row?.owner || !row.data?.[0]) throw new Error("That mint is not on this chain.");
+  const program = row.owner === TOKEN_2022.toBase58() ? TOKEN_2022 : row.owner === TOKEN.toBase58() ? TOKEN : null;
+  if (!program) throw new Error("That mint is not a token this desk can send.");
+  const raw = Buffer.from(row.data[0], "base64");
+  if (raw.length < 45) throw new Error("That mint could not be read.");
+  if (program.equals(TOKEN_2022) && raw.length > 166) {
+    const tlv = raw.subarray(166);
+    let i = 0;
+    while (i + 4 <= tlv.length) {
+      const kind = tlv.readUInt16LE(i);
+      const len = tlv.readUInt16LE(i + 2);
+      if (kind === NON_TRANSFERABLE) throw new Error("This token cannot be transferred. Nothing was signed.");
+      if (kind === HOOK) throw new Error("This token has a transfer hook. A plain send cannot include it, so nothing was signed.");
+      const next = i + 4 + len;
+      if (next <= i || next > tlv.length) break;
+      i = next;
+    }
+  }
+  return { program, decimals: raw[44] };
+}
+
+async function solBalance(owner: PublicKey): Promise<number> {
+  const bal = (await rpc("getBalance", [owner.toBase58()])) as { value?: number };
+  return bal?.value ?? 0;
+}
+
 let priority = 5_000;
 
 async function blockhash(): Promise<string> {
@@ -86,6 +131,7 @@ async function accountExists(address: PublicKey): Promise<boolean> {
 
 /** USDC from the connected wallet to `to`. Memo carries the reference Solana Pay uses. */
 export async function payUsdc(input: { owner: string; to: string; usd: number; memo?: string; deskFee?: boolean }): Promise<{ signature: string; reference: string; feeUsd: number }> {
+  requireFunds();
   if (!isVaultReturn(input.owner, input.to)) refuseVaultAddress(input.owner);
   const risk = addressRisk(input.to);
   if (risk.stop) throw new Error(risk.line);
@@ -102,41 +148,44 @@ export async function payUsdc(input: { owner: string; to: string; usd: number; m
     throw new Error("That is not a Solana address.");
   }
   if (owner.equals(to)) throw new Error("Pay someone else.");
+  const feeUsd = input.deskFee === false ? 0 : sendCut(usd).usd;
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();
   let signature = "";
   let reference = "";
+  let charged = 0;
   if (!coverDead) {
     try {
       const [covered] = await Promise.all([
-        coverUsdc({ data: { owner: owner.toBase58(), to: to.toBase58(), usd, memo: input.memo, deskFee: input.deskFee } }),
+        coverUsdc({ data: { owner: owner.toBase58(), to: to.toBase58(), usd, memo: input.memo, deskFee: feeUsd > 0 } }),
         ensureFeeSol(owner.toBase58(), { needLamports: 4_000_000, reserveRaw: Math.round(usd * 1_000_000) }),
       ]);
       lastBuild = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started);
       signature = await signCovered(covered.tx);
       reference = covered.reference;
+      charged = covered.feeUsd;
     } catch (error) {
       const msg = error instanceof Error ? error.message : "";
-      if (!/cover is empty|used up|needs a little SOL|ENOENT|EACCES|EPERM|EROFS|no such file|read-only/i.test(msg)) throw error;
+      if (!/cover is empty|used up|needs a little SOL|no book to store|ENOENT|EACCES|EPERM|EROFS|no such file|read-only|mkdir /i.test(msg)) throw error;
       coverDead = true;
     }
   }
   if (!signature) {
-    const paid = await payToken({ owner: input.owner, to: input.to, mint: USDC_MINT.toBase58(), symbol: "USDC", amount: usd, decimals: 6, quiet: true });
+    const paid = await payToken({ owner: input.owner, to: input.to, mint: USDC_MINT.toBase58(), symbol: "USDC", amount: usd, decimals: 6, quiet: true, feeUsd });
     signature = paid.signature;
+    charged = paid.feeUsd;
   }
-  fileFill({ owner: input.owner, symbol: "USDC", side: "send", usd, mint: USDC_MINT.toBase58(), signature });
+  fileFill({ owner: input.owner, symbol: "USDC", side: "send", usd, mint: USDC_MINT.toBase58(), signature, to: input.to, paidAsset: "USDC", paidUi: usd });
+  if (charged > 0) recordTake({ at: Date.now(), lane: "send", bps: SEND_FEE_BPS, usd: charged, signature });
   rememberPayee(input.to);
-  return { signature, reference, feeUsd: 0 };
+  return { signature, reference, feeUsd: charged };
 }
 
 /** An SPL the wallet already holds. Decimals default to 6. The mint's own program signs the move, so Cash and USDT leave the same way USDC does. */
-export async function payToken(input: { owner: string; to: string; mint: string; symbol: string; amount: number; decimals?: number; quiet?: boolean }): Promise<{ signature: string }> {
+export async function payToken(input: { owner: string; to: string; mint: string; symbol: string; amount: number; decimals?: number; quiet?: boolean; feeUsd?: number }): Promise<{ signature: string; feeUsd: number }> {
+  requireFunds();
   const risk = addressRisk(input.to);
   if (risk.stop) throw new Error(risk.line);
-  const decimals = input.decimals ?? 6;
-  const scale = 10 ** decimals;
-  const amount = Math.round(input.amount * scale) / scale;
-  if (!(amount > 0)) throw new Error("Enter an amount.");
+  if (!(input.amount > 0)) throw new Error("Enter an amount.");
   let to: PublicKey;
   let owner: PublicKey;
   let mint: PublicKey;
@@ -150,25 +199,28 @@ export async function payToken(input: { owner: string; to: string; mint: string;
   if (owner.equals(to)) throw new Error("Pay someone else.");
   const programOf = (program: PublicKey) => PublicKey.findProgramAddressSync([owner.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
   const destOf = (program: PublicKey) => PublicKey.findProgramAddressSync([to.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
-  const sourceClassic = programOf(TOKEN);
-  const source2022 = programOf(TOKEN_2022);
-  const destClassic = destOf(TOKEN);
-  const dest2022 = destOf(TOKEN_2022);
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();
-  const [, classicOn, t22On, destClassicOn, dest2022On, hash] = await Promise.all([
-    ensureFeeSol(owner.toBase58(), { needLamports: 4_000_000, reserveRaw: mint.equals(USDC_MINT) ? Math.round(amount * 1_000_000) : 0 }),
-    accountExists(sourceClassic),
-    accountExists(source2022),
-    accountExists(destClassic),
-    accountExists(dest2022),
+  const mintInfo = await readMint(mint);
+  const decimals = mintInfo.decimals;
+  const scale = 10 ** decimals;
+  const amount = Math.round(input.amount * scale) / scale;
+  const program = mintInfo.program;
+  const source = programOf(program);
+  const dest = destOf(program);
+  const [sourceOn, destOn, hash, lamports] = await Promise.all([
+    accountExists(source),
+    accountExists(dest),
     blockhash(),
+    solBalance(owner),
   ]);
   lastBuild = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started);
-  if (!classicOn && !t22On) throw new Error(`This wallet has no ${input.symbol}.`);
-  const program = classicOn ? TOKEN : TOKEN_2022;
-  const source = classicOn ? sourceClassic : source2022;
-  const dest = classicOn ? destClassic : dest2022;
-  const destOn = classicOn ? destClassicOn : dest2022On;
+  if (!sourceOn) throw new Error(`This wallet has no ${input.symbol}.`);
+  const rent = destOn ? 5_000 : 2_100_000;
+  if (lamports < rent) {
+    throw new Error(destOn
+      ? "This wallet needs a little SOL for the network fee. Nothing was signed."
+      : "The receiver has no token account yet. This wallet needs about 0.003 SOL to open it. Nothing was signed.");
+  }
   const raw = BigInt(Math.round(amount * scale));
   const ix: TransactionInstruction[] = [];
   if (!destOn) {
@@ -192,24 +244,55 @@ export async function payToken(input: { owner: string; to: string; mint: string;
       programId: program,
       keys: [
         { pubkey: source, isSigner: false, isWritable: true },
+        { pubkey: mint, isSigner: false, isWritable: false },
         { pubkey: dest, isSigner: false, isWritable: true },
         { pubkey: owner, isSigner: true, isWritable: false },
       ],
-      data: Buffer.from(u64(raw)),
+      data: Buffer.from(checkedData(raw, decimals)),
     }),
   );
+  let taken = 0;
+  if (input.feeUsd && input.feeUsd > 0 && mint.equals(USDC_MINT)) {
+    const acct = usdcFeeAccount();
+    try {
+      const feeDest = new PublicKey(acct);
+      const info = (await rpc("getAccountInfo", [feeDest.toBase58(), { encoding: "base64" }])) as {
+        value?: { owner?: string; data?: [string, string] } | null;
+      };
+      const row = info?.value;
+      if (!feeDest.equals(dest) && row && isUsdcMintAccount(row.owner || "", row.data?.[0] || "")) {
+        taken = input.feeUsd;
+        ix.push(
+          new TransactionInstruction({
+            programId: program,
+            keys: [
+              { pubkey: source, isSigner: false, isWritable: true },
+              { pubkey: feeDest, isSigner: false, isWritable: true },
+              { pubkey: owner, isSigner: true, isWritable: false },
+            ],
+            data: Buffer.from(u64(BigInt(Math.round(taken * 1_000_000)))),
+          }),
+        );
+      } else {
+        noteSkippedFee(row ? "the fee address is not a USDC token account, so the send went without it" : "the fee USDC account is not open, so the send went without it");
+      }
+    } catch (error) {
+      noteSkippedFee(error instanceof Error ? error.message : "the fee account could not be read");
+    }
+  }
   const tx = new Transaction();
   tx.feePayer = owner;
   tx.recentBlockhash = hash;
   tx.add(...priced(ix));
   const signature = await signAndBroadcast(tx);
-  if (!input.quiet) fileFill({ owner: input.owner, symbol: input.symbol, side: "send", usd: amount, mint: input.mint, signature });
+  if (!input.quiet) fileFill({ owner: input.owner, symbol: input.symbol, side: "send", usd: amount, mint: input.mint, signature, to: input.to, paidAsset: input.symbol, paidUi: amount });
   rememberPayee(input.to);
-  return { signature };
+  return { signature, feeUsd: taken };
 }
 
 /** SOL from the connected wallet. Phantom signs. Senda does not hold the key. */
 export async function paySol(input: { owner: string; to: string; sol: number }): Promise<string> {
+  requireFunds();
   if (!isVaultReturn(input.owner, input.to)) refuseVaultAddress(input.owner);
   const risk = addressRisk(input.to);
   if (risk.stop) throw new Error(risk.line);
@@ -245,17 +328,15 @@ export async function paySol(input: { owner: string; to: string; sol: number }):
     paidAsset: "SOL",
     mint: "So11111111111111111111111111111111111111112",
     signature,
+    to: input.to,
   });
   rememberPayee(input.to);
   return signature;
 }
 
-function ataOf(owner: PublicKey, mint: PublicKey): PublicKey {
-  return PublicKey.findProgramAddressSync([owner.toBuffer(), TOKEN.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0];
-}
-
 /** Several USDC payments in one signature. */
 export async function payBatch(input: { owner: string; rows: { to: string; usd: number; memo?: string }[] }): Promise<string> {
+  requireFunds();
   const rows = input.rows
     .map((row) => ({ to: row.to.trim(), usd: Math.round(row.usd * 1_000_000) / 1_000_000, memo: row.memo }))
     .filter((row) => row.to && row.usd >= 0.001);
@@ -339,6 +420,7 @@ export async function payBatch(input: { owner: string; rows: { to: string; usd: 
 
 /** A classic SPL token, not Token-2022, to another address. The wallet signs. */
 export async function payMint(input: { owner: string; to: string; mint: string; ui: number; decimals: number; usd?: number }): Promise<string> {
+  requireFunds();
   const risk = addressRisk(input.to);
   if (risk.stop) throw new Error(risk.line);
   if (!(input.ui > 0)) throw new Error("Enter an amount.");
@@ -353,48 +435,9 @@ export async function payMint(input: { owner: string; to: string; mint: string; 
     throw new Error("That is not a Solana address.");
   }
   if (owner.equals(to)) throw new Error("Send it to a different wallet.");
-  const info = (await rpc("getAccountInfo", [mint.toBase58(), { encoding: "base64" }])) as { value?: { owner?: string } };
-  if (info?.value?.owner !== TOKEN.toBase58()) throw new Error("That token cannot be sent from this desk.");
-  const source = ataOf(owner, mint);
-  if (!(await accountExists(source))) throw new Error("This wallet does not hold that token.");
-  const dest = ataOf(to, mint);
-  const raw = BigInt(Math.round(input.ui * 10 ** input.decimals));
-  const ix: TransactionInstruction[] = [];
-  if (!(await accountExists(dest))) {
-    ix.push(
-      new TransactionInstruction({
-        programId: ATA_PROGRAM,
-        keys: [
-          { pubkey: owner, isSigner: true, isWritable: true },
-          { pubkey: dest, isSigner: false, isWritable: true },
-          { pubkey: to, isSigner: false, isWritable: false },
-          { pubkey: mint, isSigner: false, isWritable: false },
-          { pubkey: SYSTEM, isSigner: false, isWritable: false },
-          { pubkey: TOKEN, isSigner: false, isWritable: false },
-        ],
-        data: Buffer.alloc(0),
-      }),
-    );
-  }
-  ix.push(
-    new TransactionInstruction({
-      programId: TOKEN,
-      keys: [
-        { pubkey: source, isSigner: false, isWritable: true },
-        { pubkey: dest, isSigner: false, isWritable: true },
-        { pubkey: owner, isSigner: true, isWritable: false },
-      ],
-      data: Buffer.from(u64(raw)),
-    }),
-  );
-  const tx = new Transaction();
-  tx.feePayer = owner;
-  tx.recentBlockhash = await blockhash();
-  tx.add(...priced(ix));
-  const signature = await signAndBroadcast(tx);
-  fileFill({ owner: input.owner, symbol: "SPL", side: "send", usd: input.usd || 0, mint: input.mint, signature });
-  rememberPayee(input.to);
-  return signature;
+  const done = await payToken({ owner: input.owner, to: input.to, mint: input.mint, symbol: "SPL", amount: input.ui, quiet: true });
+  fileFill({ owner: input.owner, symbol: "SPL", side: "send", usd: input.usd || 0, mint: input.mint, signature: done.signature });
+  return done.signature;
 }
 
 export type TransferRequest = {

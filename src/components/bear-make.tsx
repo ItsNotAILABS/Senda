@@ -6,7 +6,8 @@ import { bearBag, bearerSol, coverForNewCode, makeBear, releaseBear, depositBear
 import { bearerLink, bearerToken, cleanLabel, openBearer, twinShares, type Carrier } from "@/lib/bear-link";
 import { dropBear, keepBear, keptBears, stampBear, type InstrumentKind } from "@/lib/bear-book";
 import { agreeBearer, bearerAgreed } from "@/lib/bearer-terms";
-import { chainRpc, connectPhantom, readChain, type ChainToken } from "@/lib/phantom";
+import { connectPhantom, readChain, type ChainToken } from "@/lib/phantom";
+import { settleWitness } from "@/lib/bear-run";
 import { explainPayment } from "@/lib/payment-error";
 import { useWalletCtx } from "@/lib/wallet-context";
 import { seatLabel } from "@/lib/wallets";
@@ -51,15 +52,8 @@ async function readHold(address: string): Promise<{ usd: number; sol: number; ho
   return { usd, sol, holds };
 }
 
-async function landed(signature: string): Promise<boolean> {
-  for (let i = 0; i < 8; i += 1) {
-    const status = (await chainRpc("getSignatureStatuses", [[signature]]).catch(() => null)) as { value?: Array<{ err?: unknown; confirmationStatus?: string } | null> } | null;
-    const row = status?.value?.[0];
-    if (row?.err) return false;
-    if (row?.confirmationStatus === "confirmed" || row?.confirmationStatus === "finalized") return true;
-    await new Promise((resolve) => window.setTimeout(resolve, 1200));
-  }
-  return false;
+async function landed(signature: string): Promise<"final" | "failed" | "confirming"> {
+  return settleWitness(signature);
 }
 
 export function BearMake({ usd, locked = false }: { usd?: number; locked?: boolean }) {
@@ -242,15 +236,21 @@ export function BearMake({ usd, locked = false }: { usd?: number; locked?: boole
       const owner = await connectPhantom();
       const signature = await depositBear({ owner, bear: row.bear.address, mint: useMint, symbol, amount: n, decimals });
       stampBear(row.kept, { owner, signature });
-      const ok = await landed(signature);
+      const witness = await landed(signature);
       const held = await refresh(row.bear.address);
       if (!held) return;
-      patch(row.bear.address, { signature, state: held.holds ? "funded" : "empty" });
-      if (!ok || !held.holds) {
-        toast.error(ok ? "The signature confirmed, and this code still reads empty." : "The signature did not confirm. Nothing was added.");
+      if (witness === "failed") {
+        patch(row.bear.address, { signature, state: "empty" });
+        toast.error("The chain rejected it. Nothing was added.");
         return;
       }
-      toast.success(`${held.holds} is in the code. ${signature.slice(0, 8)}…`);
+      if (held.holds) {
+        patch(row.bear.address, { signature, state: "funded" });
+        toast.success(`${held.holds} is in the code. ${signature.slice(0, 8)}…`);
+        return;
+      }
+      patch(row.bear.address, { signature, state: "checking" });
+      toast.message(witness === "final" ? "The signature confirmed, and this code still reads empty." : "Sent. Still confirming. Do not fund it again.");
     } catch (error) {
       patch(row.bear.address, { state: "empty" });
       toast.error(explainPayment(error));

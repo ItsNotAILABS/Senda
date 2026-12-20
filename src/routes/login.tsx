@@ -7,16 +7,13 @@ export const Route = createFileRoute("/login")({ component: Login });
 function Login() {
   return (
     <main className="flex min-h-dvh flex-col bg-bg text-fg">
-      <p className="border-b border-border bg-elevated px-3 py-1.5 text-center text-xs text-muted">
-        Paper wallet · not real money
-      </p>
       <div className="grid flex-1 place-items-center px-6 py-12">
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-2">
             <p className="text-sm text-subtle">Senda</p>
-            <h1 className="text-3xl font-semibold tracking-tight">Keep your wallet</h1>
+            <h1 className="text-3xl font-semibold tracking-tight">Your account</h1>
             <p className="text-sm text-muted">
-              Guests stay on this phone. Sign in to keep balances, sends, and PreStocks.
+              One person, one account. Google or X creates it the first time you continue. Grok, what you paid, and this desk stay on that account. The next person who signs in gets a different one. USDC from a wallet does not use a card and does not use Stripe.
             </p>
           </div>
           {authEnabled ? (

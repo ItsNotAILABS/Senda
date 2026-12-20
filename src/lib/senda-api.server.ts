@@ -10,6 +10,8 @@ import { networkMap, routeWho } from "@/lib/network";
 import { planPerson, quotePerson } from "@/lib/person-pay";
 import { FIELD_CARDS, quoteCard } from "@/lib/card-field";
 import { usdcPayLink } from "@/lib/solana-pay";
+import { SOLANA_OPS } from "@/lib/api-catalog";
+import { solanaService } from "@/lib/solana-services";
 
 export const SENDA_API = {
   service: "senda",
@@ -26,6 +28,7 @@ export const SENDA_API = {
     { id: "person", ops: ["quote", "plan"], line: "Base USDC into escrow. They get paid on an app they already have. Senda does not sign." },
     { id: "agents", ops: ["desk"], line: "The harness stays at /api/mcp. This door only points at it." },
     { id: "cards", ops: ["sheet", "quote"], line: "Outside cards. The quote names the chain. Phantom or the EVM wallet signs. Senda does not issue the Visa." },
+    { id: "solana", ops: SOLANA_OPS.map((row) => row.id), line: "The same Solana reads the REST API and MCP call. Prices, holders, wallets, history, fees, risk. Senda does not sign." },
   ],
 } as const;
 
@@ -199,6 +202,20 @@ export async function sendaCall(input: Call): Promise<{ status: number; body: un
   if (universe === "cards" && op === "quote") {
     const quoted = quoteCard(String(input.card || input.q || ""), String(input.chain || ""), Number(input.usd ?? input.amount), input.asset ? String(input.asset) : undefined);
     return { status: quoted.ok ? 200 : 400, body: { universe, op, ...quoted } };
+  }
+  if (universe === "solana") {
+    const bag = input as Record<string, unknown>;
+    const params: Record<string, string> = {};
+    for (const key of ["mint", "mints", "address", "from", "to", "amount", "side", "limit", "span", "usd", "cap", "legs", "asset", "taker", "account", "signed"]) {
+      if (bag[key] != null && bag[key] !== "") params[key] = String(bag[key]);
+    }
+    try {
+      const body = await solanaService(op, params);
+      return { status: 200, body: { universe, op, signs: false, ...body } };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The node did not answer.";
+      return bad(message === "retry" ? "retry" : message, message === "retry" ? 429 : 400);
+    }
   }
   return bad("That universe is not on this door.");
 }

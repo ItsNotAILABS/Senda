@@ -39,6 +39,9 @@ export const CandleChart = forwardRef<ChartHandle, {
   onFrame?: () => void;
   className?: string;
   onHover?: (bar: DerivBar | null) => void;
+  onPick?: (hit: { time: number; price: number }) => void;
+  /** Drawing mode. The chart stops panning so a tap places the tool. */
+  lock?: boolean;
 }>(function CandleChart({
   bars,
   precision,
@@ -52,6 +55,8 @@ export const CandleChart = forwardRef<ChartHandle, {
   onFrame,
   className = "h-[560px]",
   onHover,
+  onPick,
+  lock = false,
 }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -63,11 +68,13 @@ export const CandleChart = forwardRef<ChartHandle, {
   const holdRange = useRef<{ from: number; to: number } | null>(null);
   const painting = useRef(false);
   const hover = useRef(onHover);
+  const pick = useRef(onPick);
   const seen = useRef("");
   const linesKey = useRef("");
   const barsRef = useRef(bars);
   const frame = useRef(onFrame);
   hover.current = onHover;
+  pick.current = onPick;
   barsRef.current = bars;
   frame.current = onFrame;
 
@@ -170,6 +177,31 @@ export const CandleChart = forwardRef<ChartHandle, {
       const bar = barsRef.current.find((item) => item.time === time);
       hover.current?.(bar ?? null);
     });
+    next.subscribeClick((param) => {
+      const y = param.point?.y;
+      const x = param.point?.x;
+      if (y == null || x == null) return;
+      const scale = (price ?? hist) as { coordinateToPrice?: (n: number) => number | null };
+      let px = scale.coordinateToPrice?.(y) ?? null;
+      if (px == null) {
+        for (let step = 4; step < 120 && px == null; step += 4) {
+          px = scale.coordinateToPrice?.(Math.max(0, y - step)) ?? null;
+        }
+      }
+      let time = typeof param.time === "number" ? param.time : 0;
+      if (!(time > 0)) {
+        const logical = next.timeScale().coordinateToLogical(x);
+        const ordered = [...barsRef.current].filter((row) => row.time > 0 && row.close > 0).sort((a, b) => a.time - b.time);
+        if (logical != null && ordered.length) {
+          const idx = Math.round(logical);
+          const bar = ordered[Math.max(0, Math.min(ordered.length - 1, idx))];
+          const raw = bar.time > 1e12 ? Math.floor(bar.time / 1000) : bar.time;
+          time = raw;
+        }
+      }
+      if (!(time > 0) || !(px != null && px > 0)) return;
+      pick.current?.({ time, price: px });
+    });
     next.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!painting.current && range) holdRange.current = { from: range.from, to: range.to };
       frame.current?.();
@@ -189,6 +221,13 @@ export const CandleChart = forwardRef<ChartHandle, {
       volume.current = null;
     };
   }, [kind, vivid]);
+
+  useEffect(() => {
+    chart.current?.applyOptions({
+      handleScroll: lock ? false : { vertTouchDrag: false, horzTouchDrag: true, mouseWheel: true, pressedMouseMove: true },
+      handleScale: lock ? false : { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
+    });
+  }, [lock, kind, vivid]);
 
   useEffect(() => {
     const s = series.current;

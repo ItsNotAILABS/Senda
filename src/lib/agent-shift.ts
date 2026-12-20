@@ -2,6 +2,7 @@
 
 import type { Envelope } from "@/lib/agent-envelope";
 import { recall } from "@/lib/agent-memory";
+import { CPL_FLOOR } from "@/lib/mesie-route";
 import { bookLevel, drawdown, pushLevel, review } from "@/lib/agent-risk";
 import { spendCap } from "@/lib/spend-cap";
 import type { HouseListing } from "@/lib/sol-house";
@@ -41,7 +42,7 @@ function gateQueue(env: Envelope, name: HouseListing, side: "buy" | "sell", book
   const series = pushLevel(bookLevel(book.map((n) => n.last)));
   const dd = drawdown(series);
   const hits = recall({ premium: name.premium ?? 0, change24h: name.change24h ?? 0, drawdown: dd, side }, 3);
-  const again = hits.find((h) => h.memory.symbol === name.symbol && h.memory.side === side && h.score > 0.8);
+  const again = hits.find((h) => h.memory.symbol === name.symbol && h.memory.side === side && h.score >= CPL_FLOOR);
   const left = Math.max(0, env.maxUsd - (env.spentUsd ?? 0));
   const asked = Math.min(left, again ? Math.max(1, Math.round(left / 2)) : left);
   const gate = review({

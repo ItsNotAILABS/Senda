@@ -2,17 +2,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
-  ArrowLeftRight,
-  Building2,
-  ClipboardList,
   CreditCard,
-  Landmark,
   Smartphone,
   Wallet,
   Banknote,
   X,
 } from "lucide-react";
-import { formatMoney, formatPan, sendaDeposit, type FundSource, type PayMethod } from "@/lib/wallet";
+import { GreenDotPlate } from "@/components/green-dot";
+import { formatMoney, formatPan, type FundSource, type PayMethod } from "@/lib/wallet";
 import { sealFunding } from "@/lib/card-mask";
 import { liveSolAddress } from "@/lib/phantom";
 import { robinhoodBuyingPowerUrl } from "@/lib/robinhood";
@@ -35,10 +32,7 @@ const PHONE: { id: Step | "apple" | "usdc" | "sol"; title: string; blurb: string
   { id: "app", app: "cashapp", title: "Cash App", blurb: "Your $cashtag only. This does not fill the trading wallet.", icon: Smartphone },
   { id: "app", app: "chime", title: "Chime", blurb: "Email or $Cashtag only. Phone pocket.", icon: Smartphone },
   { id: "app", app: "venmo", title: "Venmo", blurb: "Your @handle only. Phone pocket.", icon: Smartphone },
-  { id: "cash", title: "Deposit cash", blurb: "A note for a cash drop. Not a deposit point yet.", icon: Banknote },
-  { id: "ach", title: "Regular bank transfer", blurb: "Senda details on this phone. Not your bank.", icon: ArrowLeftRight },
-  { id: "ach", title: "Direct deposit", blurb: "Same details, for payroll. Not a live account.", icon: ClipboardList },
-  { id: "bank", title: "Connect a bank account", blurb: "Routing and account you type in. Stored here only.", icon: Landmark },
+  { id: "cash", title: "Green Dot", blurb: "Cash at a store. $20 to $500. The cashier takes it.", icon: Banknote },
 ];
 
 export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
@@ -99,7 +93,7 @@ export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
                       : step === "ach"
                         ? "Your Senda account"
                         : step === "cash"
-                          ? "Cash deposit"
+                          ? "How to add cash"
                         : step === "receive"
                           ? asset
                           : "Amount"}
@@ -167,7 +161,7 @@ export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
                 if (id === "app" && rail) {
                   setApp(rail);
                   setStep("app");
-                } else if (id === "card" || id === "bank" || id === "ach" || id === "cash" || id === "mask") setStep(id);
+                } else if (id === "card" || id === "cash" || id === "mask") setStep(id);
               }}
             />
           ) : null}
@@ -210,20 +204,8 @@ export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
               }}
             />
           ) : null}
-          {step === "bank" ? (
-            <BankForm
-              onSave={(bank, routing, account) => {
-                const r = w.addBank(bank, routing, account);
-                if (!r.ok) toast.error(r.error);
-                else toAmount("bank");
-              }}
-            />
-          ) : null}
-          {step === "ach" ? <AchDetails tag={w.w.tag} onDone={() => toAmount("ach")} /> : null}
-          {step === "cash" ? (
-            <p className="text-sm text-muted">Enter how much you’ll drop at a deposit point. It credits when you confirm.</p>
-          ) : null}
-          {step === "amount" || step === "cash" ? (
+          {step === "cash" ? <GreenDotPlate /> : null}
+          {step === "amount" ? (
             <Amount value={raw} onChange={setRaw} onConfirm={confirm} disabled={!(amount > 0)} />
           ) : null}
         </div>
@@ -267,7 +249,7 @@ function List({
         <div>
           <p className="mb-2 px-1 text-xs font-medium tracking-wide text-subtle uppercase">Yours</p>
           <ul className="glass-dark overflow-hidden rounded-[22px]">
-            {methods.map((m, i) => (
+            {methods.filter((m) => m.kind !== "bank").map((m, i) => (
               <li key={m.id} className={cn(i > 0 && "border-t border-border")}>
                 <button
                   type="button"
@@ -275,9 +257,7 @@ function List({
                   className="flex min-h-16 w-full items-center gap-3 px-4 text-left"
                 >
                   <span className="grid size-10 place-items-center rounded-full bg-bg">
-                    {m.kind === "bank" ? (
-                      <Building2 className="size-4" strokeWidth={1.75} />
-                    ) : m.kind === "apple" ? (
+                    {m.kind === "apple" ? (
                       <Smartphone className="size-4" strokeWidth={1.75} />
                     ) : m.kind === "usdc" ? (
                       <Wallet className="size-4" strokeWidth={1.75} />
@@ -517,58 +497,6 @@ function CardForm({
         Save card
       </button>
     </form>
-  );
-}
-
-function BankForm({
-  onSave,
-}: {
-  onSave: (bank: string, routing: string, account: string) => void;
-}) {
-  const [bank, setBank] = useState("");
-  const [routing, setRouting] = useState("");
-  const [account, setAccount] = useState("");
-  return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave(bank, routing, account);
-      }}
-    >
-      <Field label="Bank name" value={bank} onChange={setBank} placeholder="Your bank" />
-      <Field label="Routing number" value={routing} onChange={(v) => setRouting(v.replace(/\D/g, "").slice(0, 9))} placeholder="9 digits" inputMode="numeric" />
-      <Field label="Account number" value={account} onChange={(v) => setAccount(v.replace(/\D/g, "").slice(0, 17))} placeholder="Account" inputMode="numeric" />
-      <button type="submit" className="mt-2 min-h-12 rounded-full bg-fg text-base font-semibold text-bg">
-        Connect bank
-      </button>
-    </form>
-  );
-}
-
-function AchDetails({ tag, onDone }: { tag: string; onDone: () => void }) {
-  const d = sendaDeposit(tag);
-  return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted">These are your Senda deposit details — not a bank you already have. Wire or ACH here, then enter the amount.</p>
-      <dl className="rounded-2xl bg-elevated px-4 py-4 text-sm">
-        <div className="flex justify-between py-2">
-          <dt className="text-muted">Bank</dt>
-          <dd className="font-medium">{d.bank}</dd>
-        </div>
-        <div className="flex justify-between border-t border-border py-2">
-          <dt className="text-muted">Routing</dt>
-          <dd className="font-mono tabular-nums">{d.routing}</dd>
-        </div>
-        <div className="flex justify-between border-t border-border py-2">
-          <dt className="text-muted">Account</dt>
-          <dd className="font-mono tabular-nums">{d.account}</dd>
-        </div>
-      </dl>
-      <button type="button" onClick={onDone} className="min-h-12 rounded-full bg-fg text-base font-semibold text-bg">
-        I’ve sent it
-      </button>
-    </div>
   );
 }
 

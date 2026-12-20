@@ -8,6 +8,7 @@ import { isPhoneBrowser } from "@/lib/mobile-wallet";
 import { robinhoodBuyingPowerUrl } from "@/lib/robinhood";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
+import { recordCard } from "@/lib/money/card-book";
 
 const FUND_EVENT = "senda-fund";
 const LAST_KEY = "senda.fund.last";
@@ -114,6 +115,10 @@ export function FundSheet() {
     const flag = q.get("deposit");
     if (!flag) return;
     if (flag === "paid") {
+      const session = q.get("session_id") || "";
+      if (/^cs_[A-Za-z0-9_]+$/.test(session)) {
+        void recordCard({ data: { session } }).catch(() => undefined);
+      }
       toast.message("Stripe accepted the charge. That money is not USDC in the wallet. Crypto or Robinhood is what fills this address.");
     } else if (flag === "cancel") {
       toast.message("Checkout cancelled. Nothing was charged.");

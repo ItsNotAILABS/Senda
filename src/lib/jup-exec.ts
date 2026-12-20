@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BUILD } from "@/lib/build-stamp";
 import { jupAuthHeaders } from "@/lib/jup-key";
 import { jupQuotePriced } from "@/lib/jup-cli";
+import { feeQuoteParam } from "@/lib/desk-fee";
 
 function jupHeaders(url: string): Record<string, string> {
   const headers: Record<string, string> = { accept: "application/json", "user-agent": `Senda/${BUILD}`, ...jupAuthHeaders(url) };
@@ -115,13 +116,15 @@ export const relayQuote = createServerFn({ method: "POST" })
         amount: z.number().positive().max(1e18),
         slippageBps: z.number().int().min(1).max(5_000).optional(),
         onlyDirect: z.boolean().optional(),
+        platformFeeBps: z.number().int().min(0).max(100).optional(),
       })
       .parse(input),
   )
   .handler(async ({ data }): Promise<{ ok: true; quote: string } | { ok: false; error: string }> => {
-    const slip = data.slippageBps ?? 100;
+    const slip = data.slippageBps ?? 50;
     const direct = data.onlyDirect ? "&onlyDirectRoutes=true" : "";
-    const base = `inputMint=${data.inputMint}&outputMint=${data.outputMint}&amount=${Math.floor(data.amount)}&slippageBps=${slip}`;
+    const fee = feeQuoteParam(data.platformFeeBps ?? 0);
+    const base = `inputMint=${data.inputMint}&outputMint=${data.outputMint}&amount=${Math.floor(data.amount)}&slippageBps=${slip}${fee}`;
     let last = "Jupiter did not quote.";
     for (const restrict of [true, false]) {
       const qs = `${base}${restrict ? "&restrictIntermediateTokens=true" : ""}${direct}`;

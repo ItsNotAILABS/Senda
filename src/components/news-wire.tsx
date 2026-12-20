@@ -28,6 +28,10 @@ function pull() {
         listeners.forEach((fn) => fn(rows, last.at));
         return rows;
       })
+      .catch(() => {
+        listeners.forEach((fn) => fn(last.rows, last.at || Date.now()));
+        return last.rows;
+      })
       .finally(() => {
         inflight = null;
       });
@@ -179,7 +183,7 @@ export function NewsWire({
               {bare || !head ? null : <p className="px-1 pt-2 pb-1 text-[11px] tracking-[0.16em] text-[#c6f56a] uppercase lg:col-span-2">{group}</p>}
               <button
                 type="button"
-                onClick={() => h.url && openArticle({ title: h.title, source: h.source, url: h.url, blurb: h.copy || h.blurb, image: h.image })}
+                onClick={() => openArticle({ title: h.title, source: h.source, url: h.url, blurb: h.copy || h.blurb, image: h.image })}
                 className="glass-ink mb-2 flex w-full items-center gap-3 rounded-2xl p-2.5 text-left lg:mb-0"
               >
                 {h.image ? <img src={h.image} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : null}

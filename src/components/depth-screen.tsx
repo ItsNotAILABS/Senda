@@ -60,17 +60,17 @@ export function DepthScreen({
   const [venues, setVenues] = useState<VenueBook | null>(null);
 
   useEffect(() => {
-    if (!mint) return;
+    if (!mint || mint.length < 32) return;
     let live = true;
     const pull = () => {
       loadPrints({ data: { mint } })
         .then((next) => {
-          if (live) setBook(next);
+          if (live && next?.bids && next.asks) setBook(next);
         })
         .catch(() => undefined);
     };
     pull();
-    const id = window.setInterval(pull, 2_000);
+    const id = window.setInterval(pull, 15_000);
     return () => {
       live = false;
       window.clearInterval(id);
@@ -157,6 +157,32 @@ export function DepthScreen({
           ))}
         </div>
       ) : null}
+      <div className="grid grid-cols-2 border-t border-white/10">
+        <div>
+          <p className="px-3 pt-2 font-mono text-[10px] tracking-wide text-[#14f195] uppercase">Bids</p>
+          <ul>
+            {bids.length ? bids.map((row) => (
+              <li key={`b-${row.price}`} className="flex items-baseline justify-between gap-2 px-3 py-1 font-mono text-[11px]">
+                <span className="text-[#14f195]">{px(row.price)}</span>
+                <span className="text-white/80">{sz(row.size)}</span>
+                <span className="text-white/40">{money(row.usd)}</span>
+              </li>
+            )) : <li className="px-3 py-2 text-[11px] text-white/35">{book ? "No bid on the last fills." : "Reading the book."}</li>}
+          </ul>
+        </div>
+        <div>
+          <p className="px-3 pt-2 font-mono text-[10px] tracking-wide text-[#fb7185] uppercase">Asks</p>
+          <ul>
+            {asks.length ? asks.map((row) => (
+              <li key={`a-${row.price}`} className="flex items-baseline justify-between gap-2 px-3 py-1 font-mono text-[11px]">
+                <span className="text-[#fb7185]">{px(row.price)}</span>
+                <span className="text-white/80">{sz(row.size)}</span>
+                <span className="text-white/40">{money(row.usd)}</span>
+              </li>
+            )) : <li className="px-3 py-2 text-[11px] text-white/35">{book ? "No ask on the last fills." : "Reading the book."}</li>}
+          </ul>
+        </div>
+      </div>
     </div>
   );
 }

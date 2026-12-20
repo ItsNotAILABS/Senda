@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PayQr } from "@/components/pay-qr";
 import { bearBag, bearerSol, claimCover, payBear, releaseBear, splitBear, type BearPiece } from "@/lib/bear";
+import { settledClaim, settleWitness, type Settled } from "@/lib/bear-run";
 import { readBearer, openBearer, bearerToken, type Bearer } from "@/lib/bear-link";
 import { agreeBearer, bearerAgreed } from "@/lib/bearer-terms";
 import { baseAccount, baseUsdc, bridgeClaim, cashOut } from "@/lib/peer-cash";
@@ -23,6 +24,8 @@ export function BearerView({ seed }: { seed?: string }) {
   const [href, setHref] = useState("");
   const [miss, setMiss] = useState("");
   const [landed, setLanded] = useState("");
+  const [claimed, setClaimed] = useState<Settled | null>(null);
+  const [claimLine, setClaimLine] = useState("");
   const [cover, setCover] = useState("");
   const [covered, setCovered] = useState(false);
   const [gate, setGate] = useState(false);
@@ -45,12 +48,19 @@ export function BearerView({ seed }: { seed?: string }) {
     setSol(null);
     setPieces([]);
     setMiss("");
-    void bearBag(opened.address).then((bag) => {
+    void bearBag(opened.address).then(async (bag) => {
       setPieces(bag);
       setUsd(bag.find((row) => row.symbol === "USDC")?.ui ?? 0);
-    }).catch((error) => {
+      if (!bag.length) {
+        const settled = await settledClaim(opened.address);
+        if (settled) {
+          setClaimed(settled);
+          setClaimLine("This ticket has already been claimed. There is nothing left on this link.");
+        }
+      }
+    }).catch(() => {
       setUsd(null);
-      setMiss(error instanceof Error ? error.message : "The balance did not come back.");
+      setMiss("The chain did not answer. This ticket stays on the page. Retry the read.");
     });
     void bearerSol(opened.address).then(setSol).catch(() => setSol(null));
     void claimCover(opened.address).then((row) => {
@@ -168,11 +178,26 @@ export function BearerView({ seed }: { seed?: string }) {
       const who = liveSolAddress() || (await connectPhantom());
       setTo(who);
       const signature = await releaseBear({ secret: bearer.secret, to: who, allowWallet: true });
-      setUsd(0);
-      setLanded(signature);
-      toast.success("It's in the wallet.");
-      load(bearer);
+      const witness = await settleWitness(signature);
+      if (witness === "failed") {
+        const prior = await settledClaim(bearer.address);
+        if (prior && prior.signature !== signature) {
+          setClaimed(prior);
+          setClaimLine("This ticket has already been claimed. The first claim paid. There is nothing left on this link.");
+          return;
+        }
+        throw new Error("The chain rejected it. Nothing is in the wallet.");
+      }
+      setClaimed({ signature, to: who, at: Date.now() });
+      setClaimLine(witness === "final" ? "This ticket has paid." : "Sent. Still confirming. Do not send it again.");
+      if (witness === "final") setUsd(0);
     } catch (error) {
+      const prior = bearer ? await settledClaim(bearer.address) : null;
+      if (prior) {
+        setClaimed(prior);
+        setClaimLine("This ticket has already been claimed. The first claim paid. There is nothing left on this link.");
+        return;
+      }
       toast.error(explainPayment(error));
     } finally {
       setBusy(false);
@@ -188,11 +213,26 @@ export function BearerView({ seed }: { seed?: string }) {
     setBusy(true);
     try {
       const signature = await releaseBear({ secret: bearer.secret, to, allowWallet: false });
-      setUsd(0);
-      setLanded(signature);
-      toast.success("Sent to that address.");
-      load(bearer);
+      const witness = await settleWitness(signature);
+      if (witness === "failed") {
+        const prior = await settledClaim(bearer.address);
+        if (prior && prior.signature !== signature) {
+          setClaimed(prior);
+          setClaimLine("This ticket has already been claimed. The first claim paid. There is nothing left on this link.");
+          return;
+        }
+        throw new Error("The chain rejected it. Nothing is in the wallet.");
+      }
+      setClaimed({ signature, to, at: Date.now() });
+      setClaimLine(witness === "final" ? "Sent to that address." : "Sent. Still confirming. Do not send it again.");
+      if (witness === "final") setUsd(0);
     } catch (error) {
+      const prior = bearer ? await settledClaim(bearer.address) : null;
+      if (prior) {
+        setClaimed(prior);
+        setClaimLine("This ticket has already been claimed. The first claim paid. There is nothing left on this link.");
+        return;
+      }
       toast.error(explainPayment(error));
     } finally {
       setBusy(false);
@@ -212,6 +252,28 @@ export function BearerView({ seed }: { seed?: string }) {
     );
   }
   if (!bearer) return <main className="min-h-dvh bg-[#07080c]" />;
+
+  if (claimed) {
+    const when = new Date(claimed.at).toLocaleString();
+    return (
+      <main className="grid min-h-dvh place-items-center bg-[#07080c] px-4 text-white">
+        <article className="w-full max-w-md rounded-[28px] border border-white/10 bg-[#101210] p-5">
+          <p className="text-[11px] font-semibold tracking-[0.16em] text-[#ffb4a2]">ALREADY CLAIMED</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">Bearer ticket</h1>
+          <p className="mt-3 text-sm leading-relaxed text-white/60">{claimLine}</p>
+          <p className="mt-4 break-all font-mono text-xs text-white/45">{bearer.address}</p>
+          <a className="mt-4 block break-all font-mono text-sm text-[#d7e36a]" href={`https://solscan.io/tx/${claimed.signature}`} target="_blank" rel="noreferrer">{claimed.signature}</a>
+          {claimed.to ? <p className="mt-3 font-mono text-sm text-white/80">Claimed into {claimed.to}</p> : null}
+          <p className="mt-2 text-xs text-white/40">{when}</p>
+          {claimLine.startsWith("Sent. Still") ? (
+            <button type="button" onClick={() => void settleWitness(claimed.signature).then((witness) => setClaimLine(witness === "final" ? "This ticket has paid." : witness === "failed" ? "The chain rejected it." : claimLine))} className="mt-4 h-11 w-full rounded-full border border-white/15 text-sm">Check again</button>
+          ) : (
+            <button type="button" onClick={() => load(bearer)} className="mt-4 h-11 w-full rounded-full border border-white/15 text-sm">Read it again</button>
+          )}
+        </article>
+      </main>
+    );
+  }
 
   if (landed) {
     return (
@@ -276,7 +338,12 @@ export function BearerView({ seed }: { seed?: string }) {
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em]">SOL</p>
           </div>
         </div>
-        {miss ? <p className="mt-2 text-sm text-[#ff5d73]">{miss}</p> : null}
+        {miss ? (
+          <div className="mt-2">
+            <p className="text-sm text-[#ff5d73]">{miss}</p>
+            <button type="button" onClick={() => load(bearer)} className="mt-3 h-11 w-full rounded-full border border-white/15 text-sm">Retry the read</button>
+          </div>
+        ) : null}
         <div className="mt-5 grid gap-2">
           <button type="button" disabled={busy || !ready || !covered} onClick={() => void redeem()} className={`h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black disabled:opacity-40 ${ready && covered ? "senda-claim" : ""}`}>{busy ? "Moving" : "Take it out"}</button>
           <input value={to} onChange={(event) => setTo(event.target.value)} placeholder="Solana address" spellCheck={false} className="h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-3 font-mono text-xs outline-none" />

@@ -1,11 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { engineError, pyPackage } from "@/lib/host-dir";
 
 function pyRoot(): string | null {
-  const roots = [join(process.cwd(), "py"), "/workspace/py"];
-  return roots.find((dir) => existsSync(join(dir, "senda_cover", "engine.py"))) ?? null;
+  return pyPackage("senda_cover");
 }
 
 function run(payload: { tokenRent: number; systemRent: number; fee: number; tokens: number }): Promise<number> {
@@ -21,7 +19,7 @@ function run(payload: { tokenRent: number; systemRent: number; fee: number; toke
     child.stdout.on("data", (chunk) => out.push(chunk));
     child.on("error", (error) => {
       clearTimeout(timer);
-      reject(error);
+      reject(engineError(error, "no python"));
     });
     child.on("close", (code) => {
       clearTimeout(timer);

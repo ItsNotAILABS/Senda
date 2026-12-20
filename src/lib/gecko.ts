@@ -9,6 +9,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { cachedJson } from "@/lib/net-cache";
+import { pullMarket } from "@/lib/market-engine";
 
 let keyMemo = "";
 let proOff = false;
@@ -45,6 +46,12 @@ export async function geckoGet(path: string, ttlMs = 20_000): Promise<{ ok: bool
 
 /** SOL, BTC, ETH. The phone used to call the public API itself and eat the 429. */
 export const geckoMajors = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const tape = await pullMarket();
+    if (tape.majors.solana?.usd || tape.majors.bitcoin?.usd || tape.majors.ethereum?.usd) return tape.majors;
+  } catch {
+    /* the analyst key is still the lane */
+  }
   const r = await geckoGet("/simple/price?ids=solana,bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true", 20_000);
   if (!r.ok || !r.body || typeof r.body !== "object") return null;
   return r.body as Record<string, { usd?: number; usd_24h_change?: number }>;

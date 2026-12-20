@@ -1,6 +1,7 @@
 /** Listed tokenized equities (xStocks) and the Kamino market that lends against them. */
 
 import { createServerFn } from "@tanstack/react-start";
+import { cachedJson } from "@/lib/net-cache";
 
 export const XSTOCKS_MARKET = "5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua";
 export const KAMINO_MARKET = `https://kamino.com/markets/${XSTOCKS_MARKET}`;
@@ -63,6 +64,10 @@ export type ListedStock = {
   period: string;
   impactPct?: number;
   route?: string;
+  price?: number;
+  change?: number;
+  liquidity?: number;
+  volume?: number;
 };
 
 export type StockReserve = {
@@ -83,31 +88,103 @@ function hoursLabel(mode: string | undefined): string {
   return mode || "session";
 }
 
-export async function fetchEquityBook(): Promise<EquityBook> {
-  const metricsRes = await fetch(METRICS, { headers: { accept: "application/json", "user-agent": "Senda" } });
-  if (!metricsRes.ok) throw new Error(`Kamino ${metricsRes.status}`);
-  const metrics = (await metricsRes.json()) as Array<{
-    liquidityToken?: string;
-    liquidityTokenMint?: string;
-    maxLtv?: string;
-    borrowApy?: string;
-    supplyApy?: string;
-    totalSupplyUsd?: string;
-    totalBorrowUsd?: string;
-  }>;
-  const reserves: StockReserve[] = metrics
-    .filter((m) => m.liquidityToken && m.liquidityTokenMint)
-    .map((m) => ({
-      symbol: m.liquidityToken as string,
-      mint: m.liquidityTokenMint as string,
-      maxLtv: Number(m.maxLtv) || 0,
-      borrowApy: Number(m.borrowApy) || 0,
-      supplyApy: Number(m.supplyApy) || 0,
-      supplyUsd: Number(m.totalSupplyUsd) || 0,
-      borrowUsd: Number(m.totalBorrowUsd) || 0,
-    }));
+type Quote = { price: number; change: number; liquidity: number; volume: number };
 
-  const stocks = await listSolanaXStocks();
+const remembered = new Map<string, Quote | null>();
+let rememberedAt = 0;
+
+/** Price a slice of the book per call. The rest stay listed and fill on the next pass. */
+async function quoteMints(ids: string[]): Promise<Record<string, Quote>> {
+  const now = Date.now();
+  if (now - rememberedAt > 3 * 60_000) {
+    remembered.clear();
+    rememberedAt = now;
+  }
+  const missing = ids.filter((id) => !remembered.has(id)).slice(0, 80);
+  const chunks: string[][] = [];
+  for (let i = 0; i < missing.length; i += 40) chunks.push(missing.slice(i, i + 40));
+  for (let i = 0; i < chunks.length; i += 2) {
+    await Promise.all(
+      chunks.slice(i, i + 2).map(async (chunk) => {
+        const r = await cachedJson(`https://lite-api.jup.ag/price/v3?ids=${chunk.join(",")}`, 20_000);
+        if (!r.ok || !r.body || typeof r.body !== "object" || Array.isArray(r.body)) return;
+        const body = r.body as Record<string, { usdPrice?: number; priceChange24h?: number; liquidity?: number }>;
+        const found = chunk.filter((id) => Number(body[id]?.usdPrice) > 0);
+        if (found.length < 2) return;
+        for (const id of chunk) {
+          const price = Number(body[id]?.usdPrice) || 0;
+          if (!(price > 0)) {
+            remembered.set(id, null);
+            continue;
+          }
+          remembered.set(id, {
+            price,
+            change: Number(body[id]?.priceChange24h) || 0,
+            liquidity: Number(body[id]?.liquidity) || 0,
+            volume: 0,
+          });
+        }
+      }),
+    );
+  }
+  const out: Record<string, Quote> = {};
+  for (const id of ids) {
+    const quote = remembered.get(id);
+    if (quote) out[id] = quote;
+  }
+  return out;
+}
+
+export async function fetchEquityBook(): Promise<EquityBook> {
+  let reserves: StockReserve[] = [];
+  try {
+    const metricsRes = await fetch(METRICS, { headers: { accept: "application/json", "user-agent": "Senda" } });
+    if (metricsRes.ok) {
+      const metrics = (await metricsRes.json()) as Array<{
+        liquidityToken?: string;
+        liquidityTokenMint?: string;
+        maxLtv?: string;
+        borrowApy?: string;
+        supplyApy?: string;
+        totalSupplyUsd?: string;
+        totalBorrowUsd?: string;
+      }>;
+      reserves = metrics
+        .filter((m) => m.liquidityToken && m.liquidityTokenMint)
+        .map((m) => ({
+          symbol: m.liquidityToken as string,
+          mint: m.liquidityTokenMint as string,
+          maxLtv: Number(m.maxLtv) || 0,
+          borrowApy: Number(m.borrowApy) || 0,
+          supplyApy: Number(m.supplyApy) || 0,
+          supplyUsd: Number(m.totalSupplyUsd) || 0,
+          borrowUsd: Number(m.totalBorrowUsd) || 0,
+        }));
+    }
+  } catch {
+    /* A Kamino miss does not delete the share list. */
+  }
+
+  const listed = await listSolanaXStocks();
+  const lead = ["SPYx", "QQQx", "TSLAx", "NVDAx", "AAPLx", "MSFTx", "AMZNx", "GOOGLx", "METAx", "AMDx", "COINx", "NFLXx", "CRCLx", "PLTRx", "MSTRx", "IBMx", "CVXx", "LLYx", "UBERx", "GSEx"];
+  const ordered = listed.slice().sort((a, b) => {
+    const ai = lead.indexOf(a.symbol);
+    const bi = lead.indexOf(b.symbol);
+    if (ai < 0 && bi < 0) return 0;
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
+  const quotes = await quoteMints(ordered.map((row) => row.mint)).catch(() => ({}) as Record<string, Quote>);
+  const stocks = listed
+    .map((row) => {
+      const quote = quotes[row.mint];
+      return quote ? { ...row, ...quote } : row;
+    })
+    .sort((a, b) => {
+      const ap = a.price || 0;
+      const bp = b.price || 0;
+      if ((bp > 0) !== (ap > 0)) return bp > 0 ? 1 : -1;
+      return (b.liquidity || 0) - (a.liquidity || 0) || a.symbol.localeCompare(b.symbol);
+    });
 
   return { stocks, reserves };
 }

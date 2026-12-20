@@ -1,20 +1,22 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { askGrant, parseGrant, parseRevoke, spendGrant, type StoredGrant } from "@/lib/grant";
-
-const FILE = "/workspace/data/grants.json";
-const OLD = "/workspace/data/agent-grants.json";
+import { readHost, writeHost } from "@/lib/host-dir";
 
 async function read(): Promise<StoredGrant[]> {
-  const { readFile } = await import("node:fs/promises");
-  try {
-    const rows = JSON.parse(await readFile(FILE, "utf8")) as StoredGrant[];
-    if (Array.isArray(rows)) return rows;
-  } catch {
-    /* first book */
+  const raw = await readHost("grants.json");
+  if (raw) {
+    try {
+      const rows = JSON.parse(raw) as StoredGrant[];
+      if (Array.isArray(rows)) return rows;
+    } catch {
+      /* the old book is the fallback */
+    }
   }
+  const oldRaw = await readHost("agent-grants.json");
+  if (!oldRaw) return [];
   try {
-    const old = JSON.parse(await readFile(OLD, "utf8")) as Array<{ agent?: string; owner?: string; capUsd?: number; signature?: string }>;
+    const old = JSON.parse(oldRaw) as Array<{ agent?: string; owner?: string; capUsd?: number; signature?: string }>;
     if (!Array.isArray(old)) return [];
     return old.filter((row) => row.agent && row.signature && row.owner).map((row) => ({
       scope: "move",
@@ -31,9 +33,7 @@ async function read(): Promise<StoredGrant[]> {
 }
 
 async function write(rows: StoredGrant[]): Promise<void> {
-  const { mkdir, writeFile } = await import("node:fs/promises");
-  await mkdir("/workspace/data", { recursive: true });
-  await writeFile(FILE, JSON.stringify(rows.slice(0, 200)));
+  await writeHost("grants.json", JSON.stringify(rows.slice(0, 200)));
 }
 
 async function chainMemo(signature: string): Promise<{ owner: string; memo: string } | null> {

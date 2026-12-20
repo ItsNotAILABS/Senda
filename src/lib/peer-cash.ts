@@ -42,7 +42,13 @@ export async function peerRails(): Promise<PeerRail[]> {
   }));
 }
 
-export async function cashOut(input: { usd: number; platform: string; payee: string; currency?: string }): Promise<{ depositId: string; txHash: string }> {
+/** What they receive after a faster fill. 100 bps on $50 is $49.50. Peer caps this at 100. */
+export function theyReceive(usd: number, premiumBps: number): number {
+  const bps = Math.min(100, Math.max(0, Math.round(premiumBps)));
+  return Math.round(usd * (10000 - bps)) / 10000;
+}
+
+export async function cashOut(input: { usd: number; platform: string; payee: string; currency?: string; premiumBps?: number }): Promise<{ depositId: string; txHash: string }> {
   const { createPeer, usdc, isPeerError } = await import("@zkp2p/sdk");
   const { wallet, account } = await signer();
   const amount = usdc(input.usd);
@@ -54,9 +60,14 @@ export async function cashOut(input: { usd: number; platform: string; payee: str
   }
   const peer = createPeer({ environment: "production" });
   const currency = input.currency || "USD";
+  const premiumBps = input.premiumBps && input.premiumBps > 0 ? Math.min(100, Math.round(input.premiumBps)) : 0;
   try {
     const sale = await peer.sell(
-      { amount, receive: { platform: input.platform, currency: currency as "USD", payee: input.payee.trim() } },
+      {
+        amount,
+        receive: { platform: input.platform, currency: currency as "USD", payee: input.payee.trim().replace(/^@/, "") },
+        ...(premiumBps ? { premiumBps } : {}),
+      },
       { signer: wallet },
     );
     return { depositId: sale.depositId, txHash: sale.txHash };
@@ -106,7 +117,12 @@ export async function bridgeClaim(input: { secret: Uint8Array; from: string; usd
   }
 }
 
-export async function sendToPerson(input: { usd: number; platform: string; payee: string; currency?: string; solanaOwner: string }): Promise<{ depositId: string; txHash: string }> {
+export async function sendToPerson(input: { usd: number; platform: string; payee: string; currency?: string; solanaOwner: string; premiumBps?: number }): Promise<{ depositId: string; txHash: string }> {
+  const premium = input.premiumBps && input.premiumBps > 0 ? Math.min(100, Math.round(input.premiumBps)) : 0;
+  const speed = premium >= 100 ? "fastest" : premium >= 50 ? "faster" : "standard";
+  const { railBps } = await import("@/lib/desk-fee");
+  const { takeCut } = await import("@/lib/fee-take");
+  await takeCut({ owner: input.solanaOwner, usd: input.usd, bps: railBps(speed), lane: `rail-${speed}` });
   const account = await baseAccount();
   let have = await baseUsdc(account);
   if (have + 0.02 < input.usd) {
@@ -124,7 +140,7 @@ export async function sendToPerson(input: { usd: number; platform: string; payee
       throw new Error(`${settled ? `${settled} ` : ""}${route.tool} is still moving $${route.toUi.toFixed(2)} to Base. Press pay again. Nothing has been sent to them.`);
     }
   }
-  const sold = await cashOut({ usd: input.usd, platform: input.platform, payee: input.payee, currency: input.currency });
+  const sold = await cashOut({ usd: input.usd, platform: input.platform, payee: input.payee, currency: input.currency, premiumBps: input.premiumBps });
   return sold;
 }
 
@@ -139,4 +155,14 @@ export async function takeBack(depositId: string): Promise<string> {
     if (isPeerError(error)) throw new Error(error.remediation || error.message);
     throw error;
   }
+}
+
+/** Chains Peer can pull USDC from before the buyer pays the app. */
+export async function peerChains(): Promise<string[]> {
+  const { createPeer } = await import("@zkp2p/sdk");
+  const peer = createPeer({ environment: "production" });
+  const caps = await peer.sell.sourceCapabilities();
+  return caps.chains
+    .filter((row) => !row.disabled && row.depositEnabled && row.tokens.some((token) => token.symbol === "USDC"))
+    .map((row) => row.displayName || row.name);
 }

@@ -19,9 +19,11 @@ export function DeskStatus({ owner, usdc, sol }: { owner?: string; usdc?: number
     sync();
     window.addEventListener("online", sync);
     window.addEventListener("offline", sync);
+    window.addEventListener("senda-cap", sync);
     return () => {
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
+      window.removeEventListener("senda-cap", sync);
     };
   }, []);
 

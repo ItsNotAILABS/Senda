@@ -1,8 +1,8 @@
 /** Public series list. Ticket secrets are not a field. Remaining is read from balances, not saved. */
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { readHost, writeHost } from "@/lib/host-dir";
 
 export type SeriesRow = {
   name: string;
@@ -13,12 +13,12 @@ export type SeriesRow = {
   at: number;
 };
 
-const FILE = "data/series.json";
-
 async function load(): Promise<SeriesRow[]> {
+  const raw = await readHost("series.json");
+  if (!raw) return [];
   try {
-    const raw = JSON.parse(await readFile(FILE, "utf8")) as SeriesRow[];
-    return Array.isArray(raw) ? raw : [];
+    const rows = JSON.parse(raw) as SeriesRow[];
+    return Array.isArray(rows) ? rows : [];
   } catch {
     return [];
   }
@@ -39,8 +39,7 @@ export const saveSeries = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const rows = await load();
     const next: SeriesRow = { ...data, at: Date.now() };
-    await mkdir("data", { recursive: true });
-    await writeFile(FILE, JSON.stringify([next, ...rows.filter((row) => row.signature !== data.signature)].slice(0, 40)));
+    await writeHost("series.json", JSON.stringify([next, ...rows.filter((row) => row.signature !== data.signature)].slice(0, 40)));
     return { ok: true as const };
   });
 

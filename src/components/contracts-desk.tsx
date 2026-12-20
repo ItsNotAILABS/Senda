@@ -180,8 +180,8 @@ export function ContractsDesk({ names }: { names: HouseListing[] }) {
       {lane === "pair" ? <PairContracts owner={owner} connect={signer} /> : null}
       {lane === "option" ? (
       <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <div className="rounded-[22px] border border-white/10 bg-[#10131c] p-3">
-        <p className="px-2 font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Names</p>
+      <div className="bg-black p-1">
+        <p className="px-2 text-[13px] text-white/40">Names</p>
         <ul className="mt-2 max-h-[32rem] space-y-1 overflow-y-auto">
           {book.map((n) => (
             <li key={n.id}>

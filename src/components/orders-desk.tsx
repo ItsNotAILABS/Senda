@@ -18,6 +18,7 @@ export function OrdersDesk() {
   const [rows, setRows] = useState<RestingOrder[]>([]);
   const [busy, setBusy] = useState(false);
   const [mark, setMark] = useState(0);
+  const [life, setLife] = useState("86400");
 
   useEffect(() => {
     loadCoins()
@@ -66,11 +67,13 @@ export function OrdersDesk() {
       const decimals = await mintDecimals(mint);
       const tokens = BigInt(Math.max(1, Math.floor((size / price) * 10 ** decimals)));
       const usdc = String(Math.round(size * 1_000_000));
-      const done = await placeLimit(
-        side === "buy"
+      const ttl = Number(life);
+      const done = await placeLimit({
+        ...(side === "buy"
           ? { maker: who, inputMint: USDC, outputMint: mint, makingAmount: usdc, takingAmount: tokens.toString() }
-          : { maker: who, inputMint: mint, outputMint: USDC, makingAmount: tokens.toString(), takingAmount: usdc },
-      );
+          : { maker: who, inputMint: mint, outputMint: USDC, makingAmount: tokens.toString(), takingAmount: usdc }),
+        ...(ttl > 0 ? { expiredAt: Math.floor(Date.now() / 1000) + ttl } : {}),
+      });
       toast.success(`Limit resting. ${done.signature.slice(0, 8)}…`);
       await refresh(who);
     } catch (e) {
@@ -85,7 +88,7 @@ export function OrdersDesk() {
       <p className="font-mono text-[10px] tracking-[0.16em] text-white/40 uppercase">Orders</p>
       <h1 className="text-3xl tracking-tight">A limit, not a market.</h1>
       <p className="text-sm leading-relaxed text-white/50">
-        Jupiter rests it until the market trades through. This page does not chase the price and it does not invent a fill.
+        Jupiter rests it until the market trades through, or until the expiry. A market buy is 0.10%. A resting buy is 0.05% when the fill pays USDC. Selling to USDC is free. This page does not chase the price and it does not invent a fill.
       </p>
       <p className={`text-sm ${read.state === "through" ? "text-accent" : "text-white/55"}`}>{read.line}</p>
       <label className="block text-xs text-white/45">
@@ -106,6 +109,16 @@ export function OrdersDesk() {
           <input value={usd} onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 font-mono text-sm outline-none" />
         </label>
       </div>
+      <label className="block text-xs text-white/45">
+        Expiry
+        <select value={life} onChange={(e) => setLife(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm outline-none">
+          <option value="3600">1 hour</option>
+          <option value="14400">4 hours</option>
+          <option value="86400">1 day</option>
+          <option value="604800">7 days</option>
+          <option value="0">Until cancelled</option>
+        </select>
+      </label>
       <button type="button" disabled={busy} onClick={() => void sign()} className="h-12 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40">
         {busy ? "Waiting on Phantom" : "Sign the limit"}
       </button>

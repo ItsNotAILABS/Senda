@@ -43,18 +43,18 @@ export function PrintTape({ mint, symbol, size = 5 }: { mint: string; symbol: st
   const [rest, setRest] = useState<{ side: "buy" | "sell"; price: number } | null>(null);
 
   useEffect(() => {
-    if (!mint) return;
+    if (!mint || mint.length < 32) return;
     let live = true;
     const pull = () => {
       loadPrints({ data: { mint } })
         .then((next) => {
-          if (!live) return;
+          if (!live || !next?.bids || !next.asks || !next.prints) return;
           setBook((cur) => (next.bids.length || next.asks.length || next.prints.length || !cur ? next : cur));
         })
         .catch(() => undefined);
     };
     pull();
-    const id = window.setInterval(pull, 1_500);
+    const id = window.setInterval(pull, 8_000);
     return () => {
       live = false;
       window.clearInterval(id);

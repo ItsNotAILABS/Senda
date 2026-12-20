@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { solscanTx } from "@/lib/chain-book";
+import { showReceipt } from "@/lib/trade-log";
 import { buildActivity, parseRecovery, recipientsOf, recoveryFile, searchActivity, type ActivityRow } from "@/lib/activity";
 import { WalletLedger } from "@/components/wallet-ledger";
 import { readChain, pickOwner, rpc } from "@/lib/phantom";
@@ -171,9 +173,30 @@ export function ActivityDesk() {
         <ul className="mt-3 space-y-2">
           {rows.slice(0, 30).map((row: ActivityRow) => (
             <li key={row.id} className="rounded-2xl glass px-3 py-3">
-              <p className="text-sm font-semibold">{row.kind} · {row.asset} · {row.amount || "—"}</p>
-              <p className="mt-1 text-xs text-white/55">{row.status}{row.destination ? ` · ${short(row.destination)}` : ""}</p>
-              <a className="mt-1 inline-block font-mono text-[11px] text-white/45 underline" href={`https://solscan.io/tx/${row.signature}`} target="_blank" rel="noreferrer">{row.signature.slice(0, 8)}…</a>
+              <button
+                type="button"
+                onClick={() =>
+                  showReceipt({
+                    at: row.at,
+                    symbol: row.asset,
+                    side: row.kind === "send" ? "send" : "buy",
+                    usd: Number(row.amount) || 0,
+                    mint: row.destination,
+                    signature: row.signature,
+                    title: `${row.kind === "send" ? "Sent" : "Swapped"} ${row.asset}`,
+                    paidAsset: row.asset,
+                    to: row.destination,
+                  })
+                }
+                className="w-full text-left"
+              >
+                <p className="text-sm font-semibold">{row.kind} · {row.asset} · {row.amount || "—"}</p>
+                <p className="mt-1 text-xs text-white/55">{row.status}{row.destination ? ` · ${short(row.destination)}` : ""}</p>
+                <span className="mt-1 inline-block text-[11px] font-semibold text-[#d6ff4a]">Open receipt</span>
+              </button>
+              <a href={solscanTx(row.signature)} target="_blank" rel="noreferrer" className="mt-1 block truncate font-mono text-[11px] text-white/70 underline">
+                {solscanTx(row.signature)}
+              </a>
             </li>
           ))}
           {owner && rows.length === 0 ? <li className="text-sm text-white/45">Nothing recorded for that search.</li> : null}

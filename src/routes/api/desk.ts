@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { cachedJson } from "@/lib/net-cache";
 import { SENDA_MODELS } from "@/lib/model-lane";
 
-type Trend = { id: string; symbol: string; name: string; price: number; change: number; icon: string; mcap: number };
+type Trend = { id: string; symbol: string; name: string; price: number; change: number; icon: string; mcap: number; liq: number; volume: number };
 
 async function trending(): Promise<Trend[]> {
   const urls = [
@@ -11,16 +10,21 @@ async function trending(): Promise<Trend[]> {
   ];
   for (const url of urls) {
     try {
-      const r = await cachedJson(url, 20_000);
-      if (!r.ok || !Array.isArray(r.body)) continue;
+      const r = await fetch(url, {
+        headers: { accept: "application/json", "user-agent": "Senda" },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!r.ok) continue;
+      const body = await r.json();
+      if (!Array.isArray(body)) continue;
       const rows: Trend[] = [];
-      for (const raw of r.body) {
-        const row = raw as { id?: string; symbol?: string; name?: string; icon?: string; usdPrice?: number; mcap?: number; stats24h?: { priceChange?: number } };
+      for (const raw of body) {
+        const row = raw as { id?: string; symbol?: string; name?: string; icon?: string; usdPrice?: number; mcap?: number; liquidity?: number; stats24h?: { priceChange?: number; buyVolume?: number; sellVolume?: number } };
         const price = Number(row.usdPrice) || 0;
         const change = Number(row.stats24h?.priceChange) || 0;
-        if (!row.id || !row.symbol || !(price > 0)) continue;
+        const liq = Number(row.liquidity) || 0;
+        if (!row.id || !row.symbol || !(price > 0) || !(liq > 0)) continue;
         if (row.symbol.length < 2 || row.symbol.length > 10) continue;
-        if (Math.abs(change) > 80) continue;
         rows.push({
           id: row.id,
           symbol: row.symbol,
@@ -29,6 +33,8 @@ async function trending(): Promise<Trend[]> {
           change,
           icon: row.icon || "",
           mcap: Number(row.mcap) || 0,
+          liq,
+          volume: Number(row.stats24h?.buyVolume || 0) + Number(row.stats24h?.sellVolume || 0),
         });
         if (rows.length === 16) break;
       }
@@ -39,6 +45,8 @@ async function trending(): Promise<Trend[]> {
   }
   return [];
 }
+
+let lastTrend: Trend[] = [];
 
 export const Route = createFileRoute("/api/desk")({
   server: {
@@ -52,8 +60,9 @@ export const Route = createFileRoute("/api/desk")({
           });
         }
         if (op === "trending") {
-          const rows = await trending();
-          return Response.json({ signs: false, rows });
+          const fresh = await trending();
+          if (fresh.length) lastTrend = fresh;
+          return Response.json({ signs: false, rows: fresh.length ? fresh : lastTrend });
         }
         return Response.json({ error: "Use op=trending or op=models.", signs: false }, { status: 400 });
       },

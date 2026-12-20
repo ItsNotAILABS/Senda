@@ -2,6 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { cachedJson } from "@/lib/net-cache";
+import { pullMarket } from "@/lib/market-engine";
 
 export type LiveCoin = {
   id: string;
@@ -13,11 +14,19 @@ export type LiveCoin = {
   decimals: number;
   /** Pool liquidity in USD, when Jupiter sent it. */
   liq?: number;
+  /** Jupiter 24h buy volume plus sell volume. */
+  volume?: number;
 };
 
 const URL = "https://lite-api.jup.ag/tokens/v2/toptraded/24h?limit=100";
 
 export const loadCoins = createServerFn({ method: "GET" }).handler(async (): Promise<LiveCoin[]> => {
+  try {
+    const tape = await pullMarket();
+    if (tape.coins.length) return tape.coins;
+  } catch {
+    /* the direct Jupiter read is still the tape */
+  }
   const r = await cachedJson(URL, 12_000);
   if (!r.ok || !Array.isArray(r.body)) throw new Error("The coin tape did not come back.");
   const rows: LiveCoin[] = [];
@@ -43,6 +52,7 @@ export const loadCoins = createServerFn({ method: "GET" }).handler(async (): Pro
       icon: row.icon || "",
       decimals: Number.isFinite(Number(row.decimals)) ? Number(row.decimals) : 6,
       liq: Number(row.liquidity) || 0,
+      volume: Number(row.stats24h?.buyVolume || 0) + Number(row.stats24h?.sellVolume || 0),
     });
   }
   return rows;
@@ -65,6 +75,12 @@ const WIDE = [
 
 /** Jupiter's own books, not the short house list. Deduped. Prices are Jupiter's. */
 export const loadWide = createServerFn({ method: "GET" }).handler(async (): Promise<WideRow[]> => {
+  try {
+    const tape = await pullMarket();
+    if (tape.wide.length) return tape.wide;
+  } catch {
+    /* the three books still load on their own */
+  }
   const batches = await Promise.all(
     WIDE.map(async ([venue, url]) => {
       const r = await cachedJson(url, 12_000);

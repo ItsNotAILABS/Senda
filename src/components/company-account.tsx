@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { ArrowUp } from "lucide-react";
 import { toast } from "sonner";
 import { WalletPicker } from "@/components/wallet-picker";
 import { CardUse } from "@/components/card-use";
+import { CashWithdraw } from "@/components/cash-withdraw";
 import { PairHoldings } from "@/components/pair-bundle";
 import { PrivateCover, useCover } from "@/components/private-cover";
 import { payReference, transferRequest } from "@/lib/solana-pay";
@@ -32,6 +34,7 @@ export function CompanyAccount({ compact = false, catalog = true }: { compact?: 
   const [pay, setPay] = useState("");
   const [tick, setTick] = useState(0);
   const [worth, setWorth] = useState<Picture | null>(null);
+  const [cashOut, setCashOut] = useState(false);
   useEffect(() => onTrades(() => setTick((n) => n + 1)), []);
 
   useEffect(() => {
@@ -194,6 +197,16 @@ export function CompanyAccount({ compact = false, catalog = true }: { compact?: 
         ) : null}
       </div>
       {err ? <p className="mt-2 text-sm text-down">{err}</p> : null}
+      <button type="button" onClick={() => setCashOut(true)} className="mt-4 flex items-center gap-3" aria-label="Withdraw">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full border-2 border-[#e6c15a] text-[#e6c15a] shadow-[0_0_18px_rgba(230,193,90,0.55)]">
+          <ArrowUp className="size-5" strokeWidth={2.5} />
+        </span>
+        <span className="text-left">
+          <span className="block text-sm font-semibold text-[#e6c15a]">Withdraw</span>
+          <span className="block text-xs text-white/50">MoneyGram cash, or Western Union’s USDPT</span>
+        </span>
+      </button>
+      {cashOut ? <CashWithdraw owner={owner} onClose={() => setCashOut(false)} /> : null}
       <PrivateCover askKey />
       {!cover && chain && chain.tokens.filter((t) => t.symbol !== "USDC").length ? (
         <ul className="mt-3 flex gap-2 overflow-x-auto">

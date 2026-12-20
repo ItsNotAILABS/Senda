@@ -1,5 +1,5 @@
 /** Senda's router.
- * Venues (Jupiter, Raydium, DFlow, Jupiter Ultra) are asked for the same pair.
+ * Venues (Jupiter, Raydium, DFlow, Jupiter Ultra, and a launch curve or pool when the coin has one) are asked for the same pair.
  * The router keeps the quote that returns the most tokens.
  * A venue may build the swap instructions. It does not set the priority.
  * Jupiter is asked for a skeleton with priority 0. Senda overwrites the compute budget before the wallet opens.

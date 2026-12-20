@@ -6,5 +6,11 @@ import { routeTree } from "./routeTree.gen";
 installSendBuffer();
 
 export function getRouter() {
-  return createRouter({ routeTree, defaultErrorComponent: AppErrorComponent });
+  return createRouter({
+    routeTree,
+    defaultErrorComponent: AppErrorComponent,
+    defaultPreload: "intent",
+    defaultPreloadDelay: 0,
+    defaultPendingMs: 60_000,
+  });
 }

@@ -1,4 +1,4 @@
-/** A strategy picks one size. It does not sign. */
+import { rankBook } from "@/lib/book-strategies";
 
 export type Print = { symbol: string; mint: string; last: number; premium: number | null; liquidity: number };
 
@@ -25,25 +25,19 @@ export type HostedService = {
 
 const KEY = "senda.services.v1";
 
+/** A strategy picks one size. It does not sign. The rank is the same one the book uses. */
 export function planTrade(book: Print[], strategy: "discount" | "premium", maxUsd: number, cap: number): TradePlan | { ok: false; line: string } {
-  const live = book.filter((row) => row.mint.length >= 32 && row.last > 0 && row.premium != null);
-  const pool = strategy === "discount" ? live.filter((row) => (row.premium ?? 0) <= -0.02) : live.filter((row) => (row.premium ?? 0) >= 0.02);
-  const ranked = [...pool].sort((a, b) => (strategy === "discount" ? (a.premium ?? 0) - (b.premium ?? 0) : (b.premium ?? 0) - (a.premium ?? 0)));
-  const pick = ranked[0];
-  if (!pick || pick.premium == null) return { ok: false, line: strategy === "discount" ? "Nothing is 2% under its mark." : "Nothing is 2% over its mark." };
-  const room = pick.liquidity > 0 ? Math.floor(pick.liquidity * 0.02 * 100) / 100 : maxUsd;
-  const usd = Math.min(maxUsd, cap, room);
+  const ranked = rankBook(
+    book.map((row) => ({ symbol: row.symbol, mint: row.mint, last: row.last, premium: row.premium, liquidity: row.liquidity, change24h: null })),
+    Math.min(maxUsd, cap),
+  );
+  const pick = ranked.find((row) => (strategy === "discount" ? row.side === "buy" : row.side === "sell"));
+  if (!pick) {
+    return { ok: false, line: strategy === "discount" ? "Nothing is 2% under its mark in a pool that can take the clip." : "Nothing is 2% over its mark in a pool that can take the clip." };
+  }
+  const usd = Math.min(pick.usd, maxUsd, cap);
   if (!(usd >= 1)) return { ok: false, line: `${pick.symbol} is too thin for $1.` };
-  const gap = `${pick.premium >= 0 ? "+" : ""}${(pick.premium * 100).toFixed(1)}%`;
-  return {
-    ok: true,
-    kind: "trade",
-    symbol: pick.symbol,
-    mint: pick.mint,
-    side: strategy === "discount" ? "buy" : "sell",
-    usd,
-    why: `${pick.symbol} is ${gap} versus the mark. Size $${usd}, inside the cap and inside 2% of the pool.`,
-  };
+  return { ok: true, kind: "trade", symbol: pick.symbol, mint: pick.mint, side: pick.side, usd, why: pick.line };
 }
 
 export function serviceMemo(name: string, strategy: "discount" | "premium", repo: string): string {

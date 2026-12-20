@@ -1,4 +1,5 @@
 import { finishGrant, listBlobs, openNonce, putBlob } from "@/lib/sealed-store";
+import { deskOwner, scopedKey, slotKind } from "@/lib/desk-bind";
 
 /**
  * The wallet is the account. What the desk remembers is ciphertext.
@@ -33,8 +34,38 @@ const native =
       };
 
 function own(key: string): boolean {
-  if (PLAIN.has(key)) return false;
+  if (PLAIN.has(key) || key.endsWith(".claim")) return false;
   return key.startsWith("senda.") || key.startsWith("the-pit.");
+}
+
+function claimLegacy(base: string, slot: string) {
+  if (rawGet(slot) != null) return;
+  const owner = deskOwner();
+  if (!owner) return;
+  const claimKey = `${base}.claim`;
+  const claim = rawGet(claimKey);
+  if (claim && claim !== owner) return;
+  const legacy = rawGet(base);
+  if (legacy == null) return;
+  rawSet(claimKey, owner);
+  rawSet(slot, legacy);
+  rawRemove(base);
+}
+
+function readSlot(slot: string): string | null {
+  if (!own(slot)) return rawGet(slot);
+  if (aes) {
+    if (open.has(slot)) return open.get(slot) ?? null;
+    const stored = rawGet(slot);
+    if (!stored || stored.startsWith(MARK)) return null;
+    open.set(slot, stored);
+    void writeCipher(slot, stored);
+    return stored;
+  }
+  if (pending.has(slot)) return pending.get(slot) ?? null;
+  const stored = rawGet(slot);
+  if (!stored || stored.startsWith(MARK)) return null;
+  return stored;
 }
 
 function rawGet(key: string): string | null {
@@ -145,36 +176,38 @@ function install() {
   installed = true;
   const store = Storage.prototype;
   store.getItem = function (key: string) {
-    if (!own(key)) return rawGet(key);
-    if (aes) return open.has(key) ? (open.get(key) ?? null) : null;
-    if (pending.has(key)) return pending.get(key) ?? null;
-    const stored = rawGet(key);
-    if (!stored || stored.startsWith(MARK)) return null;
-    return stored;
+    const slot = scopedKey(key);
+    if (slot == null) return null;
+    if (slot !== key) claimLegacy(key, slot);
+    return readSlot(slot);
   };
   store.setItem = function (key: string, value: string) {
-    if (!own(key)) {
-      rawSet(key, value);
+    const slot = scopedKey(key);
+    if (slot == null) return;
+    if (!own(slot)) {
+      rawSet(slot, value);
       return;
     }
     if (!aes) {
-      pending.set(key, value);
-      const stored = rawGet(key);
-      if (!stored || !stored.startsWith(MARK)) rawSet(key, value);
+      pending.set(slot, value);
+      const stored = rawGet(slot);
+      if (!stored || !stored.startsWith(MARK)) rawSet(slot, value);
       return;
     }
-    pending.delete(key);
-    open.set(key, value);
-    void writeCipher(key, value);
+    pending.delete(slot);
+    open.set(slot, value);
+    void writeCipher(slot, value);
   };
   store.removeItem = function (key: string) {
-    if (!own(key)) {
-      rawRemove(key);
+    const slot = scopedKey(key);
+    if (slot == null) return;
+    if (!own(slot)) {
+      rawRemove(slot);
       return;
     }
-    open.delete(key);
-    pending.delete(key);
-    rawRemove(key);
+    open.delete(slot);
+    pending.delete(slot);
+    rawRemove(slot);
   };
 }
 
@@ -193,12 +226,22 @@ export function lockSeal() {
 }
 
 async function absorb() {
-  const keys: string[] = [];
+  const mine: string[] = [];
+  const legacy: string[] = [];
   for (let i = 0; i < localStorage.length; i += 1) {
     const key = localStorage.key(i);
-    if (key && own(key)) keys.push(key);
+    if (!key) continue;
+    const kind = slotKind(key);
+    if (kind === "mine") mine.push(key);
+    else if (kind === "legacy") legacy.push(key);
   }
-  for (const key of keys) {
+  for (const key of legacy) {
+    const slot = scopedKey(key);
+    if (!slot || slot === key) continue;
+    claimLegacy(key, slot);
+    mine.push(slot);
+  }
+  for (const key of mine) {
     const stored = rawGet(key);
     if (!stored) continue;
     if (stored.startsWith(MARK)) {

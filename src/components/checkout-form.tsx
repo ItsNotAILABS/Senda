@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { stripePublishable } from "@/lib/stripe-pub";
+import { recordCard } from "@/lib/money/card-book";
 
 const appearance = {
   theme: "stripe",
@@ -72,8 +73,10 @@ export function CheckoutForm() {
           const res = await fetch(`/api/checkout-status?id=${encodeURIComponent(sessionId)}`);
           const json = (await res.json()) as { paid?: boolean; amount?: number | null; error?: string };
           if (!live) return;
-          if (json.paid && json.amount) setPaid(`Stripe marked $${(json.amount / 100).toFixed(2)} paid. No USDC was sent.`);
-          else setPaid(json.error || "Submitted to Stripe. The payment is not marked paid yet. No USDC was sent.");
+          if (json.paid && json.amount) {
+            await recordCard({ data: { session: sessionId } });
+            setPaid(`Stripe marked $${(json.amount / 100).toFixed(2)} paid. That money is in Senda's Stripe. No USDC was sent.`);
+          } else setPaid(json.error || "Submitted to Stripe. The payment is not marked paid yet. No USDC was sent.");
         } catch (error) {
           if (live) setPaid(error instanceof Error ? error.message : "Stripe did not confirm.");
         }

@@ -185,3 +185,57 @@ export const searchTape = createServerFn({ method: "GET" })
     if (rows.length < 40) await fillSearch(data.q, seen, rows);
     return rows.slice(0, 40);
   });
+
+/** Last price, 24h move, traded volume, and pool liquidity. One Jupiter record. Not two books glued together. */
+export type Mover = {
+  mint: string;
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  volume: number;
+  liquidity: number;
+  icon: string;
+};
+
+const STABLE = new Set(["USDC", "USDT", "USD1", "PYUSD", "USDS", "EURC", "USDG", "CASH"]);
+
+function boardRow(row: RawToken): Mover | null {
+  const mint = row.id || "";
+  const symbol = (row.symbol || "").trim();
+  const price = Number(row.usdPrice) || 0;
+  const change = Number(row.stats24h?.priceChange) || 0;
+  const volume = Number(row.stats24h?.buyVolume || 0) + Number(row.stats24h?.sellVolume || 0);
+  const liquidity = Number(row.liquidity) || 0;
+  if (mint.length < 32 || !symbol || symbol.length > 10 || /\s/.test(symbol) || STABLE.has(symbol.toUpperCase())) return null;
+  if (!(price > 0) || change === 0 || liquidity < 100_000 || volume < 50_000) return null;
+  return { mint, symbol, name: row.name || symbol, price, change, volume, liquidity, icon: row.icon || "" };
+}
+
+let lastMovers: { at: number; gain: Mover[]; lose: Mover[] } | null = null;
+
+/** Gainers and losers from what Jupiter actually traded in the last day. */
+export const loadMovers = createServerFn({ method: "GET" }).handler(async (): Promise<{ gain: Mover[]; lose: Mover[] }> => {
+  if (lastMovers && Date.now() - lastMovers.at < 20_000) return { gain: lastMovers.gain, lose: lastMovers.lose };
+  try {
+    const r = await fetch("https://lite-api.jup.ag/tokens/v2/toptraded/24h?limit=100", {
+      headers: { accept: "application/json", "user-agent": "Senda" },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!r.ok) return lastMovers ? { gain: lastMovers.gain, lose: lastMovers.lose } : { gain: [], lose: [] };
+    const seen = new Set<string>();
+    const rows: Mover[] = [];
+    for (const raw of rowsOf(await r.json())) {
+      const row = boardRow(raw);
+      if (!row || seen.has(row.mint)) continue;
+      seen.add(row.mint);
+      rows.push(row);
+    }
+    const gain = rows.filter((row) => row.change > 0).sort((a, b) => b.change - a.change).slice(0, 4);
+    const lose = rows.filter((row) => row.change < 0).sort((a, b) => a.change - b.change).slice(0, 4);
+    if (gain.length || lose.length) lastMovers = { at: Date.now(), gain, lose };
+    return lastMovers ? { gain: lastMovers.gain, lose: lastMovers.lose } : { gain, lose };
+  } catch {
+    return lastMovers ? { gain: lastMovers.gain, lose: lastMovers.lose } : { gain: [], lose: [] };
+  }
+});

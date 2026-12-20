@@ -3,23 +3,12 @@ import { toast } from "sonner";
 import { messagingKey, publishKey, publishedKey, readMail, sendMail, type Mail } from "@/lib/chain-mail";
 import { connectPhantom, readChain, type ChainWallet } from "@/lib/phantom";
 import { askDesk } from "@/lib/agent-talk";
-import { askLocal } from "@/lib/local-model";
 import { readModel } from "@/lib/model-lane";
-import { listWorkers, type Worker } from "@/lib/agent-workspace";
 import { spendCap } from "@/lib/spend-cap";
+import { parsePay, signPay, type PayBag } from "@/lib/agent-pay";
 
 const BLOCK = "senda.chat.block";
 const TERMS = "senda.mail.terms";
-const AGENT_BOX = "senda.msg.agent.v1";
-
-type Line = { id: string; role: "you" | "agent"; text: string; at: number };
-type Face = { id: string; name: string; purpose: string };
-
-const HOUSE: Face[] = [
-  { id: "desk", name: "Desk", purpose: "The money desk. Reads a name, queues a trade under the cap, and does not sign." },
-  { id: "forge", name: "Forge", purpose: "Builds the thing they described. Says what it will and will not do." },
-  { id: "radar", name: "Radar", purpose: "Watches the book and says what moved. Does not trade." },
-];
 
 function short(addr: string) {
   return `${addr.slice(0, 4)}…${addr.slice(-4)}`;
@@ -30,10 +19,6 @@ function when(at: number | null) {
   return new Date(at * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-function clock(at: number) {
-  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-}
-
 function blocked(): string[] {
   try {
     const rows = JSON.parse(window.localStorage.getItem(BLOCK) || "[]") as string[];
@@ -41,21 +26,6 @@ function blocked(): string[] {
   } catch {
     return [];
   }
-}
-
-function agentBook(): Record<string, Line[]> {
-  try {
-    const rows = JSON.parse(window.localStorage.getItem(AGENT_BOX) || "{}") as Record<string, Line[]>;
-    return rows && typeof rows === "object" ? rows : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveAgent(id: string, rows: Line[]) {
-  const book = agentBook();
-  book[id] = rows.slice(-40);
-  window.localStorage.setItem(AGENT_BOX, JSON.stringify(book));
 }
 
 export function AccountPlate({ owner }: { owner: string }) {
@@ -108,7 +78,6 @@ export function WalletChat({ owner }: { owner: string }) {
   const [secret, setSecret] = useState<Uint8Array | null>(null);
   const [mine, setMine] = useState<Uint8Array | null>(null);
   const [peer, setPeer] = useState("");
-  const [agentId, setAgentId] = useState("");
   const [find, setFind] = useState("");
   const [draft, setDraft] = useState("");
   const [composing, setComposing] = useState(false);
@@ -118,19 +87,38 @@ export function WalletChat({ owner }: { owner: string }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [blocks, setBlocks] = useState<string[]>([]);
-  const [workers, setWorkers] = useState<Worker[]>([]);
-  const [talk, setTalk] = useState<Record<string, Line[]>>({});
+  const [cash, setCash] = useState("5");
+  const [asset, setAsset] = useState("USDC");
+  const [bag, setBag] = useState<PayBag[]>([]);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setBlocks(blocked());
-    setWorkers(listWorkers());
-    setTalk(agentBook());
     try {
       setReady(window.sessionStorage.getItem(TERMS) === owner);
     } catch {
       setReady(false);
     }
+    if (!owner) return;
+    let live = true;
+    readChain(owner)
+      .then((row) => {
+        if (!live) return;
+        setBag([
+          { symbol: "SOL", mint: "So11111111111111111111111111111111111111112", decimals: 9, ui: row.sol, last: null },
+          ...row.tokens.map((token) => ({
+            symbol: token.symbol || "SPL",
+            mint: token.mint,
+            decimals: token.decimals,
+            ui: token.ui,
+            last: token.symbol === "USDC" || token.symbol === "USDT" ? 1 : null,
+          })),
+        ]);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [owner]);
 
   useEffect(() => {
@@ -166,20 +154,13 @@ export function WalletChat({ owner }: { owner: string }) {
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [peer, agentId, rows, talk, asking]);
+  }, [peer, rows, asking]);
 
-  const faces: Face[] = [
-    ...HOUSE,
-    ...workers.map((row) => ({ id: row.id, name: row.name, purpose: row.purpose || "An agent on this desk." })),
-  ];
   const q = find.trim().toLowerCase();
-  const shownFaces = faces.filter((row) => !q || `${row.name} ${row.purpose}`.toLowerCase().includes(q));
   const peers = [...new Set(rows.map((row) => (row.from === owner ? row.to : row.from)))].filter((addr) => addr && addr !== owner && !blocks.includes(addr) && (!q || addr.toLowerCase().includes(q)));
   const who = peer.trim();
   const thread = who ? rows.filter((row) => (row.from === who && row.to === owner) || (row.from === owner && row.to === who)) : [];
   const hidden = blocks.includes(who);
-  const face = faces.find((row) => row.id === agentId) ?? null;
-  const lines = face ? talk[face.id] ?? [] : [];
   const unlocked = Boolean(ready && secret && mine);
 
   async function agree() {
@@ -219,46 +200,50 @@ export function WalletChat({ owner }: { owner: string }) {
     }
   }
 
-  async function tellAgent() {
-    if (!face) return;
+  async function tellThem() {
+    if (!secret || !mine || !their || asking) return;
     const body = text.trim();
-    if (!body || asking) return;
-    const now = Date.now();
-    const prior = [...(talk[face.id] ?? []), { id: `${now}-you`, role: "you" as const, text: body, at: now }];
-    setTalk((cur) => ({ ...cur, [face.id]: prior }));
-    saveAgent(face.id, prior);
-    setText("");
+    if (!body) return toast.error("Write what the agent should tell them.");
+    if (!who || blocks.includes(who)) return;
     setAsking(true);
     try {
       const lane = readModel();
-      if (lane.provider === "local") {
-        const words = await askLocal(lane.model, `You are ${face.name}. ${face.purpose} ${body}`);
-        const next = [...prior, { id: `${now}-agent`, role: "agent" as const, text: words, at: Date.now() }];
-        setTalk((cur) => ({ ...cur, [face.id]: next }));
-        saveAgent(face.id, next);
-        return;
-      }
       const answer = await askDesk({
         data: {
-          text: `You are ${face.name}. ${face.purpose} Reply as that person, in a short message. The user said: ${body}`,
+          text: `Write one short message this person can read. No trade ticket. No address. They said: ${body}`,
           cap: spendCap(),
           book: [],
-          agents: faces.slice(0, 8).map((row) => ({ name: row.name, purpose: row.purpose.slice(0, 180) })),
-          history: prior.slice(-8, -1).map((row) => ({ role: row.role === "you" ? "user" as const : "assistant" as const, text: row.text.slice(0, 800) })),
+          agents: [],
+          history: [],
+          lane: lane.provider === "own" ? lane : { provider: "senda", model: lane.model },
         },
       });
-      const next = [
-        ...prior,
-        { id: `${now}-agent`, role: "agent" as const, text: answer.ok ? answer.text : answer.error, at: Date.now() },
-      ];
-      setTalk((cur) => ({ ...cur, [face.id]: next }));
-      saveAgent(face.id, next);
+      const written = answer.ok ? answer.text.trim() : body;
+      const signature = await sendMail({ owner, to: who, text: written, secret, mine, theirPublic: their });
+      setText("");
+      setRows((cur) => [...cur, { signature, from: owner, to: who, text: written, at: Math.floor(Date.now() / 1000), sealed: false }]);
+      toast.success("Sent. The agent wrote it. Your key sealed it.");
     } catch (error) {
-      const next = [...prior, { id: `${now}-miss`, role: "agent" as const, text: error instanceof Error ? error.message : "I didn't get that out.", at: Date.now() }];
-      setTalk((cur) => ({ ...cur, [face.id]: next }));
-      saveAgent(face.id, next);
+      toast.error(error instanceof Error ? error.message : "The agent did not send it.");
     } finally {
       setAsking(false);
+    }
+  }
+
+  async function sendCash() {
+    if (!who || who.length < 32) return;
+    const typed = text.trim();
+    const sentence = /\b(send|pay|transfer)\b/i.test(typed) ? typed : `send ${cash || "0"} ${asset} to them`;
+    const pay = parsePay(sentence, { them: who, bag, cap: spendCap() });
+    if (!pay || "error" in pay) return toast.error(pay && "error" in pay ? pay.error : "Name the asset and the amount.");
+    setBusy(true);
+    try {
+      const signature = await signPay(owner, pay);
+      toast.success(`Sent ${pay.amount} ${pay.symbol} from Phantom. ${signature.slice(0, 8)}…`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Phantom did not send.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -272,44 +257,13 @@ export function WalletChat({ owner }: { owner: string }) {
   function openAddress() {
     const next = draft.trim();
     if (!unlocked) {
-      toast.error("Unlock sealed messages first. Agents are already open.");
+      toast.error("Unlock sealed messages first.");
       return;
     }
     if (next.length < 32) return toast.error("That is not a Solana address.");
     setPeer(next);
-    setAgentId("");
     setComposing(false);
     setDraft("");
-  }
-
-  if (face) {
-    return (
-      <section className="msg-app flex min-h-[78vh] flex-col">
-        <header className="msg-bar flex items-center gap-3 px-3 py-3">
-          <button type="button" onClick={() => setAgentId("")} className="grid size-9 place-items-center rounded-full text-lg text-[#d6ff4a]" aria-label="Back">
-            ‹
-          </button>
-          <span className="msg-face msg-face-agent">{face.name.slice(0, 1)}</span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[17px] font-semibold">{face.name}</p>
-            <p className="text-[12px] text-[#d6ff4a]">Agent{asking ? " · writing" : ""}</p>
-          </div>
-        </header>
-        <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-4">
-          {lines.length === 0 ? <p className="mx-auto max-w-xs pt-8 text-center text-sm text-white/40">{face.purpose}</p> : null}
-          {lines.map((row) => (
-            <div key={row.id} className={`flex ${row.role === "you" ? "justify-end" : "justify-start"}`}>
-              <div className={row.role === "you" ? "msg-me" : "msg-them"}>
-                <p>{row.text}</p>
-                <p className="msg-time">{clock(row.at)}</p>
-              </div>
-            </div>
-          ))}
-          <div ref={end} />
-        </div>
-        <Composer value={text} setValue={setText} busy={asking} placeholder={`Message ${face.name}`} onSend={() => void tellAgent()} />
-      </section>
-    );
   }
 
   if (who) {
@@ -344,6 +298,16 @@ export function WalletChat({ owner }: { owner: string }) {
             : null}
           <div ref={end} />
         </div>
+        <div className="flex items-center gap-2 px-3 pt-2">
+          <select value={asset} onChange={(event) => setAsset(event.target.value)} aria-label="Asset" className="h-10 rounded-full border border-white/10 bg-black/40 px-3 text-xs">
+            {(bag.length ? bag : [{ symbol: "SOL" }, { symbol: "USDC" }]).map((row) => (
+              <option key={row.symbol} value={row.symbol}>{row.symbol}</option>
+            ))}
+          </select>
+          <input value={cash} onChange={(event) => setCash(event.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" aria-label="Amount" className="h-10 w-20 rounded-full border border-white/10 bg-black/40 px-3 font-mono text-sm" />
+          <button type="button" disabled={busy} onClick={() => void sendCash()} className="h-10 rounded-full bg-[#d6ff3a] px-3 text-xs font-semibold text-black disabled:opacity-40">Sign send</button>
+          <button type="button" disabled={asking || !their} onClick={() => void tellThem()} className="h-10 rounded-full border border-white/15 px-3 text-xs font-semibold disabled:opacity-40">{asking ? "Writing" : "Agent writes"}</button>
+        </div>
         <Composer value={text} setValue={setText} busy={busy || !their} placeholder={their ? "Sealed message" : "They have to agree first"} onSend={() => void send()} />
       </section>
     );
@@ -358,17 +322,8 @@ export function WalletChat({ owner }: { owner: string }) {
             {unlocked ? "New" : busy ? "Waiting" : ready ? "Unlock" : "Agree"}
           </button>
         </div>
-        <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Search" className="msg-search mt-3" />
+        <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Search an address" className="msg-search mt-3" />
       </header>
-      <div className="mt-3 flex gap-3 overflow-x-auto px-4 pb-2">
-        {shownFaces.map((row) => (
-          <button key={row.id} type="button" onClick={() => { setAgentId(row.id); setPeer(""); }} className="w-16 shrink-0 text-center">
-            <span className="msg-face msg-face-agent mx-auto">{row.name.slice(0, 1)}</span>
-            <span className="mt-1 block truncate text-[11px]">{row.name}</span>
-            <span className="msg-chip">Agent</span>
-          </button>
-        ))}
-      </div>
       {composing ? (
         <div className="mx-4 mt-2 flex gap-2">
           <input value={draft} onChange={(event) => setDraft(event.target.value.trim())} placeholder="Their Solana address" className="msg-search font-mono" />
@@ -376,24 +331,6 @@ export function WalletChat({ owner }: { owner: string }) {
         </div>
       ) : null}
       <ul className="mt-2">
-        {shownFaces.map((row) => {
-          const last = [...(talk[row.id] ?? [])].at(-1);
-          return (
-            <li key={row.id}>
-              <button type="button" onClick={() => setAgentId(row.id)} className="msg-row">
-                <span className="msg-face msg-face-agent">{row.name.slice(0, 1)}</span>
-                <span className="min-w-0 flex-1 text-left">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-[16px] font-semibold">{row.name}</span>
-                    <span className="msg-chip">Agent</span>
-                  </span>
-                  <span className="block truncate text-[13px] text-white/45">{last?.text || row.purpose}</span>
-                </span>
-                <span className="text-[11px] text-white/30">{last ? clock(last.at) : ""}</span>
-              </button>
-            </li>
-          );
-        })}
         {peers.map((addr) => {
           const last = [...rows].reverse().find((row) => row.from === addr || row.to === addr);
           return (
@@ -410,7 +347,8 @@ export function WalletChat({ owner }: { owner: string }) {
           );
         })}
       </ul>
-      {!unlocked ? <p className="px-4 pt-4 text-center text-xs text-white/35">Agents are open. A wallet thread stays sealed until you agree.</p> : null}
+      {peers.length === 0 ? <p className="px-4 pt-6 text-center text-sm text-white/40">People only. Agent talk stays in Agents. Open an address to seal a message, or have the agent send one.</p> : null}
+      {!unlocked ? <p className="px-4 pt-4 text-center text-xs text-white/35">A wallet thread stays sealed until you agree.</p> : null}
     </section>
   );
 }

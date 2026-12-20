@@ -5,9 +5,16 @@ export const Route = createFileRoute("/api/ramps")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const wallet = new URL(request.url).searchParams.get("wallet") || "";
-        const body = await rampsOrders(wallet);
-        return Response.json(body, { status: body.configured ? 200 : 200 });
+        try {
+          const wallet = new URL(request.url).searchParams.get("wallet") || "";
+          const body = await rampsOrders(wallet);
+          return Response.json(body);
+        } catch (error) {
+          return Response.json(
+            { configured: false, sandbox: false, orders: [], error: error instanceof Error ? error.message : "MoneyGram did not answer." },
+            { status: 200 },
+          );
+        }
       },
       POST: async ({ request }) => {
         let body: { op?: string; wallet?: string; id?: string; amount?: number; status?: string; mode?: string } = {};

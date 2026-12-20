@@ -5,9 +5,8 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { z } from "zod";
+import { engineError, pyPackage } from "@/lib/host-dir";
 import { cachedJson } from "@/lib/net-cache";
 
 /** Filled only after a deploy writes a real id. Null is not a program. */
@@ -81,8 +80,7 @@ type Payload = {
 };
 
 function pyRoot(): string | null {
-  const roots = [join(process.cwd(), "py"), "/workspace/py"];
-  return roots.find((dir) => existsSync(join(dir, "senda_baskets", "engine.py"))) ?? null;
+  return pyPackage("senda_baskets");
 }
 
 function runPython(payload: Payload): Promise<Omit<BasketQuote, "engine" | "program">> {
@@ -100,7 +98,7 @@ function runPython(payload: Payload): Promise<Omit<BasketQuote, "engine" | "prog
     }, 4000);
     child.on("error", (error) => {
       clearTimeout(timer);
-      reject(error);
+      reject(engineError(error, "no python"));
     });
     child.on("close", (code) => {
       clearTimeout(timer);

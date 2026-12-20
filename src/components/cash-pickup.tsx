@@ -27,7 +27,13 @@ export function CashPickup() {
 
   async function load(walletAddress = who || linked) {
     const res = await fetch(`/api/ramps?wallet=${encodeURIComponent(walletAddress)}`);
-    const body = (await res.json()) as { configured?: boolean; error?: string; orders?: Order[] };
+    const body = (await res.json().catch(() => ({}))) as { configured?: boolean; error?: string; message?: string; orders?: Order[] };
+    if (!res.ok) {
+      setConfigured(false);
+      setReason(body.error || body.message || "MoneyGram did not answer.");
+      setOrders(body.orders || []);
+      return;
+    }
     setConfigured(Boolean(body.configured));
     setReason(body.error || "");
     setOrders(body.orders || []);
@@ -52,7 +58,7 @@ export function CashPickup() {
     const origin = new URL(session.widgetUrl).origin;
     const frame = document.getElementById("ramps-frame") as HTMLIFrameElement | null;
     function onMessage(event: MessageEvent) {
-      if (event.origin !== origin) return;
+      if (!session || event.origin !== origin) return;
       const data = event.data as { type?: string; payload?: Record<string, unknown> };
       if (!data?.type || !frame?.contentWindow) return;
       const reply = (type: string, payload: unknown) => frame.contentWindow?.postMessage({ type, payload }, origin);
@@ -209,13 +215,33 @@ export function CashPickup() {
       {orders.length ? (
         <ul className="mt-3 space-y-2">
           {orders.map((row) => (
-            <li key={row.id} className="rounded-2xl bg-black/30 px-3 py-3">
+            <li key={row.id} className="rounded-2xl border border-white/10 bg-black/30 px-3 py-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold">{row.status === "paid_out" ? "Collected" : row.status === "completed" ? "Ready for pickup" : row.status.replaceAll("_", " ")}</p>
-                <button type="button" onClick={() => void refresh(row.id)} className="text-xs font-semibold text-white/70">Refresh</button>
+                <button type="button" onClick={() => void refresh(row.id)} className="min-h-10 px-2 text-xs font-semibold text-white/70">Refresh</button>
               </div>
-              {row.reference ? <p className="mt-2 font-mono text-2xl tracking-wide">{row.reference}</p> : <p className="mt-2 text-sm text-white/45">No reference yet. Their status read has to say completed.</p>}
-              {row.amount ? <p className="mt-1 text-xs text-white/40">${row.amount}</p> : null}
+              <ol className="mt-2 grid grid-cols-3 gap-1 text-[10px] uppercase tracking-wide text-white/35">
+                <li className={row.status === "awaiting_funds" || row.status === "pending_commit" ? "text-white" : ""}>Quoted</li>
+                <li className={row.status === "completed" ? "text-[#d6ff4a]" : ""}>Reference</li>
+                <li className={row.status === "paid_out" ? "text-[#d6ff4a]" : ""}>Paid out</li>
+              </ol>
+              {row.reference ? (
+                <div className="mt-3 rounded-2xl bg-black px-3 py-4 text-center">
+                  <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Give this to the clerk</p>
+                  <p className="mt-2 font-mono text-3xl tracking-[0.18em]">{row.reference}</p>
+                  <button
+                    type="button"
+                    onClick={() => void navigator.clipboard.writeText(row.reference).then(() => toast.success("Reference copied."))}
+                    className="mt-3 min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black"
+                  >
+                    Copy reference
+                  </button>
+                  <p className="mt-2 text-xs text-white/45">Cash exists when the location pays it out. paid_out means they did.</p>
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-white/45">No reference yet. Their status read has to say completed. A quote is not a pickup code.</p>
+              )}
+              {row.amount ? <p className="mt-2 text-xs text-white/40">${row.amount} USDC</p> : null}
             </li>
           ))}
         </ul>

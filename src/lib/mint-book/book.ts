@@ -1,6 +1,5 @@
 /** The lease, one row per mint. Open this file when a token is wrong. */
 
-import { readFileSync, statSync } from "node:fs";
 import { sourceNames, type SourceId } from "@/lib/mint-book/gates";
 
 export type LeaseCode = 1 | 2 | 3 | 4;
@@ -35,14 +34,19 @@ function empty(): LeaseBook {
 }
 
 function load(): { book: LeaseBook; byMint: Map<string, LeaseRow> } {
+  if (typeof window !== "undefined") return { book: empty(), byMint: new Map() };
+  const fs = Function("return require('node:fs')")() as {
+    readFileSync: (path: URL, enc: "utf8") => string;
+    statSync: (path: URL) => { mtimeMs: number };
+  };
   let mtime = 0;
   try {
-    mtime = statSync(FILE).mtimeMs;
+    mtime = fs.statSync(FILE).mtimeMs;
   } catch {
     return { book: empty(), byMint: new Map() };
   }
   if (cache && cache.mtime === mtime) return cache;
-  const raw = JSON.parse(readFileSync(FILE, "utf8")) as {
+  let raw: {
     measuredAt?: string;
     sources?: Record<string, number>;
     proposed?: number;
@@ -50,6 +54,11 @@ function load(): { book: LeaseBook; byMint: Map<string, LeaseRow> } {
     admitted?: number;
     rows?: unknown[];
   };
+  try {
+    raw = JSON.parse(fs.readFileSync(FILE, "utf8")) as typeof raw;
+  } catch {
+    return { book: empty(), byMint: new Map() };
+  }
   const rows: LeaseRow[] = [];
   const byMint = new Map<string, LeaseRow>();
   for (const item of raw.rows || []) {

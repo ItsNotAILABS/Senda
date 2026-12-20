@@ -19,25 +19,18 @@ import {
   type Book,
   type MintSecret,
 } from "@/lib/ecash";
+import { readHost, readTreasuryNote, writeHost } from "@/lib/host-dir";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const USDC_DEV = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
-const DIR = "/workspace/data";
-const KEYS = `${DIR}/ecash-mint.json`;
-const BOOK = `${DIR}/ecash-book.json`;
 
 type StoredKey = MintSecret & { denom: number; epoch: number };
 
 async function apiKey(): Promise<string> {
   const env = (process.env.COFFER_API_KEY || "").trim();
   if (env) return env;
-  try {
-    const { readFile } = await import("node:fs/promises");
-    const text = await readFile("/workspace/artifacts/senda-treasury-keys.txt", "utf8");
-    return text.match(/COFFER API KEY\n(\S+)/)?.[1] ?? "";
-  } catch {
-    return "";
-  }
+  const text = await readTreasuryNote();
+  return text.match(/COFFER API KEY\n(\S+)/)?.[1] ?? "";
 }
 
 async function poolSnapshot(): Promise<{ usd: number; wallets: number; network: string }> {
@@ -74,15 +67,16 @@ function freshKey(denom: number, epoch: number, generate: typeof import("node:cr
 }
 
 async function keysFor(epoch: number): Promise<StoredKey[]> {
-  const { mkdir, readFile, writeFile } = await import("node:fs/promises");
   const { generateKeyPairSync } = await import("node:crypto");
-  await mkdir(DIR, { recursive: true });
+  const raw = await readHost("ecash-mint.json");
   let rows: StoredKey[] = [];
-  try {
-    rows = JSON.parse(await readFile(KEYS, "utf8")) as StoredKey[];
-    if (!Array.isArray(rows)) rows = [];
-  } catch {
-    rows = [];
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as StoredKey[];
+      if (Array.isArray(parsed)) rows = parsed;
+    } catch {
+      rows = [];
+    }
   }
   let changed = false;
   for (const denom of DENOMS) {
@@ -91,14 +85,15 @@ async function keysFor(epoch: number): Promise<StoredKey[]> {
       changed = true;
     }
   }
-  if (changed) await writeFile(KEYS, JSON.stringify(rows));
+  if (changed) await writeHost("ecash-mint.json", JSON.stringify(rows));
   return rows.filter((row) => row.epoch === epoch);
 }
 
 async function loadBook(): Promise<Book> {
-  const { readFile } = await import("node:fs/promises");
+  const raw = await readHost("ecash-book.json");
+  if (!raw) return emptyBook();
   try {
-    const book = JSON.parse(await readFile(BOOK, "utf8")) as Book;
+    const book = JSON.parse(raw) as Book;
     assertPrivateBook(book);
     return book;
   } catch (error) {
@@ -109,9 +104,7 @@ async function loadBook(): Promise<Book> {
 
 async function saveBook(book: Book): Promise<void> {
   assertPrivateBook(book);
-  const { mkdir, writeFile } = await import("node:fs/promises");
-  await mkdir(DIR, { recursive: true });
-  await writeFile(BOOK, JSON.stringify(book));
+  await writeHost("ecash-book.json", JSON.stringify(book));
 }
 
 export async function noteStatus() {

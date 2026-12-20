@@ -37,7 +37,8 @@ export const stripeOnramp = createServerFn({ method: "POST" })
     } catch {
       return { ok: false as const, error: "That is not a Solana address." };
     }
-    const key = process.env.STRIPE_SECRET_KEY;
+    const { stripeSecret } = await import("@/lib/money/stripe.server");
+    const key = stripeSecret();
     if (!key) {
       return {
         ok: false as const,

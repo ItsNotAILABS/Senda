@@ -98,32 +98,33 @@ export function GrantDesk() {
 
   return (
     <div className="mx-auto max-w-xl px-4 py-6 text-white">
-      <p className="text-xs uppercase tracking-[0.18em] text-white/40">Grant service</p>
-      <h1 className="mt-1 font-display text-3xl">A signature that other systems can ask</h1>
-      <p className="mt-2 text-sm leading-relaxed text-white/55">Phantom signs the memo. The service files it only after the chain confirms it. A send, a trade, a USDC move, or any named scope has to ask before it uses the subject. <code>move</code> covers send, trade, and USDC. <code>all</code> covers any scope. The cap still applies.</p>
-      <label className="mt-5 block text-xs text-white/45">Subject</label>
+      <p className="text-[11px] tracking-[0.16em] text-[#c6a36a] uppercase">Grant</p>
+      <h1 className="mt-1 font-display text-[1.7rem] leading-tight tracking-tight">Let a system ask before it moves money.</h1>
+      <p className="mt-2 text-sm leading-relaxed text-white/55">You sign once. After the chain confirms it, that system has to ask. Move covers send, trade, and USDC. The dollar cap still applies.</p>
+      <label className="mt-5 block text-[12px] text-white/45">Who can ask</label>
       <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="A wallet, a worker, a product" className={`${field} mt-1`} />
       <div className="mt-3 flex flex-wrap gap-2">
         {SCOPES.map((item) => (
-          <button key={item} type="button" onClick={() => { setScope(item); setCustom(""); }} className={`min-h-9 rounded-full px-3 text-sm ${!custom && scope === item ? "bg-white text-black" : "bg-white/10"}`}>{item}</button>
+          <button key={item} type="button" onClick={() => { setScope(item); setCustom(""); }} className={`h-8 rounded-full px-3 text-[13px] font-medium ${!custom && scope === item ? "bg-white text-black" : "bg-white/10 text-white/75"}`}>{item}</button>
         ))}
       </div>
-      <input value={custom} onChange={(event) => setCustom(event.target.value)} placeholder="Or a scope this system needs" className={`${field} mt-3`} />
-      <div className="mt-3 flex gap-2">
+      <input value={custom} onChange={(event) => setCustom(event.target.value)} placeholder="Or a name this system uses" className={`${field} mt-3`} />
+      <p className="mt-4 text-[12px] text-white/45">Cap</p>
+      <div className="mt-2 flex gap-2">
         {[1, 5, 25].map((n) => (
-          <button key={n} type="button" onClick={() => setCap(n)} className={`min-h-9 rounded-full px-3 font-mono text-sm ${cap === n ? "bg-white text-black" : "bg-white/10"}`}>${n}</button>
+          <button key={n} type="button" onClick={() => setCap(n)} className={`h-8 rounded-full px-3 font-mono text-sm ${cap === n ? "bg-white text-black" : "bg-white/10"}`}>${n}</button>
         ))}
       </div>
-      <button type="button" disabled={busy} onClick={() => void issue()} className="mt-4 h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black disabled:opacity-40">Sign the grant</button>
-      <div className="mt-6 rounded-2xl border border-white/10 p-4">
-        <p className="text-sm text-white/55">Ask the service before a system moves anything.</p>
+      <button type="button" disabled={busy} onClick={() => void issue()} className="mt-4 h-12 w-full rounded-full bg-[#d6ff4a] text-sm font-semibold text-black disabled:opacity-40">{busy ? "Waiting on the wallet" : "Sign the grant"}</button>
+      <div className="mt-6 rounded-[22px] border border-white/10 bg-[#101210] p-4">
+        <p className="text-sm font-medium">Check before anything moves</p>
+        <p className="mt-1 text-[12px] text-white/45">Ask whether this subject can still spend that amount.</p>
         <div className="mt-3 flex gap-2">
-          <input value={checkScope} onChange={(event) => setCheckScope(event.target.value)} className={field} />
-          <input value={checkUsd} onChange={(event) => setCheckUsd(event.target.value)} className={`${field} w-24`} />
+          <input value={checkScope} onChange={(event) => setCheckScope(event.target.value)} aria-label="Scope" className={field} />
+          <input value={checkUsd} onChange={(event) => setCheckUsd(event.target.value)} aria-label="Dollars" className={`${field} w-24`} />
         </div>
-        <button type="button" disabled={busy} onClick={() => void ask()} className="mt-3 h-11 rounded-full border border-white/15 px-4 text-sm font-semibold disabled:opacity-40">Check</button>
+        <button type="button" disabled={busy} onClick={() => void ask()} className="mt-3 h-10 rounded-full bg-white/10 px-4 text-sm font-semibold disabled:opacity-40">Check</button>
         {answer ? <p className="mt-3 text-sm">{answer}</p> : null}
-        <p className="mt-3 break-all font-mono text-[11px] text-white/35">POST /api/grants {"{ method: \"check\", subject, scope, usd }"}</p>
       </div>
       <ul className="mt-6 space-y-3">
         {rows.map((row) => (

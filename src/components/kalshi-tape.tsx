@@ -3,12 +3,13 @@ import { toast } from "sonner";
 import { BookEcho } from "@/components/book-echo";
 import { DepthSlot } from "@/components/depth-ladder";
 import { kalshiPage, type KalshiRow } from "@/lib/kalshi-book";
-import { outcomeForTicker, predictPage, signPrediction } from "@/lib/cash-predict";
+import { outcomeForTicker, predictBook, predictPage, signPrediction } from "@/lib/cash-predict";
 import { CASH, signRoute } from "@/lib/jup-sign";
 import { USDC } from "@/lib/jup-exec";
 import { connectPhantom, liveSolAddress, splHolding } from "@/lib/phantom";
 import { ensurePasskey } from "@/lib/passkey";
 import { takePredictQuery } from "@/lib/predict-query";
+import { fileFill } from "@/lib/trade-log";
 import { cn } from "@/lib/utils";
 
 type Card = {
@@ -81,8 +82,8 @@ function vol(n: number): string {
 function Bar({ n }: { n: number | null }) {
   const w = n == null ? 0 : Math.max(4, Math.min(100, n));
   return (
-    <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-border">
-      <span className="block h-full rounded-full bg-up" style={{ width: `${w}%` }} />
+    <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-white/10">
+      <span className="block h-full rounded-full bg-gradient-to-r from-[#3dd68c] to-[#d6ff4a]" style={{ width: `${w}%` }} />
     </span>
   );
 }
@@ -115,6 +116,83 @@ function bookMeta(card: Card): string {
   const leg = card.legs.length === 1 ? card.legs[0] : null;
   const spread = leg && leg.bid != null && leg.ask != null && leg.ask >= leg.bid ? Math.round((leg.ask - leg.bid) * 100) : 0;
   return [when(card.close), vol(card.vol), card.liq > 0 ? `pool ${vol(card.liq)}` : "", spread > 0 ? `${spread}¢ spread` : ""].filter(Boolean).join(" · ");
+}
+
+function PredBook({ marketId }: { marketId: string }) {
+  const [yes, setYes] = useState<{ cents: number; size: number }[]>([]);
+  const [no, setNo] = useState<{ cents: number; size: number }[]>([]);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!marketId) return;
+    let live = true;
+    const pull = () => {
+      predictBook({ data: { marketId } })
+        .then((book) => {
+          if (!live) return;
+          setYes(book.yes);
+          setNo(book.no);
+          setNote(book.yes.length || book.no.length ? "" : "No size on that book.");
+        })
+        .catch(() => {
+          if (live) setNote("The prediction book did not answer.");
+        });
+    };
+    pull();
+    const timer = window.setInterval(pull, 15_000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [marketId]);
+  const max = Math.max(1, ...yes.map((row) => row.size), ...no.map((row) => row.size));
+  const topYes = yes[0]?.cents;
+  const topNo = no[0]?.cents;
+  return (
+    <div className="glass-ink mt-3 overflow-hidden rounded-[28px] p-4">
+      <div className="flex items-center justify-between">
+        <p className="flex items-center gap-2 text-[11px] tracking-[0.16em] text-white/45 uppercase">
+          <span className="size-1.5 rounded-full bg-[#d6ff4a]" style={{ animation: "senda-live 1.6s ease-in-out infinite" }} />
+          AMM
+        </p>
+        <p className="font-mono text-[11px] text-white/35">Jupiter</p>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="rounded-2xl border border-[#3dd68c]/30 bg-[#3dd68c]/10 px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
+          <p className="text-[11px] text-[#b6f5c9]">Yes</p>
+          <p className="font-display text-3xl leading-none text-[#d6ff4a]">{topYes ? `${topYes}¢` : "—"}</p>
+        </div>
+        <div className="rounded-2xl border border-[#ff5d73]/30 bg-[#ff5d73]/10 px-3 py-3 text-right shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+          <p className="text-[11px] text-[#ffb3be]">No</p>
+          <p className="font-display text-3xl leading-none text-[#ff8d9a]">{topNo ? `${topNo}¢` : "—"}</p>
+        </div>
+      </div>
+      {note ? <p className="mt-3 text-sm text-white/45">{note}</p> : null}
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <ul className="space-y-1">
+          {yes.map((row, i) => (
+            <li key={`y${i}`} className="relative h-7 overflow-hidden rounded-lg bg-white/5">
+              <span className="absolute inset-y-0 left-0 bg-[#3dd68c]/25" style={{ width: `${(row.size / max) * 100}%` }} />
+              <span className="relative flex h-full items-center justify-between px-2 font-mono text-[12px]">
+                <span className="text-[#d6ff4a]">{row.cents}¢</span>
+                <span className="text-white/45">{row.size >= 1000 ? `${(row.size / 1000).toFixed(1)}k` : Math.round(row.size)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <ul className="space-y-1">
+          {no.map((row, i) => (
+            <li key={`n${i}`} className="relative h-7 overflow-hidden rounded-lg bg-white/5">
+              <span className="absolute inset-y-0 right-0 bg-[#ff5d73]/25" style={{ width: `${(row.size / max) * 100}%` }} />
+              <span className="relative flex h-full items-center justify-between px-2 font-mono text-[12px]">
+                <span className="text-white/45">{row.size >= 1000 ? `${(row.size / 1000).toFixed(1)}k` : Math.round(row.size)}</span>
+                <span className="text-[#ff8d9a]">{row.cents}¢</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 }
 
 export function KalshiTape() {
@@ -239,7 +317,19 @@ export function KalshiTape() {
           usd,
           mint: payMint,
         });
-        toast.success(`Phantom signed. solscan.io/tx/${signed.signature}`);
+        fileFill({
+          owner,
+          symbol: pick.row.yes || pick.row.title,
+          side: "buy",
+          usd,
+          mint: pick.row.ticker,
+          signature: signed.signature,
+          title: `${pick.side === "yes" ? "Yes" : "No"} · ${pick.row.title}`,
+          route: "Jupiter",
+          paidUi: usd,
+          paidAsset: "USDC",
+          receivedAsset: pick.side === "yes" ? "Yes" : "No",
+        });
         setPick(null);
         return;
       }
@@ -252,7 +342,19 @@ export function KalshiTape() {
         outDecimals: 6,
         usd,
       });
-      toast.success(`Phantom signed. solscan.io/tx/${signed.signature}`);
+      fileFill({
+        owner,
+        symbol: pick.row.yes || pick.row.title,
+        side: "buy",
+        usd,
+        mint: out,
+        signature: signed.signature,
+        title: `${pick.side === "yes" ? "Yes" : "No"} · ${pick.row.title}`,
+        route: "DFlow",
+        paidUi: usd,
+        paidAsset: "USDC",
+        receivedAsset: pick.side === "yes" ? "Yes" : "No",
+      });
       setPick(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "The wallet did not sign.");
@@ -497,21 +599,23 @@ export function KalshiTape() {
               <DepthSlot venue="kalshi" id={(open.legs.find((leg) => leg.ticker === legKey) ?? open.legs[0])?.ticker ?? ""} label={(open.legs.find((leg) => leg.ticker === legKey) ?? open.legs[0])?.yes || open.title} />
             </>
           ) : (
-            <p className="mt-3 text-xs text-subtle">These prices can sign in Phantom. The public Kalshi ladder is on the Kalshi book.</p>
+            <>
+              <PredBook marketId={(open.legs[0]?.ticker) || ""} />
+            </>
           )}
           <ul className="mt-4 space-y-3">
             {open.legs.map((leg) => {
               const yes = pct(yesPx(leg));
               const no = pct(noPx(leg));
               return (
-                <li key={leg.ticker} className="rounded-3xl bg-surface p-4">
+                <li key={leg.ticker} className="glass-dark rounded-[28px] p-4">
                   <p className="text-sm font-semibold">{leg.yes || leg.title}</p>
                   <Bar n={yes} />
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => choose(leg, "yes")} className="min-h-12 rounded-2xl bg-up text-sm font-semibold text-up-fg">
+                    <button type="button" onClick={() => choose(leg, "yes")} className="min-h-14 rounded-2xl border border-[#3dd68c]/40 bg-[#3dd68c]/18 text-sm font-semibold text-[#d6ff4a] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]">
                       Yes {yes == null ? "" : `${yes}¢`}
                     </button>
-                    <button type="button" onClick={() => choose(leg, "no")} className="min-h-12 rounded-2xl bg-down text-sm font-semibold text-down-fg">
+                    <button type="button" onClick={() => choose(leg, "no")} className="min-h-14 rounded-2xl border border-[#ff5d73]/40 bg-[#ff5d73]/16 text-sm font-semibold text-[#ffb3be] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
                       No {no == null ? "" : `${no}¢`}
                     </button>
                   </div>
@@ -531,7 +635,7 @@ export function KalshiTape() {
               {featured.map((card) => {
                 const yes = pct(yesPx(card.legs[0]));
                 return (
-                  <button key={card.id} type="button" onClick={() => setEventId(card.id)} className="w-40 shrink-0 rounded-3xl bg-surface p-3 text-left">
+                  <button key={card.id} type="button" onClick={() => setEventId(card.id)} className="glass w-40 shrink-0 rounded-[28px] p-3 text-left">
                     <span className="line-clamp-3 min-h-14 text-sm font-semibold leading-snug">{card.title}</span>
                     <span className="mt-3 block font-display text-3xl text-up">{yes == null ? "—" : `${yes}%`}</span>
                     <span className="text-xs text-subtle">{vol(card.vol) || "Open"}</span>
@@ -546,7 +650,7 @@ export function KalshiTape() {
               const yes = binary ? pct(yesPx(binary)) : null;
               const no = binary ? pct(noPx(binary)) : null;
               return (
-                <li key={card.id} className="rounded-3xl bg-surface p-4">
+                <li key={card.id} className="glass-dark rounded-[28px] p-4">
                   <button type="button" onClick={() => setEventId(card.id)} className="w-full text-left">
                     <span className="flex items-center justify-between gap-3 text-xs text-subtle">
                       <span className="shrink-0">{catLabel(card.category)}</span>
@@ -557,10 +661,10 @@ export function KalshiTape() {
                   </button>
                   {binary ? (
                     <div className="mt-3 grid grid-cols-2 gap-2">
-                      <button type="button" onClick={() => choose(binary, "yes")} className="min-h-12 rounded-2xl bg-up text-sm font-semibold text-up-fg">
+                      <button type="button" onClick={() => choose(binary, "yes")} className="min-h-14 rounded-2xl border border-[#3dd68c]/40 bg-[#3dd68c]/18 text-sm font-semibold text-[#d6ff4a] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]">
                         Yes {yes == null ? "" : `${yes}¢`}
                       </button>
-                      <button type="button" onClick={() => choose(binary, "no")} className="min-h-12 rounded-2xl bg-down text-sm font-semibold text-down-fg">
+                      <button type="button" onClick={() => choose(binary, "no")} className="min-h-14 rounded-2xl border border-[#ff5d73]/40 bg-[#ff5d73]/16 text-sm font-semibold text-[#ffb3be] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
                         No {no == null ? "" : `${no}¢`}
                       </button>
                     </div>
@@ -574,7 +678,7 @@ export function KalshiTape() {
                               <span className="block truncate text-sm">{leg.yes || leg.title}</span>
                               <Bar n={px} />
                             </button>
-                            <button type="button" onClick={() => choose(leg, "yes")} className="min-h-11 shrink-0 rounded-full bg-up px-3 text-sm font-semibold text-up-fg">
+                            <button type="button" onClick={() => choose(leg, "yes")} className="min-h-11 shrink-0 rounded-full border border-[#3dd68c]/40 bg-[#3dd68c]/15 px-3 text-sm font-semibold text-[#d6ff4a]">
                               {px == null ? "Yes" : `${px}¢`}
                             </button>
                           </div>

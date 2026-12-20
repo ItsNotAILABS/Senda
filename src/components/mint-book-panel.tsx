@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { findLease, mintBookStatus, type LeaseHit } from "@/lib/mint-book/lease.server";
+import { findLease, mintBookStatus, type LeaseHit } from "@/lib/mint-book/lease";
 import { leaseReason } from "@/lib/mint-book/gates";
 import { tokenListIcon } from "@/lib/face-book";
 

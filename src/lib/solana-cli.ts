@@ -1,6 +1,7 @@
 /** Fixed Solana CLI calls. No free-form shell. Devnet only. The house key never leaves the server. */
 import { PublicKey } from "@solana/web3.js";
 import { coverCheck, explainPayment } from "./payment-error.ts";
+import { readTreasuryNote } from "./host-dir.ts";
 import { DEVNET_USDC } from "./sign-policy.ts";
 
 const URL = "https://api.devnet.solana.com";
@@ -35,18 +36,22 @@ async function cliBin(): Promise<string> {
 
 async function houseKey(): Promise<string> {
   const path = "/tmp/senda-keys/coffer-devnet.json";
-  const { access, mkdir, readFile, writeFile } = await import("node:fs/promises");
+  const { access, mkdir, writeFile } = await import("node:fs/promises");
   try {
     await access(path);
     return path;
   } catch {
     /* write it from the key file */
   }
-  const text = await readFile("/workspace/artifacts/senda-treasury-keys.txt", "utf8");
+  const text = await readTreasuryNote();
   const row = text.match(/COFFER WALLET KEYPAIR\n(\[[0-9,]+\])/);
   if (!row) throw new Error("The house key is not on this machine. Nothing was sent.");
-  await mkdir("/tmp/senda-keys", { recursive: true });
-  await writeFile(path, row[1], { mode: 0o600 });
+  try {
+    await mkdir("/tmp/senda-keys", { recursive: true });
+    await writeFile(path, row[1], { mode: 0o600 });
+  } catch {
+    throw new Error("The house key is not on this machine. Nothing was sent.");
+  }
   return path;
 }
 
@@ -174,10 +179,14 @@ export async function cliDeploy(keyFile: string): Promise<{ programId: string }>
   if (!/^\/tmp\/senda-keys\/launch-\d+\.json$/.test(keyFile)) throw new Error("That is not a launch program key. Nothing was deployed.");
   const bin = await cliBin();
   const payer = await houseKey();
+  const { existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const binary = join(process.cwd(), "chain/treasury/target/deploy/senda_treasury.so");
+  if (!existsSync(binary)) throw new Error("The treasury program is not on this host. Nothing was deployed.");
   const out = await run(bin, [
     "program",
     "deploy",
-    "/workspace/chain/treasury/target/deploy/senda_treasury.so",
+    binary,
     "--url",
     URL,
     "--program-id",

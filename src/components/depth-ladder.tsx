@@ -27,7 +27,7 @@ export function DepthSlot({ venue, id, label }: { venue: "poly" | "kalshi"; id: 
     const pull = () => {
       marketDepth({ data: { venue, id } })
         .then((book) => {
-          if (!live) return;
+          if (!live || !book?.bids || !book.asks) return;
           setBids(book.bids);
           setAsks(book.asks);
           setNote(book.note);

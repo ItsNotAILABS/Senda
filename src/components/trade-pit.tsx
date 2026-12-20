@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { BasketDesk } from "@/components/basket-desk";
 import { BundleDesk } from "@/components/bundle-desk";
 import { ChainDesk } from "@/components/chain-desk";
-import { VaultMarket } from "@/components/vault-market";
 import { CoinBoard } from "@/components/coin-board";
 import { CommodityBook } from "@/components/commodity-book";
 import { CoverDesk } from "@/components/cover-desk";
@@ -20,7 +20,6 @@ import { EcosystemDesk } from "@/components/ecosystem-desk";
 import { LaunchDesk } from "@/components/launch-desk";
 import { EarnDesk } from "@/components/earn-desk";
 import { ReflectDesk } from "@/components/reflect-desk";
-import { LendDesk } from "@/components/lend-desk";
 import { WorldDesk } from "@/components/world-desk";
 import { OptionChain } from "@/components/option-chain";
 import { OfferingBook } from "@/components/offering-book";
@@ -36,7 +35,6 @@ import { FillButton } from "@/components/fill-button";
 import { LiveChart } from "@/components/price-chart";
 import { SolanaFloor } from "@/components/solana-floor";
 import { ListedView } from "@/components/desk-views";
-import { WalletDesk } from "@/components/wallet-desk";
 import { connectPhantom, PRESTOCK_MINTS } from "@/lib/phantom";
 import { getPreRoutes, runPrestock, type PreRoute } from "@/lib/prestock";
 import { formatUsd, type HouseListing } from "@/lib/sol-house";
@@ -76,7 +74,6 @@ const DESKS = [
   ["stake", "Stakes"],
   ["book", "Protect"],
   ["basket", "Index"],
-  ["lend", "Borrow"],
   ["minty", "Launch"],
   ["curve", "Curve"],
   ["wrap", "Radar"],
@@ -91,7 +88,7 @@ const GROUPS: { label: string; ids: Desk[] }[] = [
   { label: "Names", ids: ["pre", "xstock", "futures", "minty", "basket", "options"] },
   { label: "Derivatives", ids: ["perps", "phoenix", "ostium", "hl", "deriv", "pairs", "cover", "book", "wrap"] },
   { label: "World", ids: ["world", "comms", "kalshi", "poly", "news"] },
-  { label: "Yield", ids: ["earn", "stake", "vaults", "lend", "reflect"] },
+  { label: "Yield", ids: ["earn", "stake", "vaults", "reflect"] },
   { label: "Networks", ids: ["chains", "solana", "bridge", "eco", "registry", "products", "curve"] },
 ];
 
@@ -140,7 +137,7 @@ export function TradePit({ initial }: { initial?: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="sticky top-0 z-10 border-b border-white/10 bg-[#07070f]/95 px-3 py-2 backdrop-blur">
+      <div className="border-b border-white/10 bg-[#07070f] px-3 py-2">
         <p className="mb-2 text-sm text-white/55">
           {(tape.length + house.length).toLocaleString("en-US")} products on this load. Every desk is still here. Phantom signs the ticket.
         </p>
@@ -188,7 +185,12 @@ export function TradePit({ initial }: { initial?: string }) {
         {desk === "hl" ? <HlTicket /> : null}
         {desk === "deriv" ? <DerivDesk /> : null}
         {desk === "chains" ? <ChainDesk /> : null}
-        {desk === "vaults" ? <div className="px-3 py-3"><VaultMarket /></div> : null}
+        {desk === "vaults" ? (
+          <div className="px-3 py-6">
+            <p className="text-sm text-white/60">Kamino vaults, the yield, and the lend sit on Vault.</p>
+            <a href="/vault" className="mt-3 inline-flex min-h-11 items-center rounded-full bg-[#e6c15a] px-4 text-sm font-semibold text-black">Open Vault</a>
+          </div>
+        ) : null}
         {desk === "earn" ? <EarnDesk /> : null}
         {desk === "reflect" ? <ReflectDesk /> : null}
         {desk === "products" ? <div className="px-3 py-3"><OfferingBook /></div> : null}
@@ -217,7 +219,11 @@ export function TradePit({ initial }: { initial?: string }) {
         ) : null}
         {desk === "phoenix" ? <PhoenixDesk /> : null}
         {desk === "pre" ? <PreDesk names={house} routes={routes} view="book" /> : null}
-        {desk === "bridge" ? <WalletDesk view="swap" /> : null}
+        {desk === "bridge" ? (
+          <Link to="/bridge" className="mx-3 mt-4 block rounded-2xl border border-white/10 px-4 py-4 text-sm font-semibold">
+            Bridge is its own tab.
+          </Link>
+        ) : null}
         {desk === "solana" ? <SolanaFloor house={pre} view="mints" /> : null}
         {desk === "tape" ? <CoinBoard start="all" /> : null}
         {desk === "xstock" ? <ListedView view="market" /> : null}
@@ -225,7 +231,6 @@ export function TradePit({ initial }: { initial?: string }) {
         {desk === "book" ? <RadarDesk house={pre} /> : null}
         {desk === "basket" ? <BasketDesk house={pre} /> : null}
         {desk === "bundle" ? <BundleDesk /> : null}
-        {desk === "lend" ? <LendDesk house={pre} /> : null}
         {desk === "minty" ? <LaunchDesk /> : null}
         {desk === "curve" ? <CurveDesk /> : null}
         {desk === "wrap" ? <RadarDesk house={pre} /> : null}

@@ -297,6 +297,7 @@ export function StackDesk() {
       </div>
       <div className="rounded-[22px] bg-[#101114] p-4">
         <p className="text-[11px] tracking-[0.14em] text-white/45 uppercase">Kamino · lend it</p>
+        <a href="/vault/loans" className="mt-1 inline-flex text-xs font-semibold text-[#e6c15a]">The full book is on Vault</a>
         {reserve ? (
           <>
             <p className="mt-1 font-mono text-xl">{(reserve.supplyApy * 100).toFixed(2)}% supply</p>

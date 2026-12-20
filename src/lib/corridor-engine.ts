@@ -1,10 +1,9 @@
 /** Live prints in, Python shear router out. No payout is invented. */
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { engineError, pyPackage } from "@/lib/host-dir";
 
 const CCY = ["MXN", "BRL", "EUR", "GBP", "PHP", "INR"] as const;
 export type CorridorCcy = (typeof CCY)[number];
@@ -148,8 +147,7 @@ async function loadBag() {
 }
 
 function pyRoot(): string | null {
-  const roots = [join(process.cwd(), "py"), "/workspace/py"];
-  return roots.find((dir) => existsSync(join(dir, "senda_corridor", "engine.py"))) ?? null;
+  return pyPackage("senda_corridor");
 }
 
 function runPython(payload: Payload): Promise<Omit<CorridorPlan, "engine">> {
@@ -167,7 +165,7 @@ function runPython(payload: Payload): Promise<Omit<CorridorPlan, "engine">> {
     }, 4000);
     child.on("error", (e) => {
       clearTimeout(timer);
-      reject(e);
+      reject(engineError(e, "no python"));
     });
     child.on("close", (code) => {
       clearTimeout(timer);

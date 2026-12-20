@@ -126,7 +126,7 @@ export function EquitiesDesk({ book, view = "all", note }: { book: EquityBook; v
               })}
             </tbody>
           </table>
-          {rows.length === 0 ? <p className="px-5 py-6 text-sm text-muted">Nothing filled at $25 inside 1% impact.</p> : null}
+          {rows.length === 0 ? <p className="px-5 py-6 text-sm text-muted">The issuer book did not come back.</p> : null}
         </section>
 
         <aside className="px-5 py-4 lg:px-6">
@@ -189,8 +189,9 @@ function XMarket({ stocks, symbol, onPick }: { stocks: ListedStock[]; symbol: st
   const rows = stocks.filter((stock) => !needle || `${stock.symbol} ${stock.name}`.toLowerCase().includes(needle));
   const stock = stocks.find((row) => row.symbol === symbol) ?? rows[0] ?? null;
   const quote = stock ? byMint.get(stock.mint) : undefined;
-  const price = quote?.price ?? 0;
-  const change = quote?.change ?? null;
+  const price = stock?.price || quote?.price || 0;
+  const change = stock?.price ? (stock.change ?? null) : (quote?.change ?? stock?.change ?? null);
+  const volume = stock?.volume || quote?.volume || 0;
   return (
     <section className="border-b border-white/10 px-4 py-4">
       {stock ? (
@@ -204,7 +205,7 @@ function XMarket({ stocks, symbol, onPick }: { stocks: ListedStock[]; symbol: st
           </div>
           <p className="mt-2 font-mono text-4xl">{price > 0 ? coinPx(price) : "—"}</p>
           <p className="mt-1 font-mono text-xs text-white/45">
-            {quote?.volume ? `${quote.volume >= 1e6 ? `$${(quote.volume / 1e6).toFixed(1)}M` : quote.volume >= 1e3 ? `$${(quote.volume / 1e3).toFixed(0)}K` : `$${Math.round(quote.volume)}`} 24h` : "24h volume lands with the tape"}
+            {volume ? `${volume >= 1e6 ? `$${(volume / 1e6).toFixed(1)}M` : volume >= 1e3 ? `$${(volume / 1e3).toFixed(0)}K` : `$${Math.round(volume)}`} 24h` : "24h volume lands with the quote"}
             {stock.halted ? " · Halted" : ""}
           </p>
           <div className="mt-3 overflow-hidden rounded-2xl bg-black/40">
@@ -219,16 +220,17 @@ function XMarket({ stocks, symbol, onPick }: { stocks: ListedStock[]; symbol: st
       )}
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a share" className="mt-4 min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none" />
       <ul className="mt-3 overflow-hidden rounded-2xl glass">
-        {rows.slice(0, 80).map((row) => {
+        {rows.map((row) => {
           const mark = byMint.get(row.mint);
-          const px = mark?.price ?? 0;
-          const ch = mark?.change ?? null;
+          const px = row.price || mark?.price || 0;
+          const ch = row.price ? (row.change ?? null) : (mark?.change ?? row.change ?? null);
+          const vol = row.volume || mark?.volume || 0;
           return (
             <li key={row.mint} className="border-b border-white/10 last:border-0">
               <button type="button" onClick={() => onPick(row.symbol)} className={cn("flex w-full items-center gap-3 px-3 py-3 text-left", row.symbol === stock?.symbol && "glass")}>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[16px] font-semibold">{row.symbol}</span>
-                  <span className="block truncate text-[12px] text-white/45">{row.name}{mark?.volume ? ` · ${mark.volume >= 1e6 ? `$${(mark.volume / 1e6).toFixed(1)}M` : mark.volume >= 1e3 ? `$${(mark.volume / 1e3).toFixed(0)}K` : `$${Math.round(mark.volume)}`} 24h` : ""}</span>
+                  <span className="block truncate text-[12px] text-white/45">{row.name}{vol ? ` · ${vol >= 1e6 ? `$${(vol / 1e6).toFixed(1)}M` : vol >= 1e3 ? `$${(vol / 1e3).toFixed(0)}K` : `$${Math.round(vol)}`} 24h` : ""}</span>
                 </span>
                 <span className="text-right">
                   <span className="block font-mono text-[16px] tabular-nums">{px > 0 ? coinPx(px) : "—"}</span>

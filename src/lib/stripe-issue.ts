@@ -3,12 +3,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-function secret(): string {
-  return process.env.STRIPE_SECRET_KEY?.trim() || "";
-}
-
 async function stripeForm(path: string, fields: Record<string, string>) {
-  const key = secret();
+  const { stripeSecret } = await import("@/lib/money/stripe.server");
+  const key = stripeSecret();
   if (!key) return { ok: false as const, error: "STRIPE_SECRET_KEY is not set. Nothing was issued." };
   const body = new URLSearchParams();
   for (const [name, value] of Object.entries(fields)) if (value) body.set(name, value);

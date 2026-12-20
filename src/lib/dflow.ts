@@ -2,7 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { USDC } from "@/lib/jup-exec";
+import { impactFromRaw, USDC } from "@/lib/jup-exec";
 
 const DEV = "https://dev-quote-api.dflow.net/order";
 const PROD = "https://quote-api.dflow.net/order";
@@ -40,6 +40,8 @@ async function pull(url: string, headers: Record<string, string>, inputMint: str
   if (!res.ok) return { ok: false, reason: `DFlow ${res.status}` };
   const json = (await res.json()) as RawOrder;
   if (!json.outAmount) return { ok: false, reason: "DFlow returned no amount." };
+  const impact = impactFromRaw(json.priceImpactPct);
+  if (impact > 1) return { ok: false, reason: `DFlow impact is ${impact.toFixed(2)}%. Above the 1% cap. The wallet was not asked to sign.` };
   const named = json.routePlan?.map((row) => row.venue || row.marketName).filter((row): row is string => Boolean(row)) ?? [];
   return {
     ok: true,

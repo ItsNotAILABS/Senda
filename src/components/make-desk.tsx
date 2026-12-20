@@ -34,6 +34,7 @@ export function MakeDesk({ view = "all" }: { view?: "all" | "board" | "post" }) 
     if (!(n > 0)) return toast.error("Set a price.");
     if (payTo.trim().length < 32) return toast.error("Paste the Solana address that should receive it.");
     const row = saveListing({ kind, title: title.trim(), detail: detail.trim(), usd: n, payTo: payTo.trim() });
+    if ("error" in row) return toast.error(row.error);
     setRows((r) => [row, ...r]);
     setTitle("");
     setDetail("");

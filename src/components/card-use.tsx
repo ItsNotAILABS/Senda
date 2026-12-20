@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SignedReceipt } from "@/components/money-flow";
+import { CashWithdraw } from "@/components/cash-withdraw";
 import { cardMemo, cardReceiveUri } from "@/lib/card-protocol";
 import { findPay, payReference } from "@/lib/solana-pay";
 import { openChainCover } from "@/lib/cover-chain";
@@ -20,6 +21,7 @@ type Product = "send" | "pre" | "cover";
  */
 export function CardUse({ card, owner }: { card: Card; owner: string }) {
   const { cardRail } = useWallet();
+  const [withdraw, setWithdraw] = useState(false);
   const [mode, setMode] = useState<"receive" | "spend">("receive");
   const [who, setWho] = useState(owner);
   const [usd, setUsd] = useState("20");
@@ -184,7 +186,13 @@ export function CardUse({ card, owner }: { card: Card; owner: string }) {
           </button>
         ))}
       </div>
-      <p className="mt-2 text-xs text-subtle">•••• {card.last4} is this wallet. A store terminal still declines the number. Send signs USDC or SOL. PreStock and Cover still sign USDC.</p>
+      <div className="mt-2">
+        <button type="button" onClick={() => setWithdraw(true)} className="min-h-11 w-full rounded-full border border-[#e6c15a] text-sm font-semibold text-[#e6c15a]">
+          Withdraw
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-subtle">•••• {card.last4} is this wallet. A store terminal still declines the number. Withdraw opens MoneyGram for cash, or Western Union’s USDPT. Send signs USDC or SOL. PreStock and Cover still sign USDC.</p>
+      {withdraw ? <CashWithdraw owner={who} onClose={() => setWithdraw(false)} /> : null}
       {mode === "receive" ? (
         <div className="mt-3 flex flex-col gap-2">
           {!who ? (

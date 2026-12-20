@@ -133,24 +133,6 @@ export async function bookMovement(row: Movement, now = Date.now()): Promise<Ntr
   window.dispatchEvent(new Event("senda-ntry"));
   if (row.sts === "BOOK") {
     try {
-      const { fileFill } = await import("@/lib/trade-log");
-      const units = Number(row.amountRaw) / (row.ccy === "SOL" ? 1_000_000_000 : 1_000_000);
-      fileFill({
-        owner: row.dbtr.AcctId,
-        symbol: row.ccy,
-        title: row.ustrd,
-        side: row.kind === "swap" ? "buy" : "send",
-        usd: row.ccy === "USDC" ? units : 0,
-        paidUi: units,
-        paidAsset: row.ccy,
-        mint: row.ccy === "USDC" ? "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" : "So11111111111111111111111111111111111111112",
-        signature: row.signature,
-        route: "Agent",
-      });
-    } catch {
-      /* the agent book still holds the entry */
-    }
-    try {
       const { observeTransaction, recordSubmission } = await import("@/lib/tx-journal.mjs");
       recordSubmission(window.localStorage, {
         signature: row.signature,

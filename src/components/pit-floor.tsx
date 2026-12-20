@@ -1,6 +1,6 @@
 import { installSendBuffer } from "@/lib/buffer-polyfill";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ChainBook } from "@/components/chain-book";
 import { ProgramDesk } from "@/components/program-desk";
@@ -12,7 +12,6 @@ import { BasketDesk } from "@/components/basket-desk";
 import { BasketsDesk } from "@/components/baskets-desk";
 import { EcosystemDesk } from "@/components/ecosystem-desk";
 import { LaunchDesk } from "@/components/launch-desk";
-import { LendDesk } from "@/components/lend-desk";
 import { PerpDesk } from "@/components/perp-desk";
 import { RadarDesk } from "@/components/radar-desk";
 import { NftRail } from "@/components/nft-rail";
@@ -20,8 +19,6 @@ import { OptionChain } from "@/components/option-chain";
 import { PrintChart } from "@/components/print-chart";
 import { CoverDesk } from "@/components/cover-desk";
 import { FuturesDesk } from "@/components/futures-desk";
-import { LoansDesk } from "@/components/loans-desk";
-import { SwapDesk } from "@/components/swap-desk";
 import { TradeTerminal } from "@/components/backpack-desk";
 import { HedgeMount } from "@/components/trade-mounts";
 import { type DeskMode } from "@/components/watchlist";
@@ -50,6 +47,18 @@ import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
 installSendBuffer();
+
+function OpenBridge() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({ to: "/bridge" });
+  }, [navigate]);
+  return (
+    <Link to="/bridge" className="mx-3 mt-4 block rounded-2xl border border-white/10 px-4 py-4 text-sm font-semibold">
+      Bridge is its own tab.
+    </Link>
+  );
+}
 
 function Dollars({
   value,
@@ -101,11 +110,16 @@ export function PitFloor({
   onCredit: (amount: number, ref: string) => Promise<{ ok: boolean; error?: string }>;
   onDebit: (amount: number, ref: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
+  const navigate = useNavigate();
   const [addOpen, setAddOpen] = useState(false);
   const [desk, setDesk] = useState<DeskMode>(start ?? "tape");
   useEffect(() => {
+    if (start === "lend" || start === "loans") {
+      void navigate({ to: "/vault/loans" });
+      return;
+    }
     if (start) setDesk(start);
-  }, [start]);
+  }, [start, navigate]);
   const [armed, setArmed] = useState(0);
   const [house, setHouse] = useState<HouseListing[]>(HOUSE_FALLBACK);
   const [book, setBook] = useState<HouseBook>({});
@@ -268,13 +282,10 @@ export function PitFloor({
     ["prog", "Programs"],
     ["book", "Protect"],
     ["basket", "Index"],
-    ["lend", "Rates"],
-    ["minty", "Launch"],
     ["curve", "Curve"],
     ["wrap", "Radar"],
     ["eco", "Rails"],
     ["futures", "Futures"],
-    ["loans", "Loans"],
     ["hedge", "Hedge"],
     ["cover", "Cover"],
     ["smart", "Smart"],
@@ -309,7 +320,7 @@ export function PitFloor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="sticky top-0 z-20 border-b border-white/10 bg-[#07070f]/95 px-3 py-2 backdrop-blur">
+      <div className="border-b border-white/10 bg-[#07070f] px-3 py-1.5">
         <div className="flex flex-nowrap gap-1 overflow-x-auto">
           {shown.map(([id, label]) => (
             <button
@@ -324,9 +335,9 @@ export function PitFloor({
         </div>
         {about[desk] && !CHART_DESK.has(desk) ? <p className="mt-2 text-[13px] leading-snug text-white/55">{about[desk]}</p> : null}
       </div>
-    <main className={cn("min-h-0 flex-1", CHART_DESK.has(desk) ? "mx-2 mt-1 mb-2" : "m-3")}>
+    <main className={cn("min-h-0 flex-1", CHART_DESK.has(desk) ? "mx-0 mt-0 mb-1 lg:mx-2 lg:mt-1 lg:mb-2" : "m-3")}>
       {addOpen ? <AddMoneyScreen onClose={() => setAddOpen(false)} /> : null}
-      <div className="min-h-0 overflow-auto rounded-[22px] border border-white/10 bg-[#10131c]">
+      <div className={cn("min-h-0 bg-[#10131c]", CHART_DESK.has(desk) ? "lg:rounded-[22px] lg:border lg:border-white/10" : "rounded-[22px] border border-white/10")}>
 
       {desk === "term" ? <TradeTerminal names={pre} /> : null}
       {desk === "spot" || desk === "tape" || desk === "xstock" || desk === "pre" || desk === "world" || desk === "comms" || desk === "poly" ? (lane === "solana" && desk === "spot" ? <SolanaFloor house={pre} /> : <TradeBoard find={find} focus={desk === "tape" ? "Crypto" : desk === "xstock" ? "Listed" : desk === "pre" ? "PreStocks" : desk === "world" ? "Metals" : desk === "comms" ? "Commodities" : desk === "poly" ? "Predict" : market} />) : null}
@@ -343,15 +354,13 @@ export function PitFloor({
       {desk === "perps" ? <PerpDesk /> : null}
       {desk === "basket" ? <BasketDesk house={pre} cash={chips} onDebit={onDebit} /> : null}
       {desk === "baskets" ? <BasketsDesk /> : null}
-      {desk === "lend" ? <LendDesk house={pre} onCredit={onCredit} onDebit={onDebit} /> : null}
 
       {desk === "book" ? <MarketStream house={pre} cash={chips} onDebit={onDebit} onCredit={onCredit} /> : null}
       {desk === "wrap" ? <RadarDesk house={pre} /> : null}
       {desk === "nft" ? <NftRail /> : null}
       {desk === "eco" ? <EcosystemDesk house={pre} /> : null}
       {desk === "futures" ? <FuturesDesk names={pre} /> : null}
-      {desk === "loans" ? <LoansDesk /> : null}
-      {desk === "bridge" ? <SwapDesk /> : null}
+      {desk === "bridge" ? <OpenBridge /> : null}
       {desk === "hedge" ? <HedgeMount /> : null}
       {desk === "cover" ? <CoverDesk names={pre} /> : null}
       {desk === "ostium" ? <OstiumBook /> : null}

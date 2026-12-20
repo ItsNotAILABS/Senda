@@ -3,6 +3,8 @@
  * Half is not a second payment. We attach half the cut and leave the other half off the quote.
  */
 
+import { SENDA_SOL } from "@/lib/senda-receive";
+
 export type VenueCut = {
   id: string;
   venue: string;
@@ -32,7 +34,8 @@ export function halfCut(askBps: number): { take: number; left: number } {
 
 export function bridgeWallet(): string {
   const raw = import.meta.env.VITE_SENDA_BRIDGE_WALLET;
-  return typeof raw === "string" ? raw.trim() : "";
+  const set = typeof raw === "string" ? raw.trim() : "";
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(set) ? set : SENDA_SOL;
 }
 
 /** deBridge takes a percent. Four bps is 0.04. Empty until a wallet is set. */

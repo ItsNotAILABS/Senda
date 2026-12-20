@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LAUNCH_FEE_BPS } from "@/lib/launch-gate";
 
 type LaunchRow = {
   mint: string;
@@ -73,7 +72,7 @@ export function ProSnipe({
         usd,
         order,
         limitPrice: order === "limit" ? Number(limitPrice) : undefined,
-        why: `${row.launchpad} score ${row.score}. Fee ${LAUNCH_FEE_BPS} bps shown, not collected.`,
+        why: `${row.launchpad} score ${row.score}. ${order === "limit" ? "Limit 0.05%." : "Market 0.10%."}`,
       });
       toast.success(String(result.note || `${row.symbol} queued.`));
     } catch (error) {
@@ -88,7 +87,7 @@ export function ProSnipe({
       <p className="font-mono text-[10px] tracking-[0.16em] text-accent uppercase">Pro · Launches</p>
       <h2 className="mt-1 text-lg font-semibold tracking-tight">New Solana mints. Pump.fun when Jupiter marks it.</h2>
       <p className="mt-2 text-sm leading-relaxed text-white/60">
-        The rug rules are always on. Mint authority, freeze authority, or a deployer with 8 or more mints refuses the buy. A passing mint gets a MatDaemon similarity score against a clean launch. That number is not a profit forecast, and the milliseconds are the score, not the landing. A market order queues only if Jupiter quotes. A limit waits. If Pro is armed, a queued buy opens the wallet. {LAUNCH_FEE_BPS} bps is shown and not collected.
+        The rug rules are always on. Mint authority, freeze authority, or a deployer with 8 or more mints refuses the buy. A passing mint gets a MatDaemon similarity score against a clean launch. That number is not a profit forecast, and the milliseconds are the score, not the landing. A market order queues only if Jupiter quotes. A limit waits. If Pro is armed, a queued buy opens the wallet. A market is 0.10%. A limit is 0.05%. Not a second charge.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {[0.5, 1, 5].map((n) => (

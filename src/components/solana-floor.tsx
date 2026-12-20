@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FilmBand } from "@/components/film-band";
 import { MoneyBar } from "@/components/money-bar";
+import { NodeBook } from "@/components/node-book";
 import { TabLead } from "@/components/tab-lead";
 import { WalletPicker } from "@/components/wallet-picker";
 import { PRESTOCK_MINTS } from "@/lib/phantom";
@@ -38,6 +39,7 @@ export function SolanaFloor({ house, view = "all" }: { house: HouseListing[]; vi
       <MoneyBar />
       </>
       ) : null}
+      {view === "all" || view === "mints" ? <NodeBook /> : null}
       <section className={`rounded-[22px] border border-white/10 bg-[#10131c] p-5 sm:p-8 ${view === "index" || view === "signer" ? "hidden" : ""}`}>
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>

@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from '@tanstack/react-router'
+import { corridorUsdc } from "@/lib/senda-receive";
 import { creditHouseOrder, listHouseOrders, openHouseOrder, quoteHouse, signHouseOrder } from "@/lib/house-book.server";
 import { CORRIDORS, HOUSE_RULES } from "@/lib/house-rails";
 import { readActor } from "@/lib/rail-actor.server";
@@ -6,7 +7,7 @@ import { readActor } from "@/lib/rail-actor.server";
 function corridors() {
   return {
     rules: HOUSE_RULES,
-    receive: process.env.HOUSE_USDC_ADDRESS?.trim() || "",
+    receive: corridorUsdc(),
     corridors: CORRIDORS.map((row) => ({
       id: row.id,
       country: row.country,

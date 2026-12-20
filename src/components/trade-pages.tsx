@@ -5,6 +5,7 @@ import { BasketDesk } from "@/components/basket-desk";
 import { CurveDesk } from "@/components/curve-desk";
 import { EcosystemDesk } from "@/components/ecosystem-desk";
 import { FillButton } from "@/components/fill-button";
+import { AlphaMark } from "@/components/alpha-mark";
 import { JupBoard } from "@/components/jup-ticket";
 import { OwnBookCard } from "@/components/own-book-card";
 import { LaunchDesk } from "@/components/launch-desk";
@@ -418,6 +419,7 @@ export function RoutesPage() {
   const names = usePreNames();
   return (
     <Page>
+      <AlphaMark line="One Jupiter quote. If it misses, the sign walks the same venues as a swap, and stops at 1% impact." />
       <h1 className="mb-3 text-2xl tracking-tight">Routes</h1>
       <p className="mb-3 max-w-xl text-sm text-muted">Jupiter quotes the mint. You sign. This page is only the route.</p>
       <OwnBookCard />

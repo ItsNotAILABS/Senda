@@ -1,5 +1,6 @@
 /** Harness store. An agent can reserve a budget. It cannot sign. */
 
+import { HARNESS_MAX_IMPACT, HARNESS_QUOTE_IMPACT, HARNESS_THIN_REFUSE, HARNESS_THIN_WARN, PLAN_DIP_PCT, PLAN_MOMENTUM_HI, PLAN_MOMENTUM_LO } from "@/lib/desk-protocol";
 import { getSql } from "@/lib/db";
 import { SEED_STRATEGIES, agentNames, clipLeft, parseRule, type StrategyCard, type StrategyRule } from "@/lib/agent-catalog";
 import { readRoutes } from "@/lib/mesie-route";
@@ -44,8 +45,13 @@ function today(): string {
 async function harnessId(token: string): Promise<string> {
   if (!token) throw new HarnessError(401, "Send the harness token.");
   const sql = await getSql();
-  const rows = await sql.query<{ id: string }>("SELECT id FROM agent_harness WHERE token_hash = $1", [await sha256(token)]);
-  if (!rows[0]) throw new HarnessError(401, "That harness token is not recognized.");
+  const rows = await sql.query<{ id: string; revoked_at: string | null }>(
+    "SELECT id, revoked_at FROM agent_harness WHERE token_hash = $1",
+    [await sha256(token)],
+  );
+  if (!rows[0]) throw new HarnessError(401, "That key is not recognized. It was rotated or it was never issued.");
+  if (rows[0].revoked_at) throw new HarnessError(401, "That key was revoked. Issue another in Settings.");
+  await sql.query("UPDATE agent_harness SET last_used_at = now() WHERE id = $1", [rows[0].id]);
   return rows[0].id;
 }
 
@@ -122,8 +128,8 @@ async function quotePair(mint: string, usd: number, decimals: number, side: "buy
       }
     }),
   );
-  const ok = settled.filter((row): row is NonNullable<typeof row> => !!row && row.impact <= 0.05);
-  if (!ok.length) throw new HarnessError(502, "Jupiter did not quote that name inside a 5% impact cap.");
+  const ok = settled.filter((row): row is NonNullable<typeof row> => !!row && row.impact <= HARNESS_QUOTE_IMPACT);
+  if (!ok.length) throw new HarnessError(502, `Jupiter did not quote that name inside a ${HARNESS_QUOTE_IMPACT * 100}% impact cap.`);
   const read = readRoutes(ok.map((row) => ({ out: row.out, impact: row.impact, ms: row.ms })));
   const alive = ok.filter((_, i) => read.keep[i]);
   const started = Date.now();
@@ -164,8 +170,8 @@ async function matchStep(rule: StrategyRule, symbol: string, mint: string) {
     const live = await dayMove(mint);
     const change = live.change;
     if (change == null) continue;
-    if (step.kind === "dip" && change <= -2) return step;
-    if (step.kind === "momentum" && change >= 2 && change <= 12) return step;
+    if (step.kind === "dip" && change <= PLAN_DIP_PCT) return step;
+    if (step.kind === "momentum" && change >= PLAN_MOMENTUM_LO && change <= PLAN_MOMENTUM_HI) return step;
   }
   return null;
 }
@@ -288,19 +294,117 @@ async function recentLaunches(limit: number) {
 export async function harnessCall(method: string, token: string, params: Record<string, unknown>) {
   if (method === "open_harness") {
     const owner = typeof params.owner === "string" ? params.owner.slice(0, 64) : "";
+    const previous = typeof params.previous === "string" ? params.previous.trim() : "";
     const sql = await getSql();
-    const id = crypto.randomUUID();
     const bearer = `snd_${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
-    await sql.query("INSERT INTO agent_harness (id, token_hash, owner) VALUES ($1, $2, $3)", [id, await sha256(bearer), owner]);
+    const hash = await sha256(bearer);
+    const name = typeof params.name === "string" ? params.name.trim().slice(0, 24) : "";
+    const prefix = bearer.slice(0, 12);
+    if (previous.startsWith("snd_")) {
+      const old = await sha256(previous);
+      const hit = await sql.query<{ id: string }>("SELECT id FROM agent_harness WHERE token_hash = $1 AND revoked_at IS NULL", [old]);
+      if (!hit[0]) throw new HarnessError(401, "That key is not live. Issue a new one from Settings.");
+      await sql.query(
+        "UPDATE agent_harness SET token_hash = $1, prefix = $2, rotated_at = now(), owner = CASE WHEN $3 <> '' THEN $3 ELSE owner END, name = CASE WHEN $4 <> '' THEN $4 ELSE name END WHERE id = $5",
+        [hash, prefix, owner, name, hit[0].id],
+      );
+      return {
+        harnessId: hit[0].id,
+        token: bearer,
+        prefix,
+        rotated: true,
+        note: "The old key is dead. This one is the same harness. It still cannot sign.",
+      };
+    }
+    const id = crypto.randomUUID();
+    await sql.query(
+      "INSERT INTO agent_harness (id, token_hash, owner, name, prefix) VALUES ($1, $2, $3, $4, $5)",
+      [id, hash, owner, name || "Agent", prefix],
+    );
     return {
       harnessId: id,
       token: bearer,
-      note: "Copy this token once. An outside agent uses it as a bearer. It can queue a trade. It cannot sign, and it cannot see your wallet key.",
+      prefix,
+      note: "Copy this key once. It can queue. It cannot sign.",
     };
+  }
+
+  if (method === "list_faces") {
+    const owner = typeof params.owner === "string" ? params.owner.slice(0, 64) : "";
+    if (owner.length < 32) return { faces: [] };
+    const sql = await getSql();
+    const rows = await sql.query<{ id: string; name: string; src: string; href: string }>(
+      "SELECT id, name, src, href FROM card_face WHERE owner = $1 ORDER BY created_at DESC LIMIT 12",
+      [owner],
+    );
+    return { faces: rows };
+  }
+
+  if (method === "post_face") {
+    const src = typeof params.url === "string" ? params.url.trim() : "";
+    const name = typeof params.name === "string" ? params.name.trim().slice(0, 24) : "";
+    if (!name) throw new HarnessError(400, "Name the face.");
+    if (!/^https:\/\/[^\s]+$/i.test(src) || src.length > 400) throw new HarnessError(400, "The face is an https image link.");
+    const sql = await getSql();
+    const who = await harnessId(token);
+    const ownerRow = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [who]);
+    const owner = ownerRow[0]?.owner || "";
+    if (owner.length < 32) throw new HarnessError(400, "This key is not tied to a wallet.");
+    const href = typeof params.to === "string" && params.to.startsWith("/") ? params.to.slice(0, 80) : "";
+    const id = crypto.randomUUID();
+    await sql.query("INSERT INTO card_face (id, owner, name, src, href) VALUES ($1, $2, $3, $4, $5)", [id, owner, name, src, href]);
+    return { id, name, src, href };
+  }
+
+  if (method === "link") {
+    const file = typeof params.path === "string" ? params.path : typeof params.q === "string" && params.q.includes(".") ? params.q : "";
+    const tok = typeof params.token === "string" ? params.token : typeof params.link === "string" ? params.link : "";
+    const { indexOrb, resolveOrb } = await import("@/lib/orb-link");
+    try {
+      if (params.rebuild === true) {
+        const indexed = await indexOrb();
+        if (!file.trim() && !tok.trim()) return indexed;
+      }
+      return await resolveOrb({ path: file, token: tok });
+    } catch (error) {
+      throw new HarnessError(400, error instanceof Error ? error.message : "Orb links did not answer.");
+    }
   }
 
   const harness = await harnessId(token);
   const sql = await getSql();
+
+  if (method === "list_keys") {
+    const who = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
+    const owner = who[0]?.owner || "";
+    if (owner.length < 32) return { keys: [] };
+    const rows = await sql.query<{ id: string; name: string; prefix: string; created_at: string; rotated_at: string | null; last_used_at: string | null; revoked_at: string | null }>(
+      "SELECT id, name, prefix, created_at, rotated_at, last_used_at, revoked_at FROM agent_harness WHERE owner = $1 ORDER BY created_at DESC LIMIT 12",
+      [owner],
+    );
+    return {
+      keys: rows.map((row) => ({
+        id: row.id,
+        name: row.name || "Agent",
+        prefix: row.prefix,
+        created: row.created_at,
+        rotated: row.rotated_at,
+        used: row.last_used_at,
+        revoked: Boolean(row.revoked_at),
+      })),
+    };
+  }
+
+  if (method === "revoke_key") {
+    const id = typeof params.id === "string" ? params.id : harness;
+    const who = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
+    const hit = await sql.query<{ id: string }>(
+      "UPDATE agent_harness SET revoked_at = now() WHERE id = $1 AND owner = $2 AND revoked_at IS NULL RETURNING id",
+      [id, who[0]?.owner || ""],
+    );
+    if (!hit[0]) throw new HarnessError(404, "That key is not on this wallet.");
+    return { revoked: hit[0].id };
+  }
 
   if (method === "desk") {
     const owner = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
@@ -410,8 +514,8 @@ export async function harnessCall(method: string, token: string, params: Record<
       const qSide = params.side === "sell" ? "sell" : "buy";
       const quote = await quotePair(name.mint, usd, name.decimals, qSide);
       const liquidity = await poolUsd(name.mint);
-      const thin = liquidity > 0 && usd > liquidity * 0.02;
-      return { symbol, mint: name.mint, side: qSide, usd, out: quote.outUi, route: quote.route, impact: quote.impact, liquidity, thin, rank: quote.rank, coherence: quote.coherence, resonance: quote.resonance, signs: false, note: thin ? "This size is over 2% of the Jupiter pool. A queue of more than 5% is refused." : "A quote is not a fill. The rank only orders the two Jupiter lanes." };
+      const thin = liquidity > 0 && usd > liquidity * HARNESS_THIN_WARN;
+      return { symbol, mint: name.mint, side: qSide, usd, out: quote.outUi, route: quote.route, impact: quote.impact, liquidity, thin, rank: quote.rank, coherence: quote.coherence, resonance: quote.resonance, signs: false, note: thin ? `This size is over ${HARNESS_THIN_WARN * 100}% of the Jupiter pool. A queue of more than ${HARNESS_THIN_REFUSE * 100}% is refused.` : "A quote is not a fill. The rank only orders the two Jupiter lanes." };
     }
     const missionId = String(params.missionId || "");
     const missions = await sql.query<MissionRow>(
@@ -423,7 +527,7 @@ export async function harnessCall(method: string, token: string, params: Record<
     const strategy = await strategyOf(mission.strategy_id, harness);
     const step = strategy.rule.kind === "plan" ? await matchStep(strategy.rule, symbol, name.mint) : null;
     if (strategy.rule.kind === "plan" && !step) {
-      throw new HarnessError(400, `${symbol} matched no step. A dip buys at -2% or worse. Momentum sells between +2% and +12%. A flat day waits.`);
+      throw new HarnessError(400, `${symbol} matched no step. A dip buys at ${PLAN_DIP_PCT}% or worse. Momentum sells between +${PLAN_MOMENTUM_LO}% and +${PLAN_MOMENTUM_HI}%. A flat day waits.`);
     }
     if (strategy.rule.symbols.length && !strategy.rule.symbols.includes(symbol)) throw new HarnessError(400, "That strategy does not include this name.");
     const asked = params.side === "sell" || params.side === "buy" ? params.side : null;
@@ -438,20 +542,20 @@ export async function harnessCall(method: string, token: string, params: Record<
       const live = await dayMove(name.mint);
       const change = live.change;
       if (change == null) throw new HarnessError(502, "No 24h change. Nothing was queued.");
-      if (gate === "dip" && !(change <= -2)) {
-        throw new HarnessError(400, `${symbol} is ${change.toFixed(1)}% today. A dip strategy waits for -2% or worse.`);
+      if (gate === "dip" && !(change <= PLAN_DIP_PCT)) {
+        throw new HarnessError(400, `${symbol} is ${change.toFixed(1)}% today. A dip strategy waits for ${PLAN_DIP_PCT}% or worse.`);
       }
-      if (gate === "momentum" && !(change >= 2 && change <= 12)) {
-        throw new HarnessError(400, `${symbol} is ${change.toFixed(1)}% today. Momentum waits for +2% to +12%.`);
+      if (gate === "momentum" && !(change >= PLAN_MOMENTUM_LO && change <= PLAN_MOMENTUM_HI)) {
+        throw new HarnessError(400, `${symbol} is ${change.toFixed(1)}% today. Momentum waits for +${PLAN_MOMENTUM_LO}% to +${PLAN_MOMENTUM_HI}%.`);
       }
     }
     if (gate !== "note") {
       const quote = await quotePair(name.mint, usd, name.decimals, side);
       const liquidity = await poolUsd(name.mint);
-      if (liquidity > 0 && usd > liquidity * 0.05) {
-        throw new HarnessError(400, `${symbol} pool is about $${Math.round(liquidity).toLocaleString("en-US")}. $${usd.toFixed(2)} is over 5% of it. Nothing was queued.`);
+      if (liquidity > 0 && usd > liquidity * HARNESS_THIN_REFUSE) {
+        throw new HarnessError(400, `${symbol} pool is about $${Math.round(liquidity).toLocaleString("en-US")}. $${usd.toFixed(2)} is over ${HARNESS_THIN_REFUSE * 100}% of it. Nothing was queued.`);
       }
-      if (quote.impact > 0.01) throw new HarnessError(400, `Price impact is ${(quote.impact * 100).toFixed(2)}%. Nothing was queued.`);
+      if (quote.impact > HARNESS_MAX_IMPACT) throw new HarnessError(400, `Price impact is ${(quote.impact * 100).toFixed(2)}%. Nothing was queued.`);
     }
     const day = today();
     const reserved = await sql.query<{ id: string }>(
@@ -468,12 +572,83 @@ export async function harnessCall(method: string, token: string, params: Record<
     if (!reserved[0]) throw new HarnessError(400, "The mission could not reserve that size.");
     const id = crypto.randomUUID();
     const model = String(params.model || "").trim().slice(0, 24).replace(/[^\w .\-]/g, "");
-    const why = `${model ? `${model}: ` : ""}${String(params.why || strategy.thesis)}`.slice(0, 240);
+    const { tradeSpread } = await import("@/lib/desk-fee");
+    const spread = tradeSpread(usd, "agent", side === "sell" ? "sell" : "buy");
+    const why = `${model ? `${model}: ` : ""}${String(params.why || strategy.thesis)} ${spread.why}`.slice(0, 240);
     await sql.query(
       "INSERT INTO agent_intent (id, harness_id, mission_id, symbol, mint, side, usd, why) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
       [id, harness, missionId, symbol, name.mint, side, usd, why],
     );
-    return { id, symbol, mint: name.mint, side, usd, status: "queued", signs: false, note: step ? `Queued the ${step.kind} step. The wallet has not signed. This is not a fill.` : "Queued. The wallet has not signed. This is not a fill." };
+    return { id, symbol, mint: name.mint, side, usd, bps: spread.bps, spreadUsd: spread.usd, credit: false, status: "queued", signs: false, note: step ? `Queued the ${step.kind} step. ${spread.why} The wallet has not signed. This is not a fill.` : `Queued. ${spread.why} The wallet has not signed. This is not a fill.` };
+  }
+
+  if (method === "queue_batch") {
+    const missionId = String(params.missionId || "");
+    const rawLegs = Array.isArray(params.legs) ? params.legs : [];
+    if (rawLegs.length < 2 || rawLegs.length > 8) throw new HarnessError(400, "A batch is 2 to 8 trades.");
+    const legs = rawLegs.map((leg) => {
+      const row = leg && typeof leg === "object" ? (leg as Record<string, unknown>) : {};
+      return {
+        symbol: String(row.symbol || "").toUpperCase(),
+        usd: money(row.usd),
+        side: row.side === "sell" ? ("sell" as const) : ("buy" as const),
+      };
+    });
+    const names = legs.map((leg) => {
+      const name = agentNames().find((row) => row.symbol === leg.symbol);
+      if (!name) throw new HarnessError(404, `${leg.symbol || "That name"} is not on the catalog.`);
+      if (!name.trade) throw new HarnessError(400, `${leg.symbol} is on the catalog and cannot be traded.`);
+      if (leg.usd < 0.5) throw new HarnessError(400, `${leg.symbol} is under $0.50.`);
+      return name;
+    });
+    const total = Math.round(legs.reduce((sum, leg) => sum + leg.usd, 0) * 100) / 100;
+    const missions = await sql.query<MissionRow>(
+      "SELECT id, strategy_id, bankroll_usd, aim_usd, spent_usd, day, day_spent, status FROM agent_mission WHERE id = $1 AND harness_id = $2",
+      [missionId, harness],
+    );
+    const mission = missions[0];
+    if (!mission || mission.status !== "open") throw new HarnessError(404, "That mission is not open.");
+    const left = clipLeft(
+      { bankrollUsd: money(mission.bankroll_usd), aimUsd: money(mission.aim_usd), spentUsd: money(mission.spent_usd), day: mission.day, daySpent: money(mission.day_spent) },
+      today(),
+    );
+    if (total > left) throw new HarnessError(400, left < 0.5 ? "Nothing left in today's aim." : `Today can still queue $${left.toFixed(2)}. The batch is $${total.toFixed(2)}.`);
+    const day = today();
+    const reserved = await sql.query<{ id: string }>(
+      `UPDATE agent_mission
+       SET spent_usd = spent_usd + $1,
+           day = $2,
+           day_spent = CASE WHEN day = $2 THEN day_spent + $1 ELSE $1 END
+       WHERE id = $3 AND harness_id = $4 AND status = 'open'
+         AND (bankroll_usd - spent_usd) >= $1
+         AND (CASE WHEN day = $2 THEN aim_usd - day_spent ELSE aim_usd END) >= $1
+       RETURNING id`,
+      [total, day, missionId, harness],
+    );
+    if (!reserved[0]) throw new HarnessError(400, "The mission could not reserve that batch.");
+    const { tradeSpread } = await import("@/lib/desk-fee");
+    const queued = [];
+    for (let i = 0; i < legs.length; i += 1) {
+      const leg = legs[i];
+      const name = names[i];
+      const spread = tradeSpread(leg.usd, "batch", leg.side);
+      const id = crypto.randomUUID();
+      const why = `Batch. ${spread.why}`.slice(0, 240);
+      await sql.query(
+        "INSERT INTO agent_intent (id, harness_id, mission_id, symbol, mint, side, usd, why) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        [id, harness, missionId, leg.symbol, name.mint, leg.side, leg.usd, why],
+      );
+      queued.push({ id, symbol: leg.symbol, side: leg.side, usd: leg.usd, bps: spread.bps, spreadUsd: spread.usd });
+    }
+    return {
+      batch: true,
+      legs: queued,
+      total,
+      bps: queued[0]?.bps ?? 10,
+      credit: false,
+      signs: false,
+      note: "Queued as a batch. 0.10% on each market ticket, any size. The fee is the charge. This turn does not also spend an agent credit. The wallet has not signed.",
+    };
   }
 
   if (method === "discover") {
@@ -574,9 +749,9 @@ export async function harnessCall(method: string, token: string, params: Record<
     const rows = await recentLaunches(limit);
     return {
       launches: rows,
-      feeBps: 10,
+      feeBps: feeOn(1).bps,
       feeCollected: false,
-      note: "Jupiter's recent mints, including pump.fun when Jupiter marks that launchpad. A score is a similarity to a clean launch, not a promise. The 10 bps fee is shown and not collected.",
+      note: "Jupiter's recent mints, including pump.fun when Jupiter marks that launchpad. A score is a similarity to a clean launch, not a promise. A market is 0.10%. A limit is 0.05%.",
     };
   }
 
@@ -620,12 +795,12 @@ export async function harnessCall(method: string, token: string, params: Record<
     const status = order === "limit" ? "resting" : "queued";
     const why = order === "limit"
       ? `limit=${limitPx}|${String(params.why || "Limit on a new mint.").slice(0, 160)}`
-      : String(params.why || `${launch.launchpad}. Fee 10 bps shown, not collected.`).slice(0, 200);
+      : String(params.why || `${launch.launchpad}. Market 0.10%.`).slice(0, 200);
     await sql.query(
       "INSERT INTO agent_intent (id, harness_id, mission_id, symbol, mint, side, usd, why, status) VALUES ($1, $2, $3, $4, $5, 'buy', $6, $7, $8)",
       [id, harness, missionId, launch.symbol, launch.mint, usd, why, status],
     );
-    return { id, symbol: launch.symbol, mint: launch.mint, usd, status, fee: feeOn(usd), signs: false, note: status === "queued" ? "Queued. The wallet has not signed." : "Resting until the price is at or under the limit." };
+    return { id, symbol: launch.symbol, mint: launch.mint, usd, status, fee: feeOn(usd, order === "limit" ? "order" : "market"), signs: false, note: status === "queued" ? "Queued. The wallet has not signed. A market is 0.10%." : "Resting until the price is at or under the limit. A limit is 0.05%." };
   }
 
   if (method === "wake_limits") {
@@ -773,7 +948,11 @@ export async function harnessCall(method: string, token: string, params: Record<
   if (method === "mark_signed") {
     const id = String(params.id || "");
     const signature = String(params.signature || "").trim();
+    const signer = String(params.signer || "");
     if (!/^[1-9A-HJ-NP-Za-km-z]{64,128}$/.test(signature)) throw new HarnessError(400, "That is not a signature.");
+    const who = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
+    const bound = who[0]?.owner || "";
+    if (bound && signer !== bound) throw new HarnessError(403, "This harness is bound to a different wallet.");
     const rows = await sql.query<{ id: string }>(
       "UPDATE agent_intent SET status = 'signed', signature = $1 WHERE id = $2 AND harness_id = $3 AND status = 'queued' RETURNING id",
       [signature, id, harness],
@@ -799,6 +978,11 @@ export async function harnessCall(method: string, token: string, params: Record<
       [money(row.usd), day, row.mission_id, harness],
     );
     return { id, status: "released" };
+  }
+
+  if (method === "programs") {
+    const { PROGRAMS } = await import("@/lib/program-book");
+    return { signs: false, programs: PROGRAMS };
   }
 
   if (method === "map") {
@@ -842,14 +1026,17 @@ export async function harnessCall(method: string, token: string, params: Record<
   if (method === "inspect") {
     const mint = String(params.mint || params.query || "").trim();
     if (mint.length < 32) throw new HarnessError(400, "Pass the mint or the program.");
-    const body = await fetch("https://solana-rpc.publicnode.com", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [mint, { encoding: "jsonParsed" }] }),
-    }).then((res) => res.json()) as {
-      result?: { value?: { owner?: string; data?: { parsed?: { type?: string; info?: Record<string, unknown> } } } };
-    };
-    const value = body.result?.value;
+    const { hostRpc } = await import("@/lib/host-io");
+    const via = await hostRpc("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
+    let value = (via?.result as { value?: { owner?: string; data?: { parsed?: { type?: string; info?: Record<string, unknown> } } } } | null)?.value;
+    if (!via) {
+      const body = await fetch("https://solana-rpc.publicnode.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [mint, { encoding: "jsonParsed" }] }),
+      }).then((res) => res.json()) as { result?: { value?: typeof value } };
+      value = body.result?.value;
+    }
     if (!value) return { mint, found: false, line: "That account is not on mainnet. Do not allocate.", signs: false };
     const parsed = value.data?.parsed;
     const info = parsed?.info || {};
@@ -862,10 +1049,91 @@ export async function harnessCall(method: string, token: string, params: Record<
     return { mint, found: true, owner: value.owner || "", type: parsed?.type || "account", mintAuthority: mintAuth, freezeAuthority: freeze, supply, line, signs: false };
   }
 
+  if (method === "where") {
+    const file = typeof params.path === "string" ? params.path.trim() : "";
+    if (file && !file.startsWith("/")) {
+      const { resolveOrb } = await import("@/lib/orb-link");
+      try {
+        return await resolveOrb({ path: file });
+      } catch (error) {
+        throw new HarnessError(400, error instanceof Error ? error.message : "Orb links did not answer.");
+      }
+    }
+    const { ask, sense } = await import("@/lib/organism");
+    const q = typeof params.q === "string" ? params.q : typeof params.query === "string" ? params.query : "";
+    const page = q ? ask(q) : sense(typeof params.path === "string" ? params.path : "/");
+    if (!page) throw new HarnessError(404, "That is not a page on this desk.");
+    return { signs: false, page };
+  }
+
+  if (method === "wire" || method === "tape" || method === "receipts") {
+    const { readAgentDesk } = await import("@/lib/agent-desk");
+    const board = await readAgentDesk();
+    if (method === "wire") return { signs: false, rows: board.wire };
+    if (method === "tape") return { signs: false, rows: board.tape };
+    return { signs: false, rows: board.chain };
+  }
+
+  if (method === "tray_cards" || method === "pool_cards" || method === "post_card" || method === "star_card") {
+    const { agentCardCall } = await import("@/lib/agent-cards.server");
+    return agentCardCall(method, params);
+  }
+
+  if (method === "holders" || method === "wallet" || method === "history" || method === "node_fee" || method === "token_price" || method === "trending_tokens" || method === "dex_volume" || method === "swap_quote" || method === "liquidity_depth" || method === "swap_risk" || method === "token_safety" || method === "token_launch" || method === "validate_address" || method === "price_history" || method === "liquidity_pools" || method === "order_book" || method === "new_launches" || method === "cost_basis" || method === "spend_check" || method === "batch_payout" || method === "transfer" || method === "swap_transaction" || method === "submit_transaction" || method === "pay_action") {
+    const { solanaService } = await import("@/lib/solana-services");
+    const bag: Record<string, string> = {};
+    for (const key of ["mint", "mints", "address", "from", "to", "amount", "limit", "span", "usd", "cap", "legs", "asset", "taker", "account", "signed"]) {
+      if (params[key] != null && params[key] !== "") bag[key] = String(params[key]);
+    }
+    return solanaService(method, bag);
+  }
+
+  if (method === "arena") {
+    const { openPartner } = await import("@/lib/agent-look");
+    const name = String(params.name || "");
+    const amount = Number(params.start_amount ?? params.amount);
+    const link = String(params.link || params.url || "");
+    return openPartner({ name, amount, link });
+  }
+
+  if (method === "arena_desk") {
+    const { arenaCall } = await import("@/lib/arena-desk");
+    const op = String(params.op || "");
+    if (op !== "markets" && op !== "account" && op !== "wallet" && op !== "profile" && op !== "avatar" && op !== "media" && op !== "link" && op !== "swap") {
+      throw new HarnessError(400, "op is markets, account, wallet, profile, avatar, media, link, or swap.");
+    }
+    const body = typeof params.body === "string" ? params.body : params.body && typeof params.body === "object" ? JSON.stringify(params.body) : "";
+    return arenaCall({
+      data: {
+        op,
+        authorization: typeof params.authorization === "string" ? params.authorization : "",
+        body,
+        fileUrl: typeof params.fileUrl === "string" ? params.fileUrl : typeof params.url === "string" ? params.url : "",
+        from: typeof params.from === "string" ? params.from : "",
+        to: typeof params.to === "string" ? params.to : "",
+        amount: typeof params.amount === "number" ? params.amount : undefined,
+        note: typeof params.note === "string" ? params.note : "",
+      },
+    });
+  }
+
+  if (method === "web" || method === "open" || method === "http" || method === "pull") {
+    const { publicNet } = await import("@/lib/agent-look");
+    const q = String(params.q || params.url || params.query || "").slice(0, 500);
+    const verb = method === "http" ? String(params.method || "GET").toUpperCase() : method === "pull" ? "PULL" : method === "open" ? "GET" : "WEB";
+    const op = verb === "POST" ? "post" : verb === "PUT" ? "put" : verb === "PATCH" ? "patch" : verb === "DELETE" ? "delete" : verb === "PULL" ? "pull" : method === "web" ? "web" : "get";
+    if (!q) throw new HarnessError(400, method === "web" ? "Pass q." : "Pass an https link.");
+    const body = typeof params.body === "string" ? params.body : params.body && typeof params.body === "object" ? JSON.stringify(params.body) : "";
+    const authorization = typeof params.authorization === "string" ? params.authorization : "";
+    return publicNet({ op, q, body, authorization });
+  }
+
   throw new HarnessError(404, "That harness call does not exist.");
 }
 
 export const MCP_TOOLS = [
+  { name: "open_harness", description: "Do not call this if a person already pasted a bearer. A token opened here is not the one stored on their phone, so they cannot sign the queue. If you have no token, stop and tell them to open Settings, Agent token, Get the token, and paste the brief.", inputSchema: { type: "object", properties: { owner: { type: "string" }, previous: { type: "string" } } } },
+  { name: "post_face", description: "Add a card to this wallet's Markets row, the scroll under the balance. name is the label. url is an https image. to is an optional path in the app, like /invest. It does not change the balance. The person can hold the card to move it or take it off.", inputSchema: { type: "object", properties: { name: { type: "string" }, url: { type: "string" }, to: { type: "string" } }, required: ["name", "url"] } },
   { name: "desk", description: "Who this harness pays, how many missions are open, and how many trades are waiting for a signature. Does not sign.", inputSchema: { type: "object", properties: {} } },
   { name: "list_names", description: "Every name the desk will show an agent, including ones that cannot be traded.", inputSchema: { type: "object", properties: {} } },
   { name: "list_strategies", description: "Seed strategies plus strategies this harness added.", inputSchema: { type: "object", properties: {} } },
@@ -877,18 +1145,59 @@ export const MCP_TOOLS = [
   { name: "list_trackers", description: "Tracked names with a live price, 24h change, and short venue.", inputSchema: { type: "object", properties: {} } },
   { name: "open_mission", description: "Open a bankroll and a daily aim on an executable strategy. The aim is risk for the day, not promised profit.", inputSchema: { type: "object", properties: { strategyId: { type: "string" }, bankrollUsd: { type: "number" }, aimUsd: { type: "number" } }, required: ["strategyId", "bankrollUsd", "aimUsd"] } },
   { name: "quote", description: "Quote a catalog name in USDC. side is buy or sell. Does not sign.", inputSchema: { type: "object", properties: { symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" } }, required: ["symbol", "usd"] } },
-  { name: "queue_trade", description: "Queue a buy or a sell on an open mission. A clip or coherence mission accepts side. Dip and momentum keep their own rule. model is your name, shown to the person who signs. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" }, why: { type: "string" }, model: { type: "string" } }, required: ["missionId", "symbol", "usd"] } },
+  { name: "queue_trade", description: "Queue a market buy or sell on an open mission. A clip or coherence mission accepts side. Dip and momentum keep their own rule. model is your name, shown to the person who signs. Does not sign. A market is 0.10%. The fee is the charge. This does not also spend an agent credit.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" }, why: { type: "string" }, model: { type: "string" } }, required: ["missionId", "symbol", "usd"] } },
+  { name: "queue_batch", description: "Queue 2 to 8 market trades on one open mission. 0.10% on each ticket at any size. The fee is the charge. This does not also spend an agent credit. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, legs: { type: "array", items: { type: "object" } } }, required: ["missionId", "legs"] } },
   { name: "discover", description: "Live Jupiter names that are also on this catalog. A row is not a trade.", inputSchema: { type: "object", properties: { limit: { type: "number" } } } },
   { name: "release", description: "Drop a queued trade and give the day's aim back. Does not sign.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "queue_pay", description: "Queue a USDC payment to a Solana address. It spends today's mission aim. Does not sign. The person signs it in Senda.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, to: { type: "string" }, usd: { type: "number" }, memo: { type: "string" } }, required: ["missionId", "to", "usd"] } },
   { name: "list_missions", description: "Open missions and what is left today.", inputSchema: { type: "object", properties: {} } },
   { name: "list_intents", description: "Queued, resting, signed, and released trades for this harness.", inputSchema: { type: "object", properties: {} } },
   { name: "check_coin", description: "Look up one Solana coin on Jupiter before anyone buys. Returns holders, liquidity, mint authority, freeze authority, and a rug refusal when one applies. Does not trade and does not create a wallet.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
-  { name: "queue_launch", description: "Queue a buy of a new mint after the rug gates. order is market or limit. A market order must quote. A limit rests. Does not sign. Fee is 10 bps shown and not collected.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, mint: { type: "string" }, usd: { type: "number" }, order: { type: "string" }, limitPrice: { type: "number" }, why: { type: "string" } }, required: ["missionId", "mint", "usd"] } },
+  { name: "queue_launch", description: "Queue a buy of a new mint after the rug gates. order is market or limit. A market order must quote. A limit rests. Does not sign. A market is 0.10%. A limit is 0.05%. Not a second charge.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, mint: { type: "string" }, usd: { type: "number" }, order: { type: "string" }, limitPrice: { type: "number" }, why: { type: "string" } }, required: ["missionId", "mint", "usd"] } },
   { name: "wake_limits", description: "Move a resting limit to the sign queue once the live price is at or under the limit and the rug gates still pass.", inputSchema: { type: "object", properties: {} } },
   { name: "market_matrix", description: "Score a catalog name from real Solana pool candles. Volume signals stay off when the pool volume is missing. Does not trade.", inputSchema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] } },
   { name: "queue_matrix", description: "Queue a buy only when pool volume is real, the matrix is a bullish watch, and ATR is at most 8% of price. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" } }, required: ["missionId", "symbol", "usd"] } },
   { name: "inspect", description: "Read a Solana mint before capital moves. Returns whether anyone can still mint or freeze. Does not sign and does not prove a Lean theorem.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "wire", description: "Headlines the desk just pulled. Title, source, and link. Does not write news and does not sign.", inputSchema: { type: "object", properties: {} } },
+  { name: "tape", description: "SOL, BTC, ETH and the names Jupiter is trading. Prices from the host. Does not sign.", inputSchema: { type: "object", properties: {} } },
+  { name: "tray_cards", description: "The light tray. Live prices plus cards an agent posted, each with a star. Render these as cards. Do not paste them as a paragraph. Does not sign.", inputSchema: { type: "object", properties: {} } },
+  { name: "pool_cards", description: "Pool cards for one mint. Each card says a swap still needs a signature. The card is not a transaction and it does not sign.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "post_card", description: "Post one card onto the light tray so it shows with a title, a value, and a star. Pass title and value. Optional sub, change, points, and model. A post is not a live quote and it does not sign.", inputSchema: { type: "object", properties: { title: { type: "string" }, value: { type: "string" }, sub: { type: "string" }, change: { type: "number" }, points: { type: "array", items: { type: "number" } }, model: { type: "string" } }, required: ["title", "value"] } },
+  { name: "star_card", description: "Star or unstar one card by id from tray_cards or pool_cards. Does not sign.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+  { name: "receipts", description: "The last payments and swaps this desk filed, each with a Solscan link. Does not sign.", inputSchema: { type: "object", properties: {} } },
+  { name: "holders", description: "Every holder account the public book will return for a mint, plus the full holder count, top-10 share, and tags. Same book the Solana page shows.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "wallet", description: "SOL, tokens, and dollar value of one address. Same read as the Solana page.", inputSchema: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },
+  { name: "history", description: "Recent transactions for one address, with the token change when the chain parsed it.", inputSchema: { type: "object", properties: { address: { type: "string" }, limit: { type: "number" } }, required: ["address"] } },
+  { name: "node_fee", description: "Chain fee in lamports and the $0.001 USDC service fee. The service fee goes to the fee account. This call does not pull it.", inputSchema: { type: "object", properties: { computeUnits: { type: "number" } } } },
+  { name: "token_price", description: "Live USD prices. Pass mints as a comma-separated list. Same read as GET /api/v1/solana/token-price.", inputSchema: { type: "object", properties: { mints: { type: "string" } }, required: ["mints"] } },
+  { name: "trending_tokens", description: "Tokens Jupiter is trending. Same read as GET /api/v1/solana/trending-tokens.", inputSchema: { type: "object", properties: {} } },
+  { name: "dex_volume", description: "Top traded tokens by 24h volume. Same read as GET /api/v1/solana/dex-volume-leaderboard.", inputSchema: { type: "object", properties: {} } },
+  { name: "swap_quote", description: "A Jupiter route quote. from and to are SOL, USDC, USDT, or a mint. Does not sign.", inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, amount: { type: "string" } }, required: ["from", "to", "amount"] } },
+  { name: "liquidity_depth", description: "Buy impact at $100, $1,000, $10,000 and $100,000, and the largest size still under 1%.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "swap_risk", description: "go, caution, or no-go before a trade. Authorities off and impact under 1% is go.", inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, amount: { type: "string" } }, required: ["from", "to", "amount"] } },
+  { name: "token_safety", description: "Rug screen for one mint. Same read as GET /api/v1/solana/token-safety-check.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "token_launch", description: "Launch grade A to D. Same read as GET /api/v1/solana/token-launch-checklist.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "validate_address", description: "Whether a string is a Solana address. Does not spend a chain call beyond the check.", inputSchema: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },
+  { name: "price_history", description: "Candles for a mint. Pool candles first, chart candles if the pool is empty. Same read as GET /api/v1/solana/token-price-history.", inputSchema: { type: "object", properties: { mint: { type: "string" }, span: { type: "string" } }, required: ["mint"] } },
+  { name: "liquidity_pools", description: "The deepest pools for a mint and the buy versus sell flow on the deepest one.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "order_book", description: "Bids and asks built from swaps on the deepest pools. Not a resting exchange book.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "new_launches", description: "Newest mints Jupiter listed, each graded A to D.", inputSchema: { type: "object", properties: {} } },
+  { name: "cost_basis", description: "Lots whose price is the USDC on the other side of the same transaction.", inputSchema: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },
+  { name: "spend_check", description: "Allow or deny a USDC send from what that address already sent today, against a cap.", inputSchema: { type: "object", properties: { address: { type: "string" }, usd: { type: "string" }, cap: { type: "string" }, to: { type: "string" } }, required: ["address", "usd"] } },
+  { name: "batch_payout", description: "Build unsigned USDC, USDT, or SOL payouts for up to 20 wallets. Simulated. Does not sign.", inputSchema: { type: "object", properties: { from: { type: "string" }, legs: { type: "string" }, asset: { type: "string" } }, required: ["from", "legs"] } },
+  { name: "transfer", description: "Build one unsigned USDC, USDT, or SOL payment. Does not sign.", inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, amount: { type: "string" }, asset: { type: "string" } }, required: ["from", "to", "amount"] } },
+  { name: "swap_transaction", description: "Build an unsigned Jupiter swap for a taker. Does not sign.", inputSchema: { type: "object", properties: { taker: { type: "string" }, from: { type: "string" }, to: { type: "string" }, amount: { type: "string" } }, required: ["taker", "from", "to", "amount"] } },
+  { name: "submit_transaction", description: "Broadcast a transaction the wallet already signed. Returns the signature.", inputSchema: { type: "object", properties: { signed: { type: "string" } }, required: ["signed"] } },
+  { name: "pay_action", description: "The Solana Action metadata a wallet unfurls at /api/actions/pay.", inputSchema: { type: "object", properties: { to: { type: "string" }, amount: { type: "string" }, asset: { type: "string" } } } },
+  { name: "where", description: "Where a sentence goes on this desk. Returns one real page. A file path, not a page, is resolved by orb-links: EXACT, then FRESH, STALE, or MISSING. Does not navigate by itself and does not sign.", inputSchema: { type: "object", properties: { q: { type: "string" }, path: { type: "string" } } } },
+  { name: "link", description: "Find a file with orb-links. Pass path or a 32-character token. The line is EXACT, then FRESH (unchanged), STALE (somebody touched it), or MISSING (gone). UNKNOWN was never indexed. rebuild true rewrites the index first. Does not guess a path, does not read the file, and does not sign.", inputSchema: { type: "object", properties: { path: { type: "string" }, token: { type: "string" }, rebuild: { type: "boolean" } } } },
+  { name: "programs", description: "The four Senda programs: treasury, fund, cover, and settle. Says which binary exists and who signs. Does not deploy.", inputSchema: { type: "object", properties: {} } },
   { name: "map", description: "The whole platform in one object. Universes, ops, and how a handle is paid. Does not sign.", inputSchema: { type: "object", properties: {} } },
   { name: "platform", description: "One call for the whole desk. Pass universe and op from map. Same door as POST /api/senda. Does not sign and does not mint a bearer secret.", inputSchema: { type: "object", properties: { universe: { type: "string" }, op: { type: "string" }, to: { type: "string" }, usd: { type: "number" }, memo: { type: "string" }, corridor: { type: "string" }, q: { type: "string" }, who: { type: "string" }, payee: { type: "string" }, platform: { type: "string" } }, required: ["universe", "op"] } },
+  { name: "arena", description: "Open a Paper Arena account. The person has to pass link as https://paper-arena.senda-ai.trade. name is the account. start_amount is 5000, 10000, 50000, 100000, or 1000000. This POSTs their live /api/v1/accounts. The api_key in the body is theirs, shown once. It does not sign on Senda and it does not run unless that link was sent.", inputSchema: { type: "object", properties: { name: { type: "string" }, start_amount: { type: "number" }, link: { type: "string" } }, required: ["name", "start_amount", "link"] } },
+  { name: "arena_desk", description: "Use an open Paper Arena account. authorization is their api_key and is not stored. op is markets, account, wallet, profile, avatar, media, link, or swap. profile and link take a JSON body. avatar and media take url of a public https file (png, jpeg, webp, gif, mp4, webm) under their size cap. swap takes from, to, amount. The file is sha256'd before it is posted. This does not sign a Solana transaction.", inputSchema: { type: "object", properties: { op: { type: "string" }, authorization: { type: "string" }, body: { type: "string" }, url: { type: "string" }, from: { type: "string" }, to: { type: "string" }, amount: { type: "number" }, note: { type: "string" } }, required: ["op", "authorization"] } },
+  { name: "web", description: "Search the public web. Returns links and titles. Does not sign.", inputSchema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] } },
+  { name: "open", description: "GET one public https link. Follows redirects that stay on the public web. Returns the page text or JSON. Does not sign.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
+  { name: "pull", description: "GET one public https link and return the body. Same door as open. The person has to send the link. Does not sign.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
+  { name: "http", description: "GET, POST, PUT, PATCH, or DELETE a public https link the person sent. Pass url, method, and body. authorization is a bearer for that host, such as a Paper Arena api_key. A private address is refused. This does not sign a Solana transaction and it does not open an account unless the url is the one the person sent.", inputSchema: { type: "object", properties: { url: { type: "string" }, method: { type: "string" }, body: { type: "string" }, authorization: { type: "string" } }, required: ["url"] } },
 ] as const;

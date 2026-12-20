@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { FillButton } from "@/components/fill-button";
 import { LiveChart } from "@/components/price-chart";
 import { registryOne, registryPage, type RegFamily, type RegRow } from "@/lib/registry";
+import { SOLANA_OPS } from "@/lib/api-catalog";
 import { hlOpen } from "@/lib/hl-sign";
 import { toast } from "sonner";
 
@@ -34,8 +35,10 @@ export function RegistryDesk() {
   const [matched, setMatched] = useState(0);
   const [families, setFamilies] = useState<Record<string, number>>({});
   const [note, setNote] = useState("Reading the venues…");
+  const [book, setBook] = useState<"markets" | "api" | "mcp">("markets");
 
   useEffect(() => {
+    if (book !== "markets") return;
     let live = true;
     const handle = window.setTimeout(() => {
       registryPage({ data: { q, family, offset: 0, limit: 60 } })
@@ -53,7 +56,7 @@ export function RegistryDesk() {
       live = false;
       window.clearTimeout(handle);
     };
-  }, [q, family]);
+  }, [q, family, book]);
 
   function more() {
     registryPage({ data: { q, family, offset: rows.length, limit: 60 } })
@@ -67,6 +70,20 @@ export function RegistryDesk() {
       <h2 className="mt-1 text-2xl font-semibold tracking-tight">Every market a venue returned</h2>
       <p className="mt-2 text-sm text-white/55">Coins, xStocks, PreStocks, Ostium, the full Hyperliquid book, stake receipts, Kamino vaults, Jupiter perps, every network on the desk, and every product desk. A row is here because that book exists. Kalshi and Polymarket stay on their tabs.</p>
       <p className="mt-1 text-xs text-white/40">{note}</p>
+      <div className="mt-3 flex gap-2">
+        {([
+          ["markets", "Markets"],
+          ["api", "API"],
+          ["mcp", "MCP"],
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setBook(id)} className={book === id ? "min-h-9 rounded-full bg-white px-3 text-sm font-semibold text-black" : "min-h-9 rounded-full bg-white/10 px-3 text-sm text-white/70"}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {book !== "markets" ? <ServiceBook kind={book} /> : null}
+      {book === "markets" ? (
+      <>
       <div className="mt-3 flex gap-2 overflow-x-auto">
         {FAMILIES.map((item) => (
           <button key={item.id} type="button" onClick={() => setFamily(item.id)} className={family === item.id ? "min-h-9 shrink-0 rounded-full bg-white px-3 text-sm font-semibold text-black" : "min-h-9 shrink-0 rounded-full bg-white/10 px-3 text-sm text-white/70"}>
@@ -95,6 +112,33 @@ export function RegistryDesk() {
         </button>
       ) : null}
       {total > 0 && rows.length === 0 ? <p className="mt-3 text-sm text-white/45">Nothing matched.</p> : null}
+      </>
+      ) : null}
+    </div>
+  );
+}
+
+function ServiceBook({ kind }: { kind: "api" | "mcp" }) {
+  const groups = ["Market", "Token", "Action"] as const;
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-sm text-white/55">{kind === "api" ? "REST on this host. Agents and MCP call the same functions." : "MCP tools at /api/mcp. The name is different. The read is the same one the API uses."}</p>
+      {groups.map((group) => (
+        <section key={group} className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+          <h3 className="text-lg font-semibold">{group === "Market" ? "Market data" : group === "Action" ? "Actions" : "Token and wallet intelligence"}</h3>
+          <ul className="mt-3 space-y-3">
+            {SOLANA_OPS.filter((row) => row.group === group).map((row) => (
+              <li key={row.id}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold text-white ${kind === "mcp" ? "bg-[#1d4ed8]" : row.method === "POST" ? "bg-[#b45309]" : "bg-[#1d4ed8]"}`}>{kind === "api" ? row.method : "TOOL"}</span>
+                  <span className="min-w-0 break-all font-mono text-sm text-[#86efac]">{kind === "api" ? row.path : row.mcp}</span>
+                </span>
+                <span className="mt-1 block text-sm text-white/45">{row.line}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

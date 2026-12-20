@@ -119,7 +119,7 @@ export function DeskDash({
           </div>
           <Link to="/wire" className="text-xs font-semibold text-accent">All</Link>
         </div>
-        <p className="mt-1 text-xs text-white/40">CoinDesk and Cointelegraph. A headline is not a trade.</p>
+        <p className="mt-1 text-xs text-white/40">Today's wires. A headline is not a trade.</p>
         {wire ? <p className="mt-4 text-sm text-down">{wire}</p> : null}
         {!wire && news.length === 0 ? <p className="mt-4 text-sm text-white/45">Pulling the wires.</p> : null}
         <ul className="mt-3 min-h-0 flex-1 divide-y divide-white/10 overflow-auto">

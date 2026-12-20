@@ -7,16 +7,16 @@ export const TRADE_PAGES: ProductPage[] = [
   { href: "/invest/options", label: "Options", hint: "Calls and puts on a print" },
   { href: "/invest/perps", label: "Perps", hint: "Jupiter SOL, ETH, BTC. You sign." },
   { href: "/pre", label: "PreStocks", hint: "The names, in your wallet" },
-  { href: "/wallet", label: "Bridge", hint: "Move SOL and USDC" },
+  { href: "/bridge", label: "Bridge", hint: "Move SOL and USDC" },
   { href: "/invest/positions", label: "Positions", hint: "What this wallet holds" },
   { href: "/invest/borrow", label: "Borrow", hint: "Sell a slice. No pool." },
   { href: "/invest/basket", label: "Index", hint: "Live weights, then you sign" },
   { href: "/invest/protect", label: "Protect", hint: "Last against the mark" },
   { href: "/invest/launch", label: "Launch", hint: "Jupiter. No Senda program." },
-  { href: "/invest/curve", label: "Curve", hint: "A bonding curve" },
+  { href: "/invest/curve", label: "Curve", hint: "Alpha. A bonding curve" },
   { href: "/invest/radar", label: "Radar", hint: "Names off their mark" },
-  { href: "/invest/rails", label: "Rails", hint: "Jupiter, Meteora, Raydium" },
-  { href: "/invest/routes", label: "Routes", hint: "A Jupiter quote" },
+  { href: "/invest/rails", label: "Rails", hint: "Alpha. Jupiter, Meteora, Raydium" },
+  { href: "/invest/routes", label: "Routes", hint: "Alpha. A Jupiter quote" },
   { href: "/equities", label: "xStocks", hint: "Quote-checked listed tokens" },
   { href: "/solana", label: "Spot", hint: "Jupiter coins" },
 ];
@@ -82,13 +82,13 @@ export const SHOP_PAGES: ProductPage[] = [
 ];
 
 export const COVER_PAGES: ProductPage[] = [
-  { href: "/cover", label: "Drop", hint: "Sell what you hold" },
+  { href: "/cover", label: "Drop", hint: "Alpha. Sell what you hold" },
   { href: "/cover/life", label: "Life", hint: "Phone, travel, rent, a haul" },
   { href: "/cover/open", label: "Open", hint: "Covers you already signed" },
 ];
 
 export const WORK_PAGES: ProductPage[] = [
-  { href: "/work", label: "Jobs", hint: "Pay someone in USDC" },
+  { href: "/work", label: "Jobs", hint: "Alpha. Pay someone in USDC" },
   { href: "/work/sheet", label: "Sheet", hint: "A note on every name" },
   { href: "/work/page", label: "Page", hint: "One name, written out" },
 ];
@@ -101,15 +101,19 @@ export const LISTED_PAGES: ProductPage[] = [
 ];
 
 export const PORTFOLIO_PAGES: ProductPage[] = [
-  { href: "/vault", label: "Holdings", hint: "Tokens times the last print" },
+  { href: "/vault", label: "Holdings", hint: "Tokens, Kamino vaults, and the yield" },
   { href: "/vault/lens", label: "Position", hint: "This wallet and this browser's fills" },
   { href: "/vault/loans", label: "Loans", hint: "Kamino and Aave. You sign." },
   { href: "/vault/sleeve", label: "Cash sleeve", hint: "Wrap USDC, send it back" },
+  { href: "/vault/pockets", label: "Pockets", hint: "Named cash, and a USDC contract" },
+  { href: "/vault/coffer", label: "Coffer", hint: "The limit and the addresses. The key stays there." },
+  { href: "/vault/portal", label: "Portal", hint: "A vault inside Vault. Solana and EVM. The key stays on this phone." },
 ];
 
 export const CONVERT_PAGES: ProductPage[] = [
   { href: "/wallet", label: "Convert", hint: "SOL or USDC into a name" },
-  { href: "/wallet/sell", label: "Sell back", hint: "A slice into USDC" },
+  { href: "/wallet/sell", label: "Sell back", hint: "Close a position into USDC" },
+  { href: "/wallet/card", label: "Card", hint: "Fund the Jupiter card" },
 ];
 
 export const WALLET_PAGES: ProductPage[] = [
@@ -137,10 +141,12 @@ export const MAKE_PAGES: ProductPage[] = [
 export const BOOK_PAGES: ProductPage[] = [
   { href: "/books", label: "Journal", hint: "Lines this account wrote" },
   { href: "/books/tokens", label: "Tokens", hint: "The books, by instrument" },
+  { href: "/books/fees", label: "Fees", hint: "What this desk took" },
 ];
 
 export const DOCS_PAGES: ProductPage[] = [
   { href: "/docs", label: "Start", hint: "What this desk is" },
+  { href: "/docs/changelog", label: "Changes", hint: "The numbered builds" },
   { href: "/docs/wallets", label: "Wallets", hint: "Who signs" },
   { href: "/docs/prestocks", label: "PreStocks", hint: "The names" },
   { href: "/docs/pay", label: "Pay", hint: "USDC" },

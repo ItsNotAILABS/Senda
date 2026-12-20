@@ -1,6 +1,7 @@
 /** What an agent is allowed to ask for. None of these sign. */
 
 import type { Job } from "@/lib/agent-shift";
+import { BOOK_DISCOUNT, BOOK_KNIFE, BOOK_MIN_POOL, PULLBACK_FAST, PULLBACK_RSI, PULLBACK_SLOW, PULLBACK_STOP_ATR, PULLBACK_TARGET_ATR } from "@/lib/desk-protocol";
 
 export type OrderType = "market" | "limit" | "stop";
 export type AgentAction = "swap" | "pay" | "lend" | "watch";
@@ -85,5 +86,38 @@ export const STRATEGIES: Strategy[] = [
     side: "buy",
     symbols: [],
     mandate: "Read the screener. Propose a buy only on a liquid name, sized under 5% of that pool. The user signs.",
+  },
+  {
+    id: "discount",
+    title: "Discount",
+    line: `Buy when the pool is at least ${BOOK_DISCOUNT * 100}% under the mark and the pool is at least $${BOOK_MIN_POOL.toLocaleString("en-US")}. A day already down ${Math.abs(BOOK_KNIFE) * 100}% is cut. The size is a slice of that pool, under the cap. You sign.`,
+    job: "discount",
+    action: "swap",
+    order: "limit",
+    side: "buy",
+    symbols: [],
+    mandate: `Queue a buy only on a name at least ${BOOK_DISCOUNT * 100}% under the mark, in a pool of $${BOOK_MIN_POOL.toLocaleString("en-US")} or more. Cut the size when the day is down ${Math.abs(BOOK_KNIFE) * 100}% or more. The user signs.`,
+  },
+  {
+    id: "rich",
+    title: "Rich",
+    line: `Sell when the pool is at least ${BOOK_DISCOUNT * 100}% over the mark. The same pool floor applies. You sign the sell.`,
+    job: "cover",
+    action: "swap",
+    order: "limit",
+    side: "sell",
+    symbols: [],
+    mandate: `Queue a sell only when the last is at least ${BOOK_DISCOUNT * 100}% over the mark and the pool is at least $${BOOK_MIN_POOL.toLocaleString("en-US")}. The user signs.`,
+  },
+  {
+    id: "pullback",
+    title: "Pullback",
+    line: `The fast average is ${PULLBACK_FAST} bars and the slow is ${PULLBACK_SLOW}. A long wants RSI under ${PULLBACK_RSI}. The stop is ${PULLBACK_STOP_ATR} times the range. The target is ${PULLBACK_TARGET_ATR} times. You sign.`,
+    job: "scout",
+    action: "swap",
+    order: "stop",
+    side: "buy",
+    symbols: [],
+    mandate: `Use the ${PULLBACK_FAST} and ${PULLBACK_SLOW} averages. Queue a long only under RSI ${PULLBACK_RSI}, with the stop at ${PULLBACK_STOP_ATR} times the range and the target at ${PULLBACK_TARGET_ATR}. The user signs.`,
   },
 ];

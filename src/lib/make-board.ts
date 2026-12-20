@@ -1,5 +1,7 @@
 /** Listings people post. Payment is a USDC transfer to the address on the listing. */
 
+import { makeTake } from "@/lib/desk-protocol";
+
 const KEY = "senda.make.v1";
 
 export const KINDS = [
@@ -33,8 +35,11 @@ export function listListings(): Listing[] {
   }
 }
 
-export function saveListing(row: Omit<Listing, "id" | "at">): Listing {
-  const next: Listing = { ...row, id: crypto.randomUUID(), at: Date.now() };
+export function saveListing(row: Omit<Listing, "id" | "at">): Listing | { error: string } {
+  const take = makeTake(row.usd);
+  if ("error" in take) return take;
+  if (row.payTo.trim().length < 32) return { error: "Paste the Solana address that should receive it." };
+  const next: Listing = { ...row, usd: take.pay, payTo: row.payTo.trim(), id: crypto.randomUUID(), at: Date.now() };
   const all = [next, ...listListings()];
   window.localStorage.setItem(KEY, JSON.stringify(all));
   return next;

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { FillButton } from "@/components/fill-button";
-import { CctpLane } from "@/components/cctp-lane";
-import { BridgeMechanics } from "@/components/bridge-mechanics";
+import { Link } from "@tanstack/react-router";
 import { NetBrief, NetworkSheet } from "@/components/network-sheet";
 import { addMonad, addRobinhood, CHAIN_LANES, KEPT_DESKS, PHANTOM_NETS } from "@/lib/chain-book";
 import { PAIR_MARKETS } from "@/lib/market-catalog";
@@ -77,8 +76,10 @@ export function ChainDesk() {
           </li>
         ))}
       </ul>
-      <CctpLane />
-      <BridgeMechanics />
+      <Link to="/bridge" className="mt-4 block rounded-[22px] border border-white/10 px-4 py-4">
+        <p className="text-[11px] tracking-[0.16em] text-[#d6ff4a] uppercase">Bridge</p>
+        <p className="mt-1 text-sm font-semibold">CCTP, Mayan, and every network this desk can reach</p>
+      </Link>
       <h3 className="mt-5 text-sm font-semibold">Majors you can buy</h3>
       <ul className="mt-2 divide-y divide-white/10 rounded-[22px] bg-[#101114] px-3">
         {tradable.map((row) => (

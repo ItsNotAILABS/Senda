@@ -7,7 +7,8 @@ import { keptBears } from "@/lib/bear-book";
 import { openBearer } from "@/lib/bear-link";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { pickOwner } from "@/lib/phantom";
-import { readKit } from "@/lib/profile-kit";
+import { readKit, writeKit, HOUSE_BADGES } from "@/lib/profile-kit";
+import { loadProfile } from "@/lib/account-profile";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 function short(s: string): string {
@@ -28,8 +29,20 @@ export function ProfileDesk() {
     const pull = () => setBadge(readKit().badge);
     pull();
     window.addEventListener("senda-kit", pull);
+    if (user && !user.isDevFallback) {
+      void loadProfile()
+        .then((row) => {
+          const local = readKit();
+          const untouched = !local.badge || local.badge === HOUSE_BADGES[0].src;
+          if (row.badge && untouched) {
+            writeKit({ ...local, badge: row.badge, stickers: row.stickers });
+            setBadge(row.badge);
+          }
+        })
+        .catch(() => undefined);
+    }
     return () => window.removeEventListener("senda-kit", pull);
-  }, []);
+  }, [user]);
   useEffect(() => {
     setBears(keptBears(owner));
   }, [owner]);

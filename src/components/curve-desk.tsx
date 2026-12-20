@@ -7,6 +7,7 @@ import { outUi, quoteJup } from "@/lib/jup-exec";
 import { connectPhantom, mintDecimals } from "@/lib/phantom";
 import { runPrestock } from "@/lib/prestock";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
+import { AlphaMark } from "@/components/alpha-mark";
 import { cn } from "@/lib/utils";
 
 export function CurveDesk() {
@@ -54,6 +55,7 @@ export function CurveDesk() {
 
   return (
     <div className="flex flex-col px-4 pb-8">
+      <AlphaMark line="The curve is a price path. The swap under it is Jupiter, inside 0.01% to 1%." />
       <p className="pt-3 text-sm text-muted">
         The swap is Jupiter. USDC leaves the wallet when you sign. At 100% the curve graduates.
       </p>

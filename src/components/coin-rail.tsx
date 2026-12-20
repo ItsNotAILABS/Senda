@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { BookLine } from "@/components/book-line";
+import { ContractAddress } from "@/components/contract-address";
+import { sealCapsule, type Capsule } from "@/lib/capsule";
 import { checkBook, type BookVerdict } from "@/lib/book-check";
 import { USDC } from "@/lib/jup-exec";
 import { quoteRoute, signRoute } from "@/lib/jup-sign";
@@ -21,6 +23,7 @@ export function CoinRail({ mint, symbol, price, decimals }: { mint: string; symb
   const [outUi, setOutUi] = useState(0);
   const [verdict, setVerdict] = useState<BookVerdict | null>(null);
   const [line, setLine] = useState("");
+  const [cap, setCap] = useState<Capsule | null>(null);
   const [reserve, setReserve] = useState<KaminoReserve | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,13 +47,16 @@ export function CoinRail({ mint, symbol, price, decimals }: { mint: string; symb
     if (!(amount > 0) || mint === USDC) return;
     let live = true;
     setVerdict(null);
+    setCap(null);
     setLine("Asking Jupiter.");
     const dec = decimals > 0 && decimals <= 12 ? decimals : 6;
+    const started = performance.now();
     quoteRoute({ inputMint: USDC, outputMint: mint, amountRaw: Math.round(amount * 1_000_000), outDecimals: dec })
       .then(async (q) => {
         if (!live) return;
         const flags = await readMintFlags(mint);
         if (!live) return;
+        const quoteMs = Math.round(performance.now() - started);
         const next = checkBook({
           inMint: USDC,
           outMint: mint,
@@ -71,6 +77,7 @@ export function CoinRail({ mint, symbol, price, decimals }: { mint: string; symb
         const decShown = flags.ok && flags.decimals > 0 ? flags.decimals : dec;
         setOutUi(Number(q.outAmount) / 10 ** decShown);
         setVerdict(next);
+        setCap(sealCapsule({ mint, token2022: flags.ok ? flags.token2022 : null, quoteMs: q.quoteMs ?? quoteMs }));
         setLine("");
       })
       .catch((error: unknown) => {
@@ -126,6 +133,7 @@ export function CoinRail({ mint, symbol, price, decimals }: { mint: string; symb
       <p className="mt-2 font-mono text-sm text-white/70">{outUi > 0 ? `${outUi < 1 ? outUi.toPrecision(4) : outUi.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${symbol}` : "—"}</p>
       {line ? <p className="mt-1 text-sm text-white/50">{line}</p> : null}
       {verdict ? <BookLine ok={verdict.ok} line={verdict.line} warn={verdict.warn} /> : null}
+      {cap ? <div className="mt-3"><ContractAddress cap={cap} /></div> : null}
       <button type="button" disabled={busy || !verdict?.ok} onClick={() => void buy()} className="mt-3 min-h-12 w-full rounded-full bg-[#c6f56a] text-sm font-semibold text-black disabled:opacity-40">
         {busy ? "Waiting on Phantom" : `Buy ${symbol}`}
       </button>
@@ -138,8 +146,8 @@ export function CoinRail({ mint, symbol, price, decimals }: { mint: string; symb
         <p className="mt-3 text-sm text-white/45">No Kamino supply market on this mint.</p>
       )}
       {reserve ? (
-        <Link to="/invest" search={{ desk: "loans" }} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-[#c6f56a]">
-          Open the lend desk
+        <Link to="/vault/loans" className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-[#e6c15a]">
+          Open it on Vault
         </Link>
       ) : null}
     </section>

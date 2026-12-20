@@ -26,7 +26,7 @@ export const noteSpan = createServerFn({ method: "POST" })
       insert into profile_span (id, name, ms, ok, symbol)
       values (${crypto.randomUUID()}, ${data.name}, ${ms}, ${data.ok}, ${symbol})
     `;
-    void fetch("http://127.0.0.1:8091/span", {
+    void fetch("http://127.0.0.1:8094/span", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: data.name, ms, ok: data.ok, symbol }),

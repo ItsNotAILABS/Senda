@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Stripe from "stripe";
+import type Stripe from "stripe";
+import { stripeClient } from "@/lib/money/stripe.server";
 
 /** Card-network checkout for a dollar amount. Separate from the Studio placeholder session. */
 const METHODS = ["apple", "debit", "credit", "venmo", "paypal", "revolut"] as const;
@@ -31,10 +32,10 @@ export const Route = createFileRoute("/api/fund-checkout")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const key = process.env.STRIPE_SECRET_KEY;
-        if (!key) {
+        const stripe = stripeClient();
+        if (!stripe) {
           return Response.json(
-            { error: "STRIPE_SECRET_KEY is not set. Card, Apple Pay, PayPal, Venmo, and Revolut Pay need it. Crypto and Robinhood still work." },
+            { error: "Card charging is not open on the server. Crypto and Robinhood do not use it." },
             { status: 500 },
           );
         }
@@ -68,7 +69,6 @@ export const Route = createFileRoute("/api/fund-checkout")({
         if (!origin) return Response.json({ error: "Missing origin." }, { status: 400 });
         const receive = body.receive === "SOL" ? "SOL" : "USDC";
         const wallet = typeof body.wallet === "string" ? body.wallet.slice(0, 80) : "";
-        const stripe = new Stripe(key, { apiVersion: "2026-09-30.endive" });
         const base = {
           mode: "payment" as const,
           success_url: `${origin}/wallets?deposit=paid&session_id={CHECKOUT_SESSION_ID}`,
@@ -93,11 +93,17 @@ export const Route = createFileRoute("/api/fund-checkout")({
             wallet,
             settles: "stripe",
           },
+          billing_address_collection: "auto",
+          phone_number_collection: { enabled: false },
+          automatic_tax: { enabled: false },
+          allow_promotion_codes: false,
         };
         const card = ["card"] as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[];
         const paypal = ["paypal"] as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[];
         const revolut = ["revolut_pay"] as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[];
         const primary = method === "paypal" || method === "venmo" ? paypal : method === "revolut" ? revolut : card;
+        const cardRail = primary === card;
+        const paypalRail = primary === paypal;
         let note = "";
         if (method === "venmo") {
           note = "Venmo is not its own Stripe method. This opens PayPal Checkout, which is the live rail.";
@@ -108,10 +114,27 @@ export const Route = createFileRoute("/api/fund-checkout")({
         if (method === "debit" || method === "credit") {
           note = "Debit and credit both open the card page. The network decides the card.";
         }
+        if (method === "paypal") note = "PayPal opens on Stripe. The address is asked only if PayPal needs it.";
+        if (method === "revolut") note = "Revolut Pay opens on Stripe. No phone and no promo code.";
+        const payRef = `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
         try {
           const session = await stripe.checkout.sessions.create({
             ...base,
             allowed_payment_method_types: primary,
+            ...(cardRail
+              ? {
+                  wallet_options: { link: { display: "auto" as const } },
+                  payment_method_options: { card: { request_three_d_secure: "automatic" as const } },
+                  payment_intent_data: { statement_descriptor_suffix: "SENDA" },
+                }
+              : paypalRail
+                ? {
+                    payment_method_options: { paypal: { reference: payRef } },
+                    payment_intent_data: { statement_descriptor: "SENDA" },
+                  }
+                : {
+                    payment_intent_data: { statement_descriptor: "SENDA" },
+                  }),
           });
           if (!session.url) return Response.json({ error: "Stripe did not return a checkout page." }, { status: 502 });
           return Response.json({ url: session.url, note });

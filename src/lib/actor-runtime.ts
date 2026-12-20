@@ -1,5 +1,7 @@
 /** Isolated actor runtimes. A definition is not an instance. An instance is not a session. */
 
+import { claimBlob, deskOwner, writeBlob } from "@/lib/desk-bind";
+
 export const ACTOR_RUNTIMES = [
   { id: "cloudflare-do", name: "Cloudflare DO", line: "One durable object. The loop stays inside it." },
   { id: "pi-durable", name: "Pi-Durable", line: "Extensions sit next to the loop and survive the turn." },
@@ -13,6 +15,7 @@ export const COMPUTER_KINDS = [
   { id: "cursor", name: "Cursor Agent", kind: "sandbox" as const },
   { id: "cua", name: "Cua", kind: "sandbox" as const },
   { id: "local", name: "This computer", kind: "local" as const },
+  { id: "chain", name: "Solana mainnet", kind: "network" as const },
 ] as const;
 
 export const FILESYSTEMS = [
@@ -24,7 +27,7 @@ export const FILESYSTEMS = [
 export type RuntimeId = (typeof ACTOR_RUNTIMES)[number]["id"];
 export type ComputerKind = (typeof COMPUTER_KINDS)[number]["id"];
 export type FsId = (typeof FILESYSTEMS)[number]["id"];
-export type Tool = "shell" | "editor" | "search" | "mail" | "drive";
+export type Tool = "shell" | "editor" | "search" | "mail" | "drive" | "chain";
 export type AclVia = "agent" | "initiator" | "both";
 
 export type Definition = {
@@ -86,14 +89,15 @@ export function emptyWorld(): ActorWorld {
   return {
     fs: "juicefs",
     definitions: [
-      { id: "def-grokbot", name: "Grokbot", runtime: "deepseek", tools: ["shell", "editor"], mega: false },
-      { id: "def-desk", name: "Desk", runtime: "cloudflare-do", tools: ["shell", "editor", "search"], mega: true },
+      { id: "def-grokbot", name: "Grokbot", runtime: "deepseek", tools: ["shell", "editor", "chain"], mega: false },
+      { id: "def-desk", name: "Desk", runtime: "cloudflare-do", tools: ["shell", "editor", "search", "chain"], mega: true },
       { id: "def-swarm", name: "Swarm hand", runtime: "rivet", tools: ["shell", "editor"], mega: false },
       { id: "def-mexico", name: "Mexico", runtime: "rivet", tools: ["shell", "editor"], mega: false },
       { id: "def-brazil", name: "Brazil", runtime: "rivet", tools: ["shell", "editor"], mega: false },
     ],
     computers: [
       { id: "cpu-local", name: "This computer", provider: "local", checkpoint: "live" },
+      { id: "cpu-chain", name: "Solana", provider: "chain", checkpoint: "mainnet" },
       { id: "cpu-cursor", name: "Cursor sandbox", provider: "cursor", checkpoint: "base" },
       { id: "cpu-cua", name: "Cua sandbox", provider: "cua", checkpoint: "base" },
       { id: "cpu-claude", name: "Claude remote", provider: "claude-remote", checkpoint: "base" },
@@ -111,15 +115,22 @@ export function emptyWorld(): ActorWorld {
 }
 
 export function loadWorld(): ActorWorld {
-  if (typeof localStorage === "undefined") return emptyWorld();
+  if (!deskOwner() || typeof localStorage === "undefined") return emptyWorld();
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = claimBlob(KEY);
     if (!raw) return emptyWorld();
     const parsed = JSON.parse(raw) as ActorWorld;
     if (!parsed?.definitions || !parsed.computers || !parsed.files) return emptyWorld();
     const base = emptyWorld();
     for (const def of base.definitions) {
-      if (!parsed.definitions.some((row) => row.id === def.id)) parsed.definitions.push(def);
+      const have = parsed.definitions.find((row) => row.id === def.id);
+      if (!have) parsed.definitions.push(def);
+      else for (const tool of def.tools) {
+        if (tool === "chain" && !have.tools.includes("chain")) have.tools.push("chain");
+      }
+    }
+    for (const cpu of base.computers) {
+      if (!parsed.computers.some((row) => row.id === cpu.id)) parsed.computers.push(cpu);
     }
     for (const file of base.files) {
       const have = parsed.files.find((row) => row.path === file.path);
@@ -133,8 +144,8 @@ export function loadWorld(): ActorWorld {
 }
 
 export function saveWorld(world: ActorWorld) {
-  if (typeof localStorage === "undefined") return;
-  localStorage.setItem(KEY, JSON.stringify(world));
+  if (!deskOwner() || typeof localStorage === "undefined") return;
+  writeBlob(KEY, JSON.stringify(world));
 }
 
 export function canTouch(file: FsFile, who: string, as: "agent" | "initiator"): boolean {
@@ -209,6 +220,7 @@ function refusedTool(def: Definition, text: string): string | null {
   if (!def.tools.includes("search") && /\bsearch\b|\binternet\b/.test(lower)) return "Search is not on this definition.";
   if (!def.tools.includes("mail") && /\bgmail\b|\bmail\b/.test(lower)) return "Mail is not on this definition.";
   if (!def.tools.includes("drive") && /\bdrive\b/.test(lower)) return "Drive is not on this definition.";
+  if (!def.tools.includes("chain") && /^\s*chain\b/.test(lower)) return "The chain computer is not on this definition. Nothing was read.";
   return null;
 }
 

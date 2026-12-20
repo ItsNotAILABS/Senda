@@ -30,6 +30,7 @@ import {
   type Leg,
 } from "@/lib/product-issue";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
+import { TokenLaunch } from "@/components/token-launch";
 
 const field = "min-h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-4 text-sm outline-none";
 
@@ -350,6 +351,7 @@ export function LaunchDesk() {
 
   return (
     <div className="space-y-3 pb-28">
+      <TokenLaunch />
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
         <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Launch</p>
         <h2 className="mt-1 text-xl font-semibold">A thing, a price, a split.</h2>
@@ -364,7 +366,7 @@ export function LaunchDesk() {
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
         <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Solana CLI</p>
         <h2 className="mt-1 text-lg font-semibold">An agent can open a program account.</h2>
-        <p className="mt-1 text-sm text-muted">A new program address is free. Deploy puts the treasury program on that address and the house wallet pays the rent{programRent == null ? "" : `, about ${programRent.toFixed(3)} SOL`}. Draw on the program stays closed.</p>
+        <p className="mt-1 text-sm text-muted">The treasury program deploys from here. The house wallet pays the rent{programRent == null ? "" : `, about ${programRent.toFixed(3)} SOL`}. Draw stays closed. Mainnet mints use the desk above.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" disabled={busy === "cli"} onClick={() => {
             setBusy("cli");

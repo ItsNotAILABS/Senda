@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { CardGallery } from "@/components/card-gallery";
+import { CashWithdraw } from "@/components/cash-withdraw";
 import { CorridorCard } from "@/components/corridor-card";
 import { CardFund } from "@/components/card-fund";
 import { MoneyJumps } from "@/components/money-jumps";
@@ -15,7 +16,7 @@ import { bindCardSend, CARD_BOOK } from "@/lib/card-rails";
 import { CardTerms } from "@/components/card-terms";
 import { USDC } from "@/lib/jup-exec";
 import { signRoute } from "@/lib/jup-sign";
-import { connectPhantom } from "@/lib/phantom";
+import { connectPhantom, pickOwner } from "@/lib/phantom";
 import { EarnDesk } from "@/components/earn-desk";
 import { McPayout } from "@/components/mc-payout";
 import { SendapayOut } from "@/components/sendapay-out";
@@ -603,9 +604,9 @@ function CheckoutPay({
 
 function ChipMark() {
   return (
-    <span className="grid h-9 w-12 grid-cols-3 gap-px rounded-md bg-[#c6b48a] p-1" aria-hidden>
+    <span className="metal-chip" aria-hidden>
       {Array.from({ length: 6 }).map((_, i) => (
-        <span key={i} className="rounded-[1px] bg-[#8d7344]/80" />
+        <span key={i} className="rounded-[1px] bg-black/35" />
       ))}
     </span>
   );
@@ -812,6 +813,9 @@ function CardFace({
   onAuth: (amount: number, merchant: string, mcc: string) => void;
 }) {
   const masked = card.sealed || !card.pan;
+  const { w } = useWallet();
+  const owner = pickOwner(w.links);
+  const [cashOut, setCashOut] = useState(false);
   const [merchant, setMerchant] = useState("");
   const [amt, setAmt] = useState("25");
   const [mcc, setMcc] = useState("5999");
@@ -820,7 +824,7 @@ function CardFace({
 
   return (
     <article className={cn(PANEL, "overflow-hidden")}>
-      <div className="relative flex min-h-[210px] flex-col bg-[#07080d] px-5 py-5 shadow-[inset_0_1px_0_rgb(214_255_74/0.4)]">
+      <div className="metal-glass flex min-h-[210px] flex-col px-5 py-5">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[#d6ff4a]" />
         <div className="relative flex items-start justify-between">
           <div>
@@ -854,6 +858,9 @@ function CardFace({
           {formatMoney(card.spent)} spent · {formatMoney(card.dailySpent)} / {formatMoney(card.dailyLimit)} today
         </p>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setCashOut(true)} className="min-h-11 rounded-full border border-[#e6c15a] px-4 text-xs font-semibold text-[#e6c15a]">
+            Withdraw
+          </button>
           <button type="button" onClick={onFreeze} className="min-h-11 rounded-full bg-white/10 px-4 text-xs font-semibold">
             {card.frozen ? "Unfreeze" : "Freeze"}
           </button>
@@ -896,6 +903,7 @@ function CardFace({
             </button>
           </form>
         </div>
+        {cashOut ? <CashWithdraw owner={owner} onClose={() => setCashOut(false)} /> : null}
         {paying ? (
           <div className="rounded-[18px] border border-white/10 bg-black/30 p-3">
             <input

@@ -4,12 +4,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 const CNGN = "3jiqwBQVRC5zRwHyqvnkQurebJ5RNxg3F5fXMwaxgkv8";
 
 export const PLACES = [
-  { id: "nigeria", name: "Nigeria", line: "Send, request, cNGN, cash. The naira apps are named." },
-  { id: "africa", name: "Africa", line: "Ghana, Kenya, South Africa. USDC now. Local payout named." },
-  { id: "americas", name: "Americas", line: "Mexico, Brazil, the United States, Canada." },
-  { id: "europe", name: "Europe", line: "Pounds and euros. Revolut where it already runs." },
-  { id: "asia", name: "Asia", line: "Philippines, India, Indonesia, and a wallet send." },
-  { id: "cash", name: "Cash", line: "A pickup reference. Cash when the location pays it." },
+  { id: "nigeria", name: "Nigeria", flag: "🇳🇬", line: "Send, cNGN, cash" },
+  { id: "africa", name: "Africa", flag: "🌍", line: "Ghana, Kenya, South Africa" },
+  { id: "americas", name: "Americas", flag: "🌎", line: "Mexico, Brazil, US, Canada" },
+  { id: "europe", name: "Europe", flag: "🇪🇺", line: "Pounds, euros, Revolut" },
+  { id: "asia", name: "Asia", flag: "🌏", line: "Philippines, India, Indonesia" },
+  { id: "cash", name: "Cash", flag: "💵", line: "Pickup when they pay it" },
 ] as const;
 
 export type PlaceId = (typeof PLACES)[number]["id"];
@@ -68,13 +68,16 @@ const REST: Record<Exclude<PlaceId, "nigeria">, Door[]> = {
 };
 
 function Tile({ door, onCngn }: { door: Door; onCngn: () => void }) {
+  const cls = "flex w-full items-center gap-3 border-b border-white/8 py-3.5 text-left";
   const body = (
     <>
-      <span className="block text-[15px] font-semibold tracking-tight text-white/90">{door.title}</span>
-      <span className="mt-1 block text-[12px] leading-relaxed text-white/45">{door.line}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold text-white">{door.title}</span>
+        <span className="mt-0.5 block text-[12px] text-white/40">{door.line}</span>
+      </span>
+      <span className="text-white/30">{door.off ? "" : "›"}</span>
     </>
   );
-  const cls = "glass-dark block rounded-2xl px-4 py-3 text-left";
   if (door.cngn) {
     return (
       <button type="button" onClick={onCngn} className={`${cls} w-full`}>
@@ -92,26 +95,27 @@ function Tile({ door, onCngn }: { door: Door; onCngn: () => void }) {
 
 export function WorldHome() {
   return (
-    <main className="space-y-4 px-3 py-3">
-      <header>
-        <p className="text-[11px] tracking-[0.18em] text-white/40 uppercase">World</p>
-        <h1 className="mt-1 text-[28px] leading-none font-semibold tracking-tight">One link for each place.</h1>
-      </header>
-      <Link to="/esim" className="flex items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-[#101210] px-4 py-4">
-        <span>
-          <span className="text-[11px] tracking-[0.16em] text-[#c6a36a] uppercase">eSIM</span>
-          <span className="mt-1 block text-lg font-semibold">A line for the country</span>
-          <span className="mt-1 block text-sm text-white/50">Data, the install code, and more data on the same line.</span>
+    <main className="min-h-full bg-black px-4 pt-3 pb-8">
+      <p className="text-[13px] text-white/40">Send</p>
+      <h1 className="mt-1 text-[34px] leading-none font-semibold tracking-tight">World</h1>
+      <Link to="/esim" className="mt-5 flex items-center gap-3 border-b border-white/8 py-3.5">
+        <span className="grid size-9 place-items-center rounded-xl bg-[#141414] text-base">▣</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-semibold">eSIM</span>
+          <span className="block text-[12px] text-white/40">Data for the country</span>
         </span>
-        <span className="text-[#d6ff4a]">→</span>
+        <span className="text-white/30">›</span>
       </Link>
-      <ul className="grid grid-cols-2 gap-2">
+      <ul>
         {PLACES.map((place) => (
           <li key={place.id}>
-            <Link to="/world/$place" params={{ place: place.id }} className="glass-dark block h-full rounded-2xl px-4 py-4">
-              <span className="block text-[15px] font-semibold">{place.name}</span>
-              <span className="mt-1 block text-[12px] leading-relaxed text-white/45">{place.line}</span>
-              <span className="mt-3 block font-mono text-[10px] text-white/30">/world/{place.id}</span>
+            <Link to="/world/$place" params={{ place: place.id }} className="flex items-center gap-3 border-b border-white/8 py-3.5">
+              <span className="grid size-9 place-items-center rounded-xl bg-[#141414] text-base" aria-hidden>{place.flag}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-semibold">{place.name}</span>
+                <span className="block text-[12px] text-white/40">{place.line}</span>
+              </span>
+              <span className="text-white/30">›</span>
             </Link>
           </li>
         ))}
@@ -141,13 +145,10 @@ export function WorldPlace({ place }: { place: string }) {
   }
   const doors = place === "nigeria" ? NIGERIA : REST[place as Exclude<PlaceId, "nigeria">];
   return (
-    <main className="space-y-4 px-3 py-3">
-      <header>
-        <Link to="/world" className="text-[11px] tracking-[0.18em] text-white/40 uppercase">World</Link>
-        <h1 className="mt-1 text-[28px] leading-none font-semibold tracking-tight">{known.name}</h1>
-        <p className="mt-2 font-mono text-[11px] text-white/30">/world/{known.id}</p>
-      </header>
-      <ul className="grid grid-cols-2 gap-2">
+    <main className="min-h-full bg-black px-4 pt-3 pb-8">
+      <Link to="/world" className="text-[13px] text-white/40">World</Link>
+      <h1 className="mt-1 text-[34px] leading-none font-semibold tracking-tight">{known.name}</h1>
+      <ul className="mt-4">
         {doors.map((door) => (
           <li key={door.title}>
             <Tile door={door} onCngn={openCngn} />
@@ -156,8 +157,8 @@ export function WorldPlace({ place }: { place: string }) {
       </ul>
       {place === "nigeria" ? (
         <section className="space-y-2">
-          <p className="px-1 text-[11px] tracking-[0.16em] text-white/35 uppercase">Local apps</p>
-          <ul className="grid grid-cols-2 gap-2">
+          <p className="px-1 pt-4 text-[13px] text-white/40">Local apps</p>
+          <ul>
             {LOCAL.map((door) => (
               <li key={door.title}>
                 <Tile door={door} onCngn={openCngn} />

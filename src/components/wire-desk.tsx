@@ -23,10 +23,11 @@ import { openArticle } from "@/components/article-sheet";
 import type { Headline } from "@/lib/wire";
 import { loadPulse, type TapeRow } from "@/lib/universe";
 import { type TapeRow as JupRow } from "@/lib/world-book";
-import { tapeNow, watchTape } from "@/lib/live-tape";
+import { MarketKit } from "@/components/market-kit";
 import { cn } from "@/lib/utils";
+import { tapeNow, watchTape } from "@/lib/live-tape";
 
-type Lens = "trending" | "up" | "down" | "stocks" | "names" | "news";
+type Lens = "trending" | "up" | "down" | "stocks" | "names" | "news" | "tools";
 type BookId = "desk" | "pre" | "xstocks" | "world" | "comms" | "ostium" | "perps" | "hl" | "phoenix" | "pairs" | "ray" | "portal" | "chains" | "us" | "offers" | "kalshi" | "poly";
 
 function coinPct(n: number): string {
@@ -133,9 +134,10 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
             ["down", "Losers"],
             ["names", "Pre-IPO"],
             ["news", "News"],
+            ["tools", "Tools"],
           ] as const
         ).map(([id, label]) => (
-          <button key={id} type="button" onClick={() => { setLens(id); setBook("desk"); setCap(24); }} className={cn("min-h-9 shrink-0 rounded-full px-3 text-sm font-semibold", book === "desk" && lens === id ? "bg-white text-black" : "bg-white/10 text-white/75")}>
+          <button key={id} type="button" onClick={() => { setLens(id); setBook("desk"); setCap(24); if (id === "tools") setPick(""); }} className={cn("min-h-9 shrink-0 rounded-full px-3 text-sm font-semibold", book === "desk" && lens === id ? "bg-white text-black" : "bg-white/10 text-white/75")}>
             {label}
           </button>
         ))}
@@ -170,6 +172,20 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
       {book === "desk" ? (
         <>
           <input value={q} onChange={(e) => { setQ(e.target.value); setCap(24); }} placeholder="Search a name" className="mt-3 min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none" />
+          {!pick && lens === "tools" ? (
+            <MarketKit
+              rows={cryptoRows.map((row) => ({
+                id: row.id,
+                symbol: row.symbol,
+                name: row.name,
+                price: row.price || 0,
+                change: row.change ?? null,
+                volume: row.volume,
+                liq: row.liquidity,
+              }))}
+            />
+          ) : null}
+          {!pick && lens !== "news" && lens !== "stocks" && lens !== "names" && lens !== "tools" ? <PulseStrip rows={cryptoRows} /> : null}
           {pick && lens !== "news" ? (
             <div ref={focusRef} className="mt-3 scroll-mt-3">
               <button type="button" onClick={() => setPick("")} className="min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">
@@ -225,7 +241,7 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
               onOpen={setPick}
               active={pick}
             />
-          ) : (
+          ) : lens === "tools" ? null : (
             <QuoteList
               rows={cryptoRows.slice(0, cap).map((row) => ({
                 key: row.id,
@@ -242,7 +258,7 @@ export function WireDesk({ house, coins, news }: { house: HouseListing[]; coins:
               active={pick}
             />
           )}
-          {!pick && lens !== "news" && ((lens === "stocks" ? stockRows.length : lens === "names" ? nameRows.length : cryptoRows.length) > cap) ? (
+          {!pick && lens !== "news" && lens !== "tools" && ((lens === "stocks" ? stockRows.length : lens === "names" ? nameRows.length : cryptoRows.length) > cap) ? (
             <button type="button" onClick={() => setCap((n) => n + 24)} className="mt-3 min-h-11 w-full rounded-full bg-white/10 text-sm font-semibold">
               Show more
             </button>
@@ -298,6 +314,43 @@ function stocksAsHouse(rows: TapeRow[]): HouseListing[] {
     sector: "Listed",
     image: "",
   }));
+}
+
+function PulseStrip({ rows }: { rows: { symbol: string; name: string; price?: number | null; change?: number | null; icon?: string; volume?: number; liq?: number }[] }) {
+  const live = rows.filter((row) => (row.price || 0) > 0);
+  const up = live.filter((row) => (row.change || 0) > 0).length;
+  const score = live.length ? Math.round((up / live.length) * 100) : 0;
+  const spot = [...live].sort((a, b) => Math.abs(b.change || 0) - Math.abs(a.change || 0)).slice(0, 3);
+  return (
+    <section className="mt-3 grid gap-2 lg:grid-cols-[180px_minmax(0,1fr)]">
+      <div className="rounded-[22px] border border-white/10 bg-[#10141c] p-4">
+        <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Market pulse</p>
+        <div className="mt-3 grid size-24 place-items-center rounded-full" style={{ background: `conic-gradient(#d6ff4a ${score * 3.6}deg, #ff5d73 0)` }}>
+          <div className="grid size-[4.6rem] place-items-center rounded-full bg-[#10141c]">
+            <span className="font-mono text-2xl tabular-nums">{live.length ? score : "—"}</span>
+          </div>
+        </div>
+        <p className="mt-3 text-sm font-semibold">{live.length ? `${up} of ${live.length} up` : "Waiting on the tape"}</p>
+        <p className="mt-1 text-[11px] leading-snug text-white/40">Share of this tape that is green. Not a fear index.</p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {spot.map((row) => {
+          const down = (row.change || 0) < 0;
+          return (
+            <article key={row.symbol} className="rounded-[22px] border border-white/10 bg-[#10141c] p-3">
+              <p className="truncate text-sm font-semibold">{row.symbol}</p>
+              <p className="truncate text-[11px] text-white/40">{row.name}</p>
+              <p className={cn("mt-3 font-mono text-lg tabular-nums", down ? "text-[#ff5d73]" : "text-[#d6ff4a]")}>
+                {(row.change || 0) >= 0 ? "+" : ""}
+                {(row.change || 0).toFixed(2)}%
+              </p>
+              <p className="mt-1 font-mono text-[11px] text-white/45">{row.volume ? `Vol ${compactVol(row.volume)}` : row.price ? `$${row.price < 1 ? row.price.toPrecision(3) : row.price.toFixed(2)}` : ""}</p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 function QuoteList({

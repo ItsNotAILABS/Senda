@@ -1,8 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-import { brandIcon, listedMint, loadFaceBook, tokenListIcon, trustIcon, type FaceRow } from "@/lib/face-book";
-import { mintFace } from "@/lib/gecko";
+import { brandIcon, equityIcon, listedMint, loadFaceBook, tokenListIcon, trustIcon, type FaceRow } from "@/lib/face-book";
 import type { HoldMove } from "@/lib/hold-tape";
 import type { TokenMark } from "@/lib/token-mark";
 
@@ -41,6 +40,50 @@ const KNOWN: Record<string, string> = {
   "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs": "Ether",
 };
 
+export function ValueLine({ points, down, className }: { points: number[]; down: boolean; className?: string }) {
+  if (points.length < 2) return null;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+  const w = 320;
+  const h = 78;
+  const coords = points.map((n, i) => {
+    const x = (i / (points.length - 1)) * w;
+    const y = h - ((n - min) / span) * (h - 10) - 4;
+    return [x, y] as const;
+  });
+  const d = coords.map((c, i) => `${i ? "L" : "M"}${c[0].toFixed(1)} ${c[1].toFixed(1)}`).join(" ");
+  const flat = points.every((n) => n === points[0]);
+  const color = flat ? "rgba(255,255,255,0.55)" : down ? "#ff5d73" : "#c6f56a";
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-[72px] w-full", className)} role="img" aria-label={down ? "Down over the day" : "Up over the day"}>
+      <path d={`${d} L${w} ${h} L0 ${h} Z`} fill={color} opacity="0.16" />
+      <path d={d} fill="none" stroke={color} strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Quantity times each close, plus cash held flat. A missing close drops the line. */
+export function bookLine(rows: { qty: number; line?: number[] }[], cash = 0): number[] {
+  const series = rows.filter((row) => row.qty > 0 && row.line && row.line.length > 1);
+  if (!series.length) return [];
+  const n = Math.min(...series.map((row) => row.line!.length));
+  if (n < 2) return [];
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    let sum = cash;
+    let used = false;
+    for (const row of series) {
+      const close = row.line![row.line!.length - n + i];
+      if (!(close > 0)) continue;
+      sum += row.qty * close;
+      used = true;
+    }
+    if (used) out.push(sum);
+  }
+  return out;
+}
+
 export function LineGlance({ points }: { points: number[]; down?: boolean }) {
   if (points.length < 2) return null;
   const open = points[0];
@@ -61,25 +104,6 @@ export function LineGlance({ points }: { points: number[]; down?: boolean }) {
       })}
     </svg>
   );
-}
-
-function VolumeBars({ points }: { points: number[] }) {
-  if (points.filter((n) => n > 0).length < 2) return null;
-  const max = Math.max(...points, 1);
-  return (
-    <span className="mt-2 flex h-8 items-end gap-px" aria-hidden>
-      {points.map((n, i) => (
-        <span key={i} className="min-w-0 flex-1 rounded-sm bg-white/35" style={{ height: `${Math.max(8, (n / max) * 100)}%` }} />
-      ))}
-    </span>
-  );
-}
-
-function money(n: number): string {
-  if (!(n > 0)) return "";
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}k`;
-  return `$${n.toFixed(0)}`;
 }
 
 type Face = { icon: string; name: string; symbol: string };
@@ -124,74 +148,17 @@ export function useFace(mint?: string, symbol?: string): Face | null {
   );
 }
 
-const iconCache = new Map<string, string>();
-const iconWait = new Map<string, Promise<string>>();
-
 function usableIcon(src?: string): src is string {
   return !!src && (src.startsWith("/") || src.startsWith("https://") || src.startsWith("http://"));
-}
-
-function jupIcon(query: string): Promise<string> {
-  const key = query.trim();
-  if (key.length < 2) return Promise.resolve("");
-  const cached = iconCache.get(key);
-  if (cached != null) return Promise.resolve(cached);
-  const pending = iconWait.get(key);
-  if (pending) return pending;
-  const job = fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(key)}`, { headers: { accept: "application/json" } })
-    .then((res) => (res.ok ? res.json() : []))
-    .then((rows: Array<{ id?: string; symbol?: string; icon?: string }>) => {
-      const hit = Array.isArray(rows)
-        ? rows.find((row) => row.id === key) || rows.find((row) => row.symbol?.toUpperCase() === key.toUpperCase())
-        : undefined;
-      const icon = usableIcon(hit?.icon) ? hit.icon : "";
-      iconCache.set(key, icon);
-      return icon;
-    })
-    .catch(() => {
-      iconCache.set(key, "");
-      return "";
-    })
-    .finally(() => iconWait.delete(key));
-  iconWait.set(key, job);
-  return job;
 }
 
 export function MarkFace({ icon, symbol, mint, size = 36, fill = false, className }: { icon?: string; symbol: string; mint?: string; size?: number; fill?: boolean; className?: string }) {
   const face = useFace(mint, symbol);
   const resolved = mint || listedMint(symbol);
-  const [jup, setJup] = useState("");
-  const [cg, setCg] = useState("");
-  useEffect(() => {
-    if (brandIcon(symbol) || (usableIcon(icon) && icon.includes("static.datapi.jup.ag"))) {
-      setJup("");
-      return;
-    }
-    const key = resolved || symbol;
-    if (!key) return;
-    const cached = iconCache.get(key);
-    if (cached) {
-      setJup(cached);
-      return;
-    }
-    let live = true;
-    void jupIcon(key).then((src) => {
-      if (live) setJup(src);
-      if (!live || usableIcon(src) || !resolved || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(resolved)) return;
-      if ([brandIcon(symbol), icon, face?.icon, tokenListIcon(resolved), trustIcon(resolved)].some(usableIcon)) return;
-      return mintFace({ data: { mint: resolved } })
-        .then((mark) => {
-          if (live) setCg(mark.image);
-        })
-        .catch(() => undefined);
-    });
-    return () => {
-      live = false;
-    };
-  }, [resolved, symbol, icon, face?.icon]);
-  const chain = [brandIcon(symbol), jup, icon, face?.icon, cg, tokenListIcon(resolved), trustIcon(resolved)].filter(usableIcon);
+  const stock = !!mint && (mint.startsWith("Xs") || mint.startsWith("Pre"));
+  const chain = [brandIcon(symbol), equityIcon(symbol), icon, face?.icon, stock ? "" : tokenListIcon(resolved), stock ? "" : trustIcon(resolved)].filter(usableIcon);
   const [step, setStep] = useState(0);
-  useEffect(() => setStep(0), [mint, symbol, icon, face?.icon, jup, cg]);
+  useEffect(() => setStep(0), [mint, symbol, icon, face?.icon]);
   const src = chain[step];
   const box = fill ? undefined : { width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.28)) };
   const shape = "shrink-0 rounded-full bg-[#16181d] object-contain ring-1 ring-inset ring-white/12";
@@ -204,6 +171,12 @@ export function MarkFace({ icon, symbol, mint, size = 36, fill = false, classNam
     );
   }
   return <img src={src} alt="" onError={() => setStep((n) => n + 1)} className={cn(shape, fill && "size-full", className)} style={fill ? undefined : { width: size, height: size, padding: Math.max(3, Math.round(size * 0.12)) }} />;
+}
+
+function labelOf(symbol: string, name: string): { title: string; sub: string } {
+  const ticker = symbol.length > 12 ? `${symbol.slice(0, 4)}…${symbol.slice(-4)}` : symbol;
+  const named = name && name !== symbol && name.length < 42 ? name : "";
+  return named ? { title: named, sub: ticker } : { title: ticker, sub: "" };
 }
 
 export function HoldingCards({
@@ -223,7 +196,7 @@ export function HoldingCards({
 }) {
   if (!rows.length) return null;
   return (
-    <ul className={cn("grid gap-2 sm:grid-cols-2", className)}>
+    <ul className={cn("flex flex-col", className)}>
       {rows.map((row) => {
         const move = moves[row.mint];
         const px = move?.price || (row.qty > 0 && row.value > 0 ? row.value / row.qty : 0);
@@ -232,62 +205,25 @@ export function HoldingCards({
         const mark = marks[row.mint];
         const on = activeMint === row.mint;
         const symbol = mark?.symbol || row.symbol;
-        const title = mark?.name || KNOWN[row.mint] || symbol;
+        const { title, sub } = labelOf(symbol, mark?.name || KNOWN[row.mint] || "");
+        const down = (day ?? 0) < 0;
         const body = (
           <>
-            <span className="flex items-start justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-2">
-                <MarkFace icon={mark?.icon} symbol={symbol} mint={row.mint} />
-                <span className="min-w-0">
-                  <span className="block truncate text-lg font-semibold tracking-tight">{symbol}</span>
-                  <span className="block truncate text-[11px] text-white/45">{title}</span>
-                </span>
-              </span>
-              <span className={cn("rounded-full px-2 py-1 font-mono text-[11px] tabular-nums", (day ?? 0) < 0 ? "bg-down/15 text-down" : "bg-accent/15 text-accent")}>
-                {pct(day)}
-              </span>
+            <MarkFace icon={mark?.icon} symbol={symbol.length > 12 ? title : symbol} mint={row.mint} size={40} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold">{title}</span>
+              <span className="block truncate font-mono text-[12px] text-white/45">{qty(row.qty)}{sub ? ` ${sub}` : ""}</span>
             </span>
-            <span className="mt-3 block font-mono text-2xl tabular-nums tracking-tight">{px > 0 ? usd(px) : "—"}</span>
-            <span className="mt-1 block font-mono text-[11px] text-white/40">
-              {qty(row.qty)} · {usd(value)}
-              {day != null && value > 0 ? (
-                <span className={(value * day) / 100 < 0 ? "text-down" : "text-up"}>
-                  {" "}· {(value * day) / 100 >= 0 ? "+" : "−"}${Math.abs((value * day) / 100).toFixed(2)} today
-                </span>
-              ) : null}
-            </span>
-            {mark?.line && mark.line.length > 1 ? (
-              <LineGlance points={mark.line} />
-            ) : (
-              <span className="mt-3 block h-8 text-[10px] text-white/30">No hourly print</span>
-            )}
-            <VolumeBars points={mark?.volume || []} />
-            <span className="mt-1 block font-mono text-[10px] text-white/40">
-              {mark?.poolVol ? `24h ${mark.poolDex || "pool"} ${money(mark.poolVol)}` : mark?.vol24 ? `24h chart ${money(mark.vol24)}` : "No 24h volume"}
-            </span>
-            <span className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-2 font-mono text-[11px] tabular-nums">
-              <span>
-                <span className="block text-white/35">Hour</span>
-                <span className={cn((move?.hour ?? 0) < 0 ? "text-down" : "text-up")}>{pct(move?.hour ?? null)}</span>
-              </span>
-              <span>
-                <span className="block text-white/35">Day</span>
-                <span className={cn((day ?? 0) < 0 ? "text-down" : "text-up")}>{pct(day)}</span>
-              </span>
-              <span>
-                <span className="block text-white/35">Week</span>
-                <span className={cn((move?.week ?? 0) < 0 ? "text-down" : "text-up")}>{pct(move?.week ?? null)}</span>
-              </span>
+            <span className="shrink-0 text-right">
+              <span className="block font-mono text-[15px] tabular-nums">{value > 0 ? usd(value) : "—"}</span>
+              <span className={cn("block font-mono text-[12px] tabular-nums", day == null ? "text-white/35" : down ? "text-[#ff5d73]" : "text-[#c6f56a]")}>{pct(day)}</span>
             </span>
           </>
         );
-        const cls = cn(
-          "block w-full rounded-2xl border bg-[#12151e] px-3 py-3 text-left",
-          on ? "border-accent" : "border-white/10 hover:border-white/25",
-        );
+        const cls = cn("flex w-full items-center gap-3 py-2.5 text-left", on && "opacity-100");
         if (onOpen) {
           return (
-            <li key={row.mint} className="min-w-[230px] snap-start lg:min-w-0">
+            <li key={row.mint}>
               <button type="button" onClick={() => onOpen(row)} className={cls}>{body}</button>
             </li>
           );

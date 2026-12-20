@@ -4,8 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { PublicKey } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import { z } from "zod";
-
-const FILE = "/workspace/data/wallet-chat.json";
+import { readHost, writeHost } from "@/lib/host-dir";
 
 type Row = { id: string; from: string; to: string; text: string; at: string; sig: string };
 
@@ -20,9 +19,10 @@ function verify(address: string, message: string, signature: string): boolean {
 }
 
 async function readRows(): Promise<Row[]> {
-  const { readFile } = await import("node:fs/promises");
+  const raw = await readHost("wallet-chat.json");
+  if (!raw) return [];
   try {
-    const rows = JSON.parse(await readFile(FILE, "utf8")) as Row[];
+    const rows = JSON.parse(raw) as Row[];
     return Array.isArray(rows) ? rows : [];
   } catch {
     return [];
@@ -30,9 +30,7 @@ async function readRows(): Promise<Row[]> {
 }
 
 async function writeRows(rows: Row[]): Promise<void> {
-  const { mkdir, writeFile } = await import("node:fs/promises");
-  await mkdir("/workspace/data", { recursive: true });
-  await writeFile(FILE, JSON.stringify(rows.slice(-400)));
+  await writeHost("wallet-chat.json", JSON.stringify(rows.slice(-400)));
 }
 
 export const openChat = createServerFn({ method: "POST" })

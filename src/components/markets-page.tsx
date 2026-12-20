@@ -15,7 +15,6 @@ import { CommodityBook } from "@/components/commodity-book";
 import { OfferingBook } from "@/components/offering-book";
 import { WorldDesk } from "@/components/world-desk";
 import { DeskNews } from "@/components/desk-news";
-import { VaultMarket } from "@/components/vault-market";
 import { KalshiTape } from "@/components/kalshi-tape";
 import { PolyTape } from "@/components/poly-tape";
 import { HlTicket } from "@/components/hl-ticket";
@@ -264,7 +263,11 @@ export function MarketsPage({ initial }: { initial?: string }) {
       {tab === "hl" ? <HlTicket /> : null}
       {tab === "deriv" ? <DerivDesk /> : null}
       {tab === "chains" ? <ChainDesk /> : null}
-      {tab === "vaults" ? <VaultMarket /> : null}
+      {tab === "vaults" ? (
+        <p className="mt-4 text-sm text-white/60">
+          The vaults moved. <a href="/vault" className="text-[#e6c15a]">Open Vault</a>
+        </p>
+      ) : null}
       {tab === "earn" ? <EarnDesk /> : null}
       {tab === "reflect" ? <ReflectDesk /> : null}
       {tab === "products" ? <div className="mt-3"><VendorHub /><OfferingBook /></div> : null}

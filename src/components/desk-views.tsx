@@ -15,11 +15,10 @@ import { VaultDesk } from "@/components/vault-desk";
 import { WalletDesk } from "@/components/wallet-desk";
 import { WalletsDesk } from "@/components/wallets-desk";
 import { WorkDesk } from "@/components/work-desk";
-import { getEquityBook, type EquityBook, type ListedStock } from "@/lib/equities";
-import { getVerifiedAssets, type VerifiedAsset } from "@/lib/quote-gate";
+import { getEquityBook, type EquityBook } from "@/lib/equities";
 import { getPreRoutes, type PreRoute } from "@/lib/prestock";
 import { useHouse } from "@/lib/use-house";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { MoneyJumps } from "@/components/money-jumps";
 
 const preRoute = getRouteApi("/pre");
@@ -73,16 +72,15 @@ export function PlayLobby() {
       </section>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {GAMES.map((g) => (
-          <button
+          <Link
             key={g.id}
-            type="button"
-            onClick={() => void navigate({ href: "/social/" + g.id })}
+            href={"/social/" + g.id}
             className="rounded-2xl border border-white/10 bg-[#10131c] p-5 text-left"
           >
             <p className="text-xl tracking-tight">{g.name}</p>
             <p className="mt-1 font-mono text-sm text-accent">{g.pay}</p>
             <p className="mt-2 text-sm text-muted">{g.line}</p>
-          </button>
+          </Link>
         ))}
       </div>
     </div>
@@ -116,43 +114,38 @@ export function WorkView({ view }: { view: "jobs" | "sheet" | "page" }) {
 
 export function ListedView({ view }: { view: "market" | "borrow" }) {
   const [book, setBook] = useState<EquityBook | null>(null);
-  const [verified, setVerified] = useState<VerifiedAsset[] | null>(null);
   const [error, setError] = useState("");
-  const [note, setNote] = useState("Asking Jupiter which names fill at $25…");
   useEffect(() => {
-    getEquityBook()
-      .then(setBook)
-      .catch(() => undefined);
-    getVerifiedAssets()
-      .then((gate) => {
-        setVerified(gate.assets);
-        setNote(gate.note);
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Jupiter did not answer."));
-  }, []);
-  if (!verified && !error) return <p className="px-6 py-10 text-sm text-muted">{note}</p>;
-  if (error && !verified) return <p className="px-6 py-10 text-sm text-down">{error}</p>;
-  const rows = verified ?? [];
-  const stocks: ListedStock[] = rows.map((asset) => {
-    const known = book?.stocks.find((s) => s.mint === asset.mint);
-    return {
-      symbol: asset.symbol,
-      name: asset.kind === "prestock" ? `${asset.name} · pre-IPO` : known?.name || asset.name,
-      mint: asset.mint,
-      open: known?.open ?? asset.kind === "prestock",
-      halted: known?.halted ?? false,
-      hours: asset.kind === "prestock" ? "Pre-IPO" : known?.hours || "24/5",
-      period: known?.period || "",
-      impactPct: asset.impactPct,
-      route: asset.route,
+    let live = true;
+    let n = 0;
+    const pull = () => {
+      n += 1;
+      getEquityBook()
+        .then((next) => {
+          if (live) setBook(next);
+        })
+        .catch((e: unknown) => {
+          if (live) setError(e instanceof Error ? e.message : "The xStock book did not come back.");
+        });
+      if (n >= 6) window.clearInterval(id);
     };
-  });
-  const mints = new Set(rows.map((a) => a.mint));
-  const gated: EquityBook = {
-    stocks,
-    reserves: (book?.reserves ?? []).filter((r) => mints.has(r.mint)),
-  };
-  return <EquitiesDesk book={gated} view={view} note={note} />;
+    pull();
+    const id = window.setInterval(pull, 8_000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
+  if (!book && !error) return <p className="px-4 py-8 text-sm text-white/50">Reading the xStock book.</p>;
+  if (!book) return <p className="px-4 py-8 text-sm text-down">{error}</p>;
+  const priced = book.stocks.filter((row) => (row.price || 0) > 0).length;
+  return (
+    <EquitiesDesk
+      book={book}
+      view={view}
+      note={`${book.stocks.length} xStocks from the issuer. ${priced} have a Jupiter price on this pass. A dash is still a listed name.`}
+    />
+  );
 }
 
 export function PortfolioView({ view }: { view: "holdings" | "sleeve" | "all" }) {
@@ -160,7 +153,7 @@ export function PortfolioView({ view }: { view: "holdings" | "sleeve" | "all" })
   return <VaultDesk names={names} view={view === "sleeve" ? "sleeve" : "holdings"} />;
 }
 
-export function ConvertView({ view }: { view: "swap" | "sell" }) {
+export function ConvertView({ view }: { view: "swap" | "sell" | "card" }) {
   const { buy } = walletRoute.useSearch();
   return <WalletDesk buy={view === "swap" ? buy : undefined} view={view} />;
 }

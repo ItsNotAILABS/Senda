@@ -15,6 +15,9 @@ export function explainPayment(error: unknown): string {
   if (/not enough|insufficient|custom program error: 0x1\b/i.test(text)) return text.includes("Nothing was sent") ? text : "The account does not have enough for the amount and the fee. Nothing was sent.";
   if (/spend cap|no usdc|enter an amount/i.test(text)) return text;
   if (/timeout|timed out|etimedout|aborted|network/i.test(text)) return "The cluster did not answer. Check the account before trying again.";
+  if (/ENOENT|EACCES|EPERM|EROFS|ENOTDIR|EISDIR|no such file|\/workspace\b|mkdir /i.test(text)) {
+    return "This host has no book to store. Nothing was asked of the wallet.";
+  }
   if (/blockhash not found|blockhash expired/i.test(text)) return "The quote expired. Nothing was sent. Try again.";
   if (/coffer|401|unauthorized/i.test(text)) return text.includes("Nothing was sent") ? text : "Coffer did not open the wallet. Nothing was sent.";
   if (/expected|invalid_type|too_small|too_big/i.test(text)) return "That payment was not a valid amount or address. Nothing was sent.";

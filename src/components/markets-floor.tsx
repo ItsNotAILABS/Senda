@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { MarkFace } from "@/components/holding-cards";
 import { DeskAudit } from "@/components/money-flow";
@@ -554,27 +555,22 @@ export function MarketsFloor({
     <div className="flex min-h-[calc(100dvh-4.5rem)] flex-col">
       <div className="px-3 pt-3"><JumpStrip /></div>
       <div className="px-3 pt-3"><DeskAudit live="Nine chains can sign a swap: Solana, Ethereum, Base, Arbitrum, Polygon, Optimism, Avalanche, BNB, Monad. Robinhood Chain signs CipherMesh only." hold="A price here is not a share, and a stake is not a fill until it settles." /></div>
-      <div className="flex gap-1 overflow-x-auto border-b border-white/10 px-3 py-2">
+      <div className="space-y-2 border-b border-white/10 px-3 py-2">
         {(
           [
-            ["packs", "Packs"],
-            ["print", "Print"],
-            ["metals", "Metals"],
-            ["us", "US"],
-            ["pools", "Pools"],
-            ["issuers", "Issuers"],
-            ["marks", "Marks"],
-            ["gaps", "Gaps"],
-            ["portal", "Coins+"],
-            ["sports", "Sports"],
-            ["coins", "Coins"],
-            ["mix", "Mix"],
-            ["perps", "Perps"],
+            ["Trade", [["print", "Print"], ["perps", "Perps"], ["pools", "Pools"], ["metals", "Metals"]]],
+            ["Books", [["us", "US"], ["issuers", "Issuers"], ["marks", "Marks"], ["gaps", "Gaps"], ["portal", "Coins+"]]],
+            ["Events", [["sports", "Sports"], ["coins", "Coins"], ["mix", "Mix"], ["packs", "Packs"]]],
           ] as const
-        ).map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setView(id)} className={cn("min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold", view === id ? "bg-white text-black" : "bg-white/10")}>
-            {label}
-          </button>
+        ).map(([label, items]) => (
+          <div key={label} className="flex flex-wrap items-center gap-1">
+            <span className="w-12 text-[10px] tracking-[0.14em] text-white/35 uppercase">{label}</span>
+            {items.map(([id, name]) => (
+              <button key={id} type="button" onClick={() => setView(id)} className={cn("min-h-8 rounded-full px-2.5 text-xs font-semibold", view === id ? "bg-white text-black" : "bg-white/10")}>
+                {name}
+              </button>
+            ))}
+          </div>
         ))}
       </div>
       <CommodityStrip onPick={(id) => { setMetal(id); setView("metals"); }} />
@@ -635,7 +631,7 @@ export function MarketsFloor({
           ))}
         </div>
         <div className="border-t border-white/10 lg:grid lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
-          <div className="flex overflow-x-auto bg-black lg:block lg:max-h-72 lg:overflow-x-hidden lg:overflow-y-auto">
+          <div className="flex max-h-64 flex-col overflow-y-auto bg-black lg:block lg:max-h-72">
             {names.map((n) => {
               const down = n.change < 0;
               const flat = !(n.change > 0) && !down;
@@ -645,7 +641,7 @@ export function MarketsFloor({
                   type="button"
                   onClick={() => setSymbol(n.symbol)}
                   className={cn(
-                    "flex min-h-11 w-[12.5rem] shrink-0 items-center justify-between gap-3 border-white/10 px-3 text-left lg:w-full lg:border-b",
+                    "flex min-h-12 w-full items-center justify-between gap-3 border-b border-white/10 px-3 text-left",
                     n.symbol === symbol ? "bg-white/10" : "hover:bg-white/[0.04]",
                   )}
                 >
@@ -669,6 +665,20 @@ export function MarketsFloor({
             <p className={cn("mt-1 font-mono text-sm tabular-nums", live && live.change < 0 ? "text-down" : live && live.change > 0 ? "text-up" : "text-subtle")}>
               {live ? `${live.change < 0 ? "Down" : live.change > 0 ? "Up" : "Flat"} ${live.change > 0 ? "+" : ""}${live.change.toFixed(2)}%` : "Waiting on the print."}
             </p>
+            {mint && mark > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link to="/wallet" search={{ buy: symbol }} className="inline-flex min-h-10 items-center rounded-full bg-[#d7e36a] px-4 text-sm font-semibold text-black">Convert</Link>
+                <Link
+                  to="/wallet/sell"
+                  onClick={() => {
+                    sessionStorage.setItem("senda.sell.mint", mint);
+                  }}
+                  className="inline-flex min-h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-black"
+                >
+                  Sell back
+                </Link>
+              </div>
+            ) : null}
             {mint && mark > 0 ? <TradeTools symbol={symbol} mint={mint} price={mark} change={live?.change} /> : null}
           </div>
         </div>

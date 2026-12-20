@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { runInstruction } from "@/lib/agent-run";
 import { parseSpawn } from "@/lib/agent-spawn";
@@ -13,6 +12,7 @@ import { laneLine } from "@/lib/lane";
 import { connectPhantom, rpc, rpcVia } from "@/lib/phantom";
 import { agentStake, fundPurse, loadClearing } from "@/lib/clearing";
 import { payUsdc } from "@/lib/solana-pay";
+import { signPay, type CryptoSend } from "@/lib/agent-pay";
 import { BRIDGE, quoteBridge } from "@/lib/bridge-swap";
 import { frozenWhy } from "@/lib/desk-freeze";
 import { phoenixBook, type PhoenixMarket } from "@/lib/phoenix-book";
@@ -31,8 +31,12 @@ import { bookSignals, sized, type BookSignal } from "@/lib/book-strategies";
 import { armPro, loadPro } from "@/lib/pro-desk";
 import { asksPage, pageBrief, withMajors } from "@/lib/agent-pages";
 import { agentLook } from "@/lib/agent-look";
+import { openChain } from "@/lib/chain-desk";
+import { chainKind, speakAccount, speakTx } from "@/lib/chain-machine";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
+import { UNIVERSE } from "@/lib/universe";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
+import { setSpendCap, spendCap, gateSpend } from "@/lib/spend-cap";
 import { wrappedUsdc } from "@/lib/vault-wrap";
 import { KINDS, VENUES, kindOf, openBrief, type AgentKind } from "@/lib/agent-kinds";
 import { AgentHarness } from "@/components/agent-harness";
@@ -44,12 +48,17 @@ import { ForgeDesk } from "@/components/advisors/forge-desk";
 import { RoboDesk } from "@/components/robo-desk";
 import type { AdvisorOrder } from "@/lib/advisors";
 import { ActorDesk } from "@/components/actor-desk";
+import { ChainComputer } from "@/components/chain-computer";
 import { AgentChat } from "@/components/agent-chat";
+import { readHarnessToken, writeHarnessToken } from "@/lib/harness-token";
+import { AgentComputer } from "@/components/agent-computer";
+import { AgentTray } from "@/components/agent-tray";
 import { ModelSheet } from "@/components/model-sheet";
-import { askDesk } from "@/lib/agent-talk";
+import { askDesk, deskRead, type DeskAct } from "@/lib/agent-talk";
+import { pocketAsk } from "@/lib/desk-protocol";
 import { postNotice } from "@/lib/notices";
 import { askOwn } from "@/lib/own-model";
-import { modelLabel, noteModelTurn, readModel } from "@/lib/model-lane";
+import { modelLabel, readModel } from "@/lib/model-lane";
 import { AgentSolo } from "@/components/agent-solo";
 import { TradeAgents } from "@/components/trade-agents";
 import { type StudioDesk } from "@/components/agent-studio";
@@ -63,6 +72,10 @@ function asSignal(order: AdvisorOrder): BookSignal {
     why: order.side === "sell" ? "rich" : "discount",
     premium: order.premium,
     last: order.last,
+    liquidity: 0,
+    score: 0,
+    usd: order.usd,
+    line: "",
   };
 }
 
@@ -262,6 +275,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
   }, []);
 
   useEffect(() => {
+    if (desk === "studio") return;
     let live = true;
     const pull = () => {
       loadClearing()
@@ -280,12 +294,13 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       live = false;
       window.clearInterval(t);
     };
-  }, [owner, selected?.name]);
+  }, [owner, selected?.name, desk]);
 
   useEffect(() => {
+    if (desk === "studio") return;
     let live = true;
     const pull = () => {
-      const token = window.localStorage.getItem("senda.harness.token") || "";
+      const token = readHarnessToken(owner);
       if (!token) {
         if (live) setQueued(0);
         return;
@@ -438,7 +453,18 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     const parts = text.trim().split(/\s+/);
     const op = parts[0]?.toLowerCase() ?? "";
     const rest = parts.slice(1).join(" ");
-    if (op === "look" || op === "search" || op === "web" || op === "chain" || /^https:\/\//i.test(text.trim())) {
+    if (op === "chain" || (op === "look" && chainKind(rest))) {
+      const q = rest;
+      if (!q) return { text: "Say chain, then a Solana address or a signature. This computer only reads. Nothing is signed." };
+      if (!chainKind(q)) return { text: "That is not a Solana address or a signature. Nothing was signed." };
+      try {
+        const row = await openChain({ data: { q } });
+        return { text: row.kind === "account" ? speakAccount(row.tape) : speakTx(row.tape) };
+      } catch (error) {
+        return { text: error instanceof Error ? error.message : "The chain did not answer." };
+      }
+    }
+    if (op === "look" || op === "search" || op === "web" || /^https:\/\//i.test(text.trim())) {
       const q = op === "look" || op === "search" || op === "web" || op === "chain" ? rest : text.trim();
       if (!q) return { text: "Say look, then a token, a Solana address, a signature, or an https page." };
       try {
@@ -640,11 +666,24 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
         premium: item.premium ?? null,
         change24h: item.change24h ?? null,
         liquidity: item.liquidity > 0 ? item.liquidity : undefined,
+        mint: item.mint && item.mint.length >= 32 ? item.mint : undefined,
       }));
       const prior = [...(row.log ?? [])].reverse().slice(-8).map((line) => ({
         role: line.kind === "you" ? "user" as const : "assistant" as const,
         text: line.text.slice(0, 800),
       }));
+      const snap = {
+        holdings: [] as { symbol: string; usd: number }[],
+        pockets: wallet.w.vaults.map((row) => ({ name: row.name, ccy: row.ccy, balance: row.balance })),
+      };
+      const runAct = (act: DeskAct | null | undefined) => {
+        if (!act) return;
+        if (act.do === "cap") setSpendCap(act.usd);
+        if (act.do === "pocket") {
+          const opened = wallet.openVault(act.name, "USD");
+          if (!opened.ok) toast.error(opened.error || "The pocket did not open.");
+        }
+      };
       const answer = await askDesk({
         data: {
           text: clean,
@@ -654,11 +693,29 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
           history: prior,
           lane: lane.provider === "own" ? lane : { provider: "senda", model: lane.model },
           seat: { name: row.name, purpose: row.purpose.slice(0, 400), kind: "kind" in row && typeof row.kind === "string" ? row.kind : "desk" },
+          pockets: snap.pockets,
+          holdings: snap.holdings,
+          harness: readHarnessToken(owner),
+          owner,
         },
       });
-      if (!answer.ok) throw new Error(answer.error);
-      if (answer.provider === "senda") noteModelTurn(answer.model, answer.usd);
-      logWorker(row.id, answer.text, "agent");
+      if (answer.harnessToken) writeHarnessToken(owner, answer.harnessToken);
+      if (!answer.ok) {
+        const local = deskRead(clean, namesOnBook, spendCap(), [], snap);
+        if (local.act || local.proposal) {
+          runAct(local.act);
+          logWorker(row.id, `${answer.error} ${local.text}`, "agent");
+          load(row.id);
+          return;
+        }
+        throw new Error(answer.error);
+      }
+      runAct(answer.act);
+      if (answer.act?.do !== "pocket") {
+        const asked = pocketAsk(clean);
+        if (asked) runAct({ do: "pocket", name: asked.name, ccy: "USD" });
+      }
+      logWorker(row.id, answer.strategy ? `${answer.text} ${answer.strategy.thesis}` : answer.text, "agent");
       postNotice({ kind: "news", title: row.name, body: answer.text.slice(0, 140) });
       if (answer.proposal && answer.proposal.side !== "send") {
         patchWorker(row.id, { queue: { symbol: answer.proposal.symbol, side: answer.proposal.side, usd: answer.proposal.usd, why: answer.proposal.why } });
@@ -680,6 +737,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     if (!row.queue) return;
     const heldDesk = frozenWhy();
     if (heldDesk) return toast.error(heldDesk);
+    if (row.status === "paused") return toast.error("This agent is paused. Nothing was signed.");
     const name = book.find((n) => n.symbol === row.queue?.symbol);
     if (!name) return toast.error("That name is not on the book.");
     setBusy(true);
@@ -747,29 +805,36 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     }
   }
 
-  async function signProposal(row: { symbol: string; side: "buy" | "sell" | "send"; usd: number; to?: string; memo?: string }) {
+  async function signProposal(row: { symbol: string; side: "buy" | "sell" | "send"; usd: number; to?: string; memo?: string; kind?: CryptoSend["kind"]; amount?: number; mint?: string; decimals?: number }) {
     const heldDesk = frozenWhy();
     if (heldDesk) return toast.error(heldDesk);
     setBusy(true);
     try {
-      if (!(row.usd >= 1)) throw new Error("The smallest sign is $1.");
-      if (row.usd > spendCap()) throw new Error(`$${row.usd} is over the $${spendCap()} cap. Nothing was signed.`);
-      await ensurePasskey(row.usd);
       const who = owner || (await connectPhantom());
       if (!owner) {
         const linked = wallet.linkChain(who, "Phantom", "phantom");
         if (!linked.ok) throw new Error(linked.error || "The wallet did not stay.");
       }
       if (row.side === "send") {
-        if (!row.to) throw new Error("No address on that send.");
-        const done = await payUsdc({ owner: who, to: row.to, usd: row.usd, memo: row.memo || "Senda agent send" });
-        toast.success(`Sent $${row.usd}. ${done.signature.slice(0, 8)}…`);
+        const order: CryptoSend = row.kind && row.amount
+          ? { symbol: row.symbol, kind: row.kind, mint: row.mint || "", decimals: row.decimals || (row.kind === "sol" ? 9 : 6), amount: row.amount, usd: row.usd, to: row.to || "", why: "" }
+          : { symbol: "USDC", kind: "usdc", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6, amount: row.usd, usd: row.usd, to: row.to || "", why: "" };
+        const gate = gateSpend({ kind: order.kind, symbol: order.symbol, amount: order.amount, usd: order.kind === "usdc" ? order.amount : order.usd, cap: spendCap() });
+        if (!gate.ok) throw new Error(gate.line);
+        await ensurePasskey(Math.max(gate.usd, 1));
+        const signature = await signPay(who, order);
+        toast.success(`Sent ${order.amount} ${order.symbol}. ${signature.slice(0, 8)}…`);
         return;
       }
-      const name = names.find((item) => item.symbol.toLowerCase() === row.symbol.toLowerCase());
-      if (!name?.mint) return toast.error("That name is not on the book. Nothing was signed.");
-      const done = await runPrestock({ owner: who, mint: name.mint, side: row.side, usd: row.usd, price: name.last, symbol: name.symbol });
-      toast.success(`${row.side === "buy" ? "Bought" : "Sold"} ${name.symbol}. ${done.signature.slice(0, 8)}…`);
+      const gate = gateSpend({ kind: "trade", symbol: row.symbol, amount: row.usd, usd: row.usd, cap: spendCap() });
+      if (!gate.ok) throw new Error(gate.line);
+      await ensurePasskey(gate.usd);
+      const house = names.find((item) => item.symbol.toLowerCase() === row.symbol.toLowerCase());
+      const board = UNIVERSE.find((item) => item.symbol.toLowerCase() === row.symbol.toLowerCase());
+      const mint = (row.mint && row.mint.length >= 32 ? row.mint : "") || house?.mint || board?.mint || "";
+      if (!mint) return toast.error("That name is not on the book. Nothing was signed.");
+      const done = await runPrestock({ owner: who, mint, side: row.side, usd: row.usd, price: house?.last || undefined, symbol: row.symbol });
+      toast.success(`${row.side === "buy" ? "Bought" : "Sold"} ${row.symbol}. ${done.signature.slice(0, 8)}…`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The wallet did not sign.");
     } finally {
@@ -778,7 +843,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-12.5rem-env(safe-area-inset-bottom))] min-h-[24rem] flex-col bg-[#05060a] text-white lg:h-[calc(100dvh-4.5rem)]">
+    <div className={cn("flex min-h-0 flex-col overflow-hidden bg-[#05060a] text-white", desk === "studio" ? "absolute inset-x-0 top-0 z-10 bottom-[calc(9.25rem+env(safe-area-inset-bottom))] lg:bottom-0" : "h-[calc(100dvh-12.5rem-env(safe-area-inset-bottom))] min-h-[24rem] lg:h-[calc(100dvh-4.5rem)]")}>
       <ModelSheet open={models} onClose={() => setModels(false)} />
       {desk === "studio" ? null : (
         <div className="mx-2 mt-2 flex items-center justify-between gap-2">
@@ -799,10 +864,11 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
           }}
           onSign={(row) => void signProposal(row)}
           onTools={() => setTools(true)}
+          onMake={(name, purpose) => birth(name, purpose, "Desk").name}
         />
       ) : (
       <>
-      {desk === "floor" ? <FloorDesk names={names} /> : desk === "play" ? <PlaybookDesk names={names} /> : desk === "actors" ? <ActorDesk /> : desk === "kit" ? <AgentKit /> : desk === "harness" ? <AgentHarness /> : desk === "forge" ? <ForgeDesk names={names} busy={busy} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "robo" ? <RoboDesk names={names} busy={busy} onOpenForge={() => setDesk("forge")} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "trade" ? <div className="min-h-0 flex-1 overflow-y-auto"><AgentSolo names={names} workers={rows} owner={owner} busy={busy} onSign={(row) => void signProposal(row)} /><TradeAgents names={names} /></div> : (
+      {desk === "chain" ? <ChainComputer /> : desk === "floor" ? <FloorDesk names={names} /> : desk === "play" ? <PlaybookDesk names={names} /> : desk === "actors" ? <ActorDesk /> : desk === "kit" ? <AgentKit /> : desk === "harness" ? <AgentHarness /> : desk === "forge" ? <ForgeDesk names={names} busy={busy} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "robo" ? <RoboDesk names={names} busy={busy} onOpenForge={() => setDesk("forge")} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "trade" ? <div className="min-h-0 flex-1 overflow-y-auto"><AgentSolo names={names} workers={rows} owner={owner} busy={busy} onSign={(row) => void signProposal(row)} /><TradeAgents names={names} /></div> : (
       <>
       <div className="flex items-center gap-2 overflow-x-auto border-b border-white/10 px-3 py-2">
         <span className="shrink-0 px-2 font-mono text-[11px] tracking-[0.18em] text-accent uppercase">Agent</span>
@@ -836,16 +902,19 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
               </p>
               <div className="mt-4 rounded-2xl border border-white/10 p-3">
                 <p className="text-sm font-semibold">Discount buys. Rich sells.</p>
-                <p className="mt-1 text-xs text-white/45">At least 2% through the mark. $25 or the cap, whichever is smaller. You sign each one.</p>
-                <ul className="mt-2 space-y-1">
-                  {bookSignals(book).map((row) => (
-                    <li key={`${row.why}:${row.mint}`} className="flex items-center justify-between gap-2">
-                      <span className="text-sm">{row.side === "buy" ? "Buy" : "Sell"} {row.symbol} <span className="font-mono text-[11px] text-white/40">{(row.premium * 100).toFixed(1)}%</span></span>
-                      <button type="button" disabled={busy} onClick={() => void signSignal(row)} className="min-h-9 rounded-full bg-accent px-3 text-xs font-semibold text-accent-fg disabled:opacity-40">Sign</button>
+                <p className="mt-1 text-xs text-white/45">At least 2% through the mark, in a pool of $2,000 or more. A broken mark is skipped. A discount on a name already down 8% is cut. You sign.</p>
+                <ul className="mt-2 space-y-2">
+                  {bookSignals(book, spendCap()).map((row) => (
+                    <li key={`${row.why}:${row.mint}`} className="flex items-start justify-between gap-2">
+                      <span className="text-sm">
+                        {row.side === "buy" ? "Buy" : "Sell"} {row.symbol} <span className="font-mono text-[11px] text-white/40">{(row.premium * 100).toFixed(1)}% · ${row.usd}</span>
+                        <span className="mt-0.5 block text-[11px] leading-relaxed text-white/40">{row.line}</span>
+                      </span>
+                      <button type="button" disabled={busy} onClick={() => void signSignal(row, row.usd)} className="min-h-9 shrink-0 rounded-full bg-accent px-3 text-xs font-semibold text-accent-fg disabled:opacity-40">Sign</button>
                     </li>
                   ))}
                 </ul>
-                {bookSignals(book).length === 0 ? <p className="mt-2 text-xs text-white/40">Nothing is 2% through its mark.</p> : null}
+                {bookSignals(book, spendCap()).length === 0 ? <p className="mt-2 text-xs text-white/40">Nothing clears the book. It needs 2% through the mark and a pool that can take the clip.</p> : null}
               </div>
               <div className="mt-6 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {KINDS.map((card) => (
@@ -1164,34 +1233,13 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       {tools ? (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50" role="dialog" aria-label="Agent tools">
           <button type="button" className="absolute inset-0" aria-label="Close" onClick={() => setTools(false)} />
-          <div className="glass-sheet relative mb-[max(5.5rem,env(safe-area-inset-bottom))] max-h-[70vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] tracking-[0.16em] text-[#d6ff4a] uppercase">Tools</p>
+          <div className="glass-sheet relative mb-[max(5.5rem,env(safe-area-inset-bottom))] max-h-[78vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-3">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <p className="text-[15px] font-semibold">Tools</p>
               <button type="button" onClick={() => setTools(false)} className="text-sm text-white/50">Close</button>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {([
-                ["floor", "Floor", "A promise and a cap. You sign."],
-                ["trade", "Trading", "Discount and premium. You sign."],
-                ["robo", "Robo", "The traders that already ship."],
-                ["play", "Playbook", "Your sentence, kept."],
-                ["forge", "Forge", "A strategy you wrote."],
-                ["any", "Your agents", "Make one and come back to it."],
-                ["kit", "Kit", "A brief for an outside agent. No key."],
-                ["harness", "Harness", queued > 0 ? `${queued} waiting. You still sign.` : "A token that can queue. You sign."],
-                ["actors", "Actors", "A runtime for one actor."],
-              ] as Array<[StudioDesk, string, string]>).map(([id, label, line]) => (
-                <button key={id} type="button" onClick={() => { setDesk(id); setTools(false); }} className="glass-dark rounded-2xl p-3 text-left">
-                  <span className="block text-sm font-semibold">{label}</span>
-                  <span className="mt-1 block text-[11px] leading-snug text-white/40">{line}</span>
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => { armPro(); setProOn(true); setDesk("trade"); setTools(false); }} className="h-9 rounded-full bg-[#d7e36a] px-4 text-sm font-semibold text-black">{proOn ? "Pro is on" : "Upgrade to Pro"}</button>
-              <Link to="/agents/meter" className="flex h-9 items-center rounded-full bg-white/10 px-4 text-sm">Meter</Link>
-              <Link to="/agents/grants" className="flex h-9 items-center rounded-full bg-white/10 px-4 text-sm">Grants</Link>
-            </div>
+            <AgentComputer names={names} envelopeId={id} />
+            <AgentTray beat={rows.length} />
           </div>
         </div>
       ) : null}

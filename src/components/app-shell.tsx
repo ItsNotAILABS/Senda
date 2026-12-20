@@ -40,8 +40,8 @@ import {
 } from "lucide-react";
 import { postNotice } from "@/lib/notices";
 import { ArticleHost } from "@/components/article-sheet";
+import { MiniSenda } from "@/components/mini-senda";
 import { FundSheet } from "@/components/fund-sheet";
-import { FillPaint } from "@/components/fill-paint";
 import { WalletMark } from "@/components/wallet-mark";
 import { TransactionRecovery } from "@/components/transaction-recovery";
 import { startFaces, MarkFace } from "@/components/holding-cards";
@@ -49,6 +49,7 @@ import { CoinTicker } from "@/components/coin-ticker";
 import { DeskAccounts } from "@/components/desk-accounts";
 import { openBearer, bearerToken } from "@/lib/bear-link";
 import { searchTape, type TapeRow } from "@/lib/world-book";
+import { findLaunched } from "@/lib/launched";
 import { ReclaimButton, ReclaimHost } from "@/components/dock-tools";
 import { WalletPicker } from "@/components/wallet-picker";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -60,7 +61,9 @@ import { chosenAccount, connectWallet, seatLabel, watchAccount } from "@/lib/wal
 import { loadClearing } from "@/lib/clearing";
 import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
 import { loadPulse } from "@/lib/universe";
-import { listTrades, onTrades, type TradeFill } from "@/lib/trade-log";
+import { notePace } from "@/lib/pace";
+import { solscanTx } from "@/lib/chain-book";
+import { listTrades, onTrades, showReceipt, type TradeFill } from "@/lib/trade-log";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +80,7 @@ const PRIMARY = [
   { to: "/world", label: "World", icon: Globe },
   { to: "/chat", label: "Chat", icon: MessageCircle },
   { to: "/wallets", label: "Wallets", icon: Boxes },
-  { to: "/vault", label: "Portfolio", icon: Lock },
+  { to: "/vault", label: "Vault", icon: Lock },
 ] as const;
 
 const BOOKS = [
@@ -96,8 +99,6 @@ const BOOKS = [
   { to: "/invest" as const, label: "Slabs", search: { desk: "slabs" } },
   { to: "/invest" as const, label: "Baskets", search: { desk: "baskets" } },
   { to: "/invest" as const, label: "Futures", search: { desk: "futures" } },
-  { to: "/invest" as const, label: "Loans", search: { desk: "loans" } },
-  { to: "/invest" as const, label: "Bridge", search: { desk: "bridge" } },
   { to: "/invest" as const, label: "PreStocks", search: { desk: "spot", market: "PreStocks" } },
   { to: "/invest" as const, label: "xStocks", search: { desk: "spot", market: "Listed" } },
   { to: "/invest" as const, label: "Spot", search: { desk: "spot", market: "Spot" } },
@@ -109,6 +110,8 @@ const MORE = [
   { to: "/private", label: "Private", icon: KeyRound },
   { to: "/tickets", label: "Tickets", icon: Ticket },
   { to: "/pay", label: "Pay", icon: Send },
+  { to: "/bridge", label: "Bridge", icon: ArrowLeftRight },
+  { to: "/payments/exchange", label: "Currency", icon: ArrowLeftRight },
   { to: "/cover", label: "Cover", icon: Shield },
   { to: "/shield", label: "SendaShield", icon: ShieldCheck },
   { to: "/orders", label: "Orders", icon: ListOrdered },
@@ -124,7 +127,7 @@ const MORE = [
   { to: "/esim", label: "eSIM", icon: Smartphone },
 ] as const;
 
-const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
+const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/bridge" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/vault/loans" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
   { label: "Private", where: "Cash", keys: "private sendaprivate bearer alpha notes", to: "/private" },
   { label: "Tickets", where: "Cash", keys: "tickets bearer cash notes claim voucher", to: "/tickets" },
   { label: "Pay", where: "Cash", keys: "pay handle email venmo cash app revolut zelle claim link loofta", to: "/pay" },
@@ -143,8 +146,8 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "PreStocks", where: "Trade", keys: "pre ipo prestocks", to: "/invest", search: { desk: "pre" } },
   { label: "xStocks", where: "Trade", keys: "stocks etf spy", to: "/invest", search: { desk: "xstock" } },
   { label: "Futures", where: "Trade", keys: "futures fdv", to: "/invest", search: { desk: "futures" } },
-  { label: "Loans", where: "Trade", keys: "borrow kamino aave loans", to: "/invest", search: { desk: "loans" } },
-  { label: "Bridge", where: "Trade", keys: "bridge swap chains monad optimism avalanche bnb", to: "/invest", search: { desk: "bridge" } },
+  { label: "Loans", where: "Vault", keys: "borrow kamino aave loans", to: "/vault/loans" },
+  { label: "Bridge", where: "Bridge", keys: "bridge swap chains networks protocols debridge relay lifi mayan wormhole cctp", to: "/bridge" },
   { label: "Hedge", where: "Trade", keys: "hedge short", to: "/invest", search: { desk: "hedge" } },
   { label: "Cover", where: "Trade", keys: "cover insure", to: "/invest", search: { desk: "cover" } },
   { label: "Crypto", where: "Trade", keys: "crypto coins bitcoin sol eth jupiter", to: "/invest", search: { desk: "tape" } },
@@ -168,7 +171,7 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "Bullish", where: "Trade", keys: "bullish blsh lend issuer", to: "/equities/bullish" },
   { label: "Slabs", where: "Trade", keys: "cards slabs packs collector crypt pokemon psa", to: "/invest", search: { desk: "slabs" } },
   { label: "Baskets", where: "Trade", keys: "basket baskets recipe stake yield universes", to: "/invest", search: { desk: "baskets" } },
-  { label: "Portfolio", where: "Portfolio", keys: "portfolio vault balances", to: "/vault" },
+  { label: "Vault", where: "Vault", keys: "portfolio vault balances kamino yield", to: "/vault" },
 ];
 
 function moneyUsd(n: number): string {
@@ -190,6 +193,7 @@ function tabOn(pathname: string, to: string) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [booksOpen, setBooksOpen] = useState(false);
+  const [tradeBooks, setTradeBooks] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [walletsOpen, setWalletsOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -198,9 +202,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMoreOpen(false);
   }, [pathname]);
   const onBook = pathname === "/invest" || BOOKS.some((b) => tabOn(pathname, b.to));
-  useEffect(() => {
-    if (onBook) setBooksOpen(true);
-  }, [onBook]);
   const navigate = useNavigate();
   const { user } = useCurrentUserState();
   const { w, linkChain } = useWallet();
@@ -264,15 +265,38 @@ export function AppShell({ children }: { children: ReactNode }) {
         .then((rows) => {
           if (!live) return;
           const needle = query.toLowerCase();
+          const house: TapeRow[] = findLaunched(query).map((row) => ({
+            id: row.mint,
+            symbol: row.symbol,
+            name: `${row.name} · minted here`,
+            price: row.supply > 0 ? row.valuation / row.supply : null,
+            change: null,
+            mcap: row.valuation > 0 ? row.valuation : undefined,
+          }));
           const ranked = [...rows].sort((a, b) => {
             const ae = a.symbol.toLowerCase() === needle ? 1 : 0;
             const be = b.symbol.toLowerCase() === needle ? 1 : 0;
             if (ae !== be) return be - ae;
             return (b.mcap ?? b.liquidity ?? 0) - (a.mcap ?? a.liquidity ?? 0);
           });
-          setCoins(ranked.slice(0, 8));
+          const seen = new Set<string>();
+          const both = [...house, ...ranked].filter((row) => {
+            if (seen.has(row.id)) return false;
+            seen.add(row.id);
+            return true;
+          });
+          setCoins(both.slice(0, 8));
         })
-        .catch(() => live && setCoins([]));
+        .catch(() => {
+          if (!live) return;
+          setCoins(findLaunched(query).map((row) => ({
+            id: row.mint,
+            symbol: row.symbol,
+            name: `${row.name} · minted here`,
+            price: row.supply > 0 ? row.valuation / row.supply : null,
+            change: null,
+          })));
+        });
     }, 180);
     return () => {
       live = false;
@@ -347,8 +371,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ReclaimHost>
-    <div className="flex min-h-dvh bg-bg text-fg">
-      <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border bg-[#050508] transition-[width] duration-200 lg:flex", rail ? "w-56" : "w-[68px]")}>
+    <div className="flex h-dvh overflow-hidden bg-black text-fg">
+      <aside className={cn("hidden h-full shrink-0 flex-col border-r border-white/10 bg-black lg:flex", rail ? "w-56" : "w-[68px]")}>
         <div className={cn("flex items-center pt-4 pb-3", rail ? "gap-2 px-3" : "justify-center px-2")}>
           <Link to="/" className="grid size-8 shrink-0 place-items-center rounded-xl bg-accent text-accent-fg" title="Senda">
             <Zap className="size-4" />
@@ -403,6 +427,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           ))}
           <div className="mt-3 border-t border-white/8 pt-2">
+            <Link to="/more" hash="deposit" className={cn("block rounded-lg px-2 py-1.5 text-sm text-subtle hover:text-fg", rail ? "" : "truncate text-center text-[10px]")}>
+              {rail ? "Deposit" : "Dep"}
+            </Link>
             {MORE.map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} quiet compact={!rail} />
             ))}
@@ -498,11 +525,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <div className="senda-stage min-w-0 flex-1 pb-24 lg:pb-0">
-        <div className="sticky top-0 z-30">
-        <CoinTicker />
-        <ChainChip owner={shownAccount} cash={w.balances.USD || 0} />
-        <header className={cn("bg-[#050508]/90 px-4 py-3 backdrop-blur", home && "pointer-events-none")}>
+      <div className="senda-stage flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="z-30 shrink-0">
+        {home ? null : <CoinTicker />}
+        {home ? null : <ChainChip owner={shownAccount} cash={w.balances.USD || 0} />}
+        <header className={cn("px-4 py-2 lg:py-1.5", home ? "pointer-events-none bg-transparent" : "bg-[#050508]/90 backdrop-blur")}>
           <div className="flex items-center gap-3">
             <form
               className={cn("relative min-w-0 w-full flex-1", home && "pointer-events-auto")}
@@ -521,8 +548,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 else if (key === "wallets") void navigate({ to: "/wallet", search: { lane: "wallets" } });
                 else if (key === "stake") void navigate({ to: "/wallet", search: { lane: "stake" } });
                 else if (key === "exchange" || key === "convert" || key === "wallet" || key === "swap") void navigate({ to: "/wallet" });
-                else if (key === "vault") void navigate({ to: "/safe" });
-                else if (key === "portfolio") void navigate({ to: "/vault" });
+                else if (key === "vault" || key === "portfolio" || key === "kamino") void navigate({ to: "/vault" });
                 else if (key === "revolut") void navigate({ to: "/revolut" });
                 else if (key === "phantom") void navigate({ to: "/phantom" });
                 else if (key === "metamask" || key === "mask") void navigate({ to: "/metamask" });
@@ -612,14 +638,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         </div>
-        <div className="pb-[calc(9.25rem+env(safe-area-inset-bottom))] lg:pb-0">
-          {children}
+        <div className="relative min-h-0 flex-1">
+          <div className={cn("absolute inset-0 overflow-y-auto", pathname.startsWith("/agents") ? "" : "pb-[calc(9.25rem+env(safe-area-inset-bottom))] lg:pb-0")}>
+            {children}
+          </div>
         </div>
       </div>
-      {moreOpen ? (
-        <>
-          <button type="button" aria-label="Close" className="fixed inset-x-0 top-0 z-40 bg-black/50 lg:hidden bottom-[calc(11rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
-          <div className="glass-sheet fixed inset-x-3 z-50 max-h-[68vh] overflow-y-auto rounded-[28px] p-2 lg:hidden bottom-[calc(9.6rem+env(safe-area-inset-bottom))]">
+      {moreOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div className="fixed inset-0 z-[200] lg:hidden">
+              <button type="button" aria-label="Close" className="absolute inset-x-0 top-0 bg-black/50 bottom-[calc(11rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
+              <div className="glass-sheet absolute inset-x-3 z-10 max-h-[68vh] overflow-y-auto rounded-[28px] p-2 bottom-[calc(9.6rem+env(safe-area-inset-bottom))]">
             <p className="px-3 pt-2 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Move</p>
             {PRIMARY.filter((t) => !["/", "/invest", "/agents", "/vault", "/wire"].includes(t.to)).map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
@@ -627,25 +656,36 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Account</p>
             <NavLink to="/ledger" label="Ledger" icon={Activity} on={tabOn(pathname, "/ledger")} close={() => setMoreOpen(false)} />
             <NavLink to="/finance" label="Finance" icon={PieChart} on={tabOn(pathname, "/finance")} close={() => setMoreOpen(false)} />
+            <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Deposit</p>
+            <Link to="/more" hash="deposit" onClick={() => setMoreOpen(false)} className="flex h-11 items-center rounded-xl px-3 text-sm font-semibold">
+              More ways to pay
+            </Link>
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Markets</p>
-            <NavLink to="/invest" search={{ desk: "wrap" }} label="Radar" icon={Radar} on={pathname.startsWith("/invest") && here.desk === "wrap"} close={() => setMoreOpen(false)} />
-            <NavLink to="/wire" label="Markets" icon={Radar} on={tabOn(pathname, "/wire")} close={() => setMoreOpen(false)} />
+            <button type="button" onClick={() => setTradeBooks((open) => !open)} className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-semibold">
+              Trading books
+              <span className="text-white/40">{tradeBooks ? "–" : "+"}</span>
+            </button>
+            {tradeBooks
+              ? BOOKS.map((t) => {
+                  const on = t.search.market
+                    ? pathname.startsWith("/invest") && here.market === t.search.market
+                    : pathname.startsWith("/invest") && here.desk === t.search.desk && !here.market;
+                  return <NavLink key={t.label} to={t.to} search={t.search} label={t.label} icon={LineChart} on={on} close={() => setMoreOpen(false)} />;
+                })
+              : null}
+            <NavLink to="/wire" label="Wire" icon={Radar} on={tabOn(pathname, "/wire")} close={() => setMoreOpen(false)} />
             <NavLink to="/news" label="News" icon={Newspaper} on={tabOn(pathname, "/news")} close={() => setMoreOpen(false)} />
             <NavLink to="/invest" search={{ desk: "nft" }} label="NFTs" icon={Hexagon} on={pathname.startsWith("/invest") && here.desk === "nft"} close={() => setMoreOpen(false)} />
             <NavLink to="/market" label="Crypto TV" icon={Tv} on={tabOn(pathname, "/market")} close={() => setMoreOpen(false)} />
-            {BOOKS.map((t) => {
-              const on = t.search.market
-                ? pathname.startsWith("/invest") && here.market === t.search.market
-                : pathname.startsWith("/invest") && here.desk === t.search.desk && !here.market;
-              return <NavLink key={t.label} to={t.to} search={t.search} label={t.label} icon={LineChart} on={on} close={() => setMoreOpen(false)} />;
-            })}
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">More</p>
             {MORE.filter((t) => t.to !== "/ledger" && t.to !== "/finance").map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
             ))}
-          </div>
-        </>
-      ) : null}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
       <div className="glass-dark fixed inset-x-0 bottom-0 z-40 rounded-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] lg:hidden">
       <div className="flex items-center gap-2 px-3 pt-2">
         <button
@@ -703,8 +743,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           )
         : null}
       <FundSheet />
-      <FillPaint />
       <ArticleHost />
+      <MiniSenda pathname={pathname} />
       {notices ? <TradeNotices owner={owner} fills={fills} onClose={() => setNotices(false)} /> : null}
     </div>
     </ReclaimHost>
@@ -750,7 +790,7 @@ function NavLink({
   close,
   search,
 }: {
-  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim";
+  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/payments/exchange" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim" | "/pay" | "/bridge" | "/ledger" | "/finance" | "/tickets" | "/shield" | "/pro" | "/feedback" | "/notes";
   label: string;
   icon: typeof LayoutGrid;
   on: boolean;
@@ -760,6 +800,7 @@ function NavLink({
   close?: () => void;
   search?: { desk: string; market?: string };
 }) {
+  const vault = to === "/vault";
   return (
     <Link
       to={to}
@@ -769,13 +810,32 @@ function NavLink({
       className={cn(
         "flex items-center rounded-xl text-sm leading-none",
         dock ? "h-14 w-full flex-col justify-center gap-0.5 text-[10px]" : "min-h-11 gap-3 rounded-xl px-3",
-        on && dock ? "font-medium text-white" : on ? "bg-white/10 font-medium text-white" : dock ? "text-white/55" : "text-white/75",
+        vault ? "font-semibold text-[#e6c15a]" : on && dock ? "font-medium text-white" : on ? "bg-white/10 font-medium text-white" : dock ? "text-white/55" : "text-white/75",
       )}
     >
-      <Icon className={cn("size-4 shrink-0", on ? "text-accent" : "")} strokeWidth={1.75} />
+      <Icon className={cn("size-4 shrink-0", vault ? "text-[#e6c15a]" : on ? "text-accent" : "")} strokeWidth={1.75} />
       {compact && !dock ? <span className="sr-only">{label}</span> : label}
     </Link>
   );
+}
+
+let tapeAt = 0;
+let tapeFlight: ReturnType<typeof loadPulse> | null = null;
+
+function shellTape() {
+  if (tapeFlight && Date.now() - tapeAt < 15_000) return tapeFlight;
+  tapeAt = Date.now();
+  const started = tapeAt;
+  tapeFlight = loadPulse()
+    .then((row) => {
+      notePace("tape", Date.now() - started);
+      return row;
+    })
+    .catch((error) => {
+      tapeFlight = null;
+      throw error;
+    });
+  return tapeFlight;
 }
 
 function RailMoney({ owner, cash }: { owner: string; cash: number }) {
@@ -800,7 +860,7 @@ function RailMoney({ owner, cash }: { owner: string; cash: number }) {
       void chainP.then((chain) => paint(chain, [], null)).catch(() => undefined);
       void Promise.all([
         chainP,
-        loadPulse().catch(() => ({ rows: [] })),
+        shellTape().catch(() => ({ rows: [] })),
         loadClearing().catch(() => null),
       ]).then(async ([chain, pulse, house]) => {
         paint(chain, pulse.rows, house);
@@ -849,7 +909,7 @@ function ChainChip({ owner, cash }: { owner: string; cash: number }) {
     const pull = () => {
       Promise.all([
         readChain(owner),
-        loadPulse().catch(() => ({ rows: [] })),
+        shellTape().catch(() => ({ rows: [] })),
       ]).then(async ([chain, pulse]) => {
         if (!live) return;
         const tape = await quoteHeld(chain.tokens.map((t) => t.mint), pulse.rows).catch(() => pulse.rows);
@@ -901,12 +961,12 @@ function TradeNotices({ owner, fills, onClose }: { owner: string; fills: TradeFi
         <p className="mt-1 text-sm text-white/50">A trade you sign opens the confirmation, then stays in this list on this browser.</p>
         <ul className="mt-3 max-h-64 divide-y divide-white/10 overflow-y-auto">
           {fills.slice(0, 8).map((row) => (
-            <li key={row.signature} className="flex items-baseline justify-between gap-3 py-2">
-              <span>
+            <li key={row.signature} className="py-2">
+              <button type="button" onClick={() => { showReceipt(row); onClose(); }} className="flex w-full items-baseline justify-between gap-3 text-left">
                 <span className="block text-sm font-semibold">{row.title || `${row.side === "sell" ? "Sold" : row.side === "send" ? "Sent" : "Bought"} ${row.symbol}`}</span>
-                <a className="block truncate font-mono text-[11px] text-[#c6f56a]" href={`https://solscan.io/tx/${row.signature}`} target="_blank" rel="noreferrer">{row.signature.slice(0, 12)}…</a>
-              </span>
-              <span className="font-mono text-sm">${row.usd.toFixed(2)}</span>
+                <span className="font-mono text-sm">${row.usd.toFixed(2)}</span>
+              </button>
+              <a href={solscanTx(row.signature)} target="_blank" rel="noreferrer" className="mt-1 block truncate font-mono text-[11px] text-[#c6f56a] underline">{solscanTx(row.signature)}</a>
             </li>
           ))}
           {fills.length === 0 ? <li className="py-4 text-sm text-white/45">Nothing signed in this browser yet.</li> : null}

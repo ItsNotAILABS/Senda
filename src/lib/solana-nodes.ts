@@ -1,5 +1,7 @@
 /** Public Solana nodes. The last one that answered is tried first. A node that failed is skipped for a short while. */
 
+import { hostRpc } from "@/lib/host-io";
+
 export const SOLANA_NODES = [
   "https://solana-rpc.publicnode.com",
   "https://api.mainnet-beta.solana.com",
@@ -16,6 +18,13 @@ export function nodeHost(): string {
 }
 
 export async function askNode(method: string, params: unknown[]): Promise<{ result: unknown; via: string }> {
+  if (typeof window === "undefined") {
+    const via = await hostRpc(method, params);
+    if (via) {
+      sticky = via.via || sticky;
+      return via;
+    }
+  }
   const now = Date.now();
   const live = SOLANA_NODES.filter((url) => (down.get(url) || 0) <= now);
   const order = (live.length ? live : SOLANA_NODES).slice().sort((a, b) => {

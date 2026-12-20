@@ -141,7 +141,7 @@ async function venueBars(mint: string, span: string): Promise<DerivBar[]> {
   return out;
 }
 
-/** Pool bars when they carry volume. Jupiter's chart is asked at the same time, so a slow pool does not hold the screen. */
+/** The book is the chart when the pool printed size. The other candles only fill in when that book is empty. */
 export async function loadBars(mint: string, span: string): Promise<{ bars: DerivBar[]; source: "gecko-pool" | "jup-chart" | "venue" | "none" }> {
   const cap = <T,>(work: Promise<T>, empty: T) =>
     Promise.race([work, new Promise<T>((resolve) => setTimeout(() => resolve(empty), 7_000))]);
@@ -150,7 +150,7 @@ export async function loadBars(mint: string, span: string): Promise<{ bars: Deri
     cap(jupBars(mint, span).catch(() => [] as DerivBar[]), [] as DerivBar[]),
   ]);
   if (hasVolume(pool)) return { bars: pool, source: "gecko-pool" };
-  if (jup.length > 1) return { bars: jup, source: hasVolume(jup) ? "jup-chart" : "none" };
+  if (jup.length > 1) return { bars: jup, source: "jup-chart" };
   if (pool.length > 1) return { bars: pool, source: "gecko-pool" };
   const venue = await cap(venueBars(mint, span).catch(() => [] as DerivBar[]), [] as DerivBar[]);
   if (venue.length > 1) return { bars: venue, source: "venue" };
