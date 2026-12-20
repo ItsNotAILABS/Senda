@@ -25,7 +25,9 @@ test('only explicit clean confirmed/finalized observations advance state',()=>{
 test('definitive chain failure is terminal and different owners cannot alter a record',()=>{
  const s=mem();recordSubmission(s,base,clock);
  assert.equal(observeTransaction(s,other,sig1,{err:null,confirmationStatus:'finalized'}),null);
- observeTransaction(s,who,sig1,{err:{InstructionError:[1,'Custom']},confirmationStatus:'confirmed'},clock+30);
+ observeTransaction(s,who,sig1,{err:{InstructionError:[1,'Custom']},confirmationStatus:'confirmed'},clock+29);
+ assert.equal(listTransactions(s,who)[0].status,'pending');
+ observeTransaction(s,who,sig1,{err:{InstructionError:[1,'Custom']},confirmationStatus:'finalized'},clock+30);
  assert.equal(listTransactions(s,who)[0].status,'failed');
  observeTransaction(s,who,sig1,{err:null,confirmationStatus:'finalized'},clock+50);
  assert.equal(listTransactions(s,who)[0].status,'failed');

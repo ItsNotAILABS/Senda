@@ -8,7 +8,7 @@
  * and a retry is only unlocked after checkSendRecovery() proves the transfer failed or expired.
  * Errors before the journal write are marked notBroadcast: nothing reached the network.
  */
-import { recordSubmission, observeTransaction, listTransactions, reconcileTransactions } from "./tx-journal.mjs";
+import { recordExpiredSend, recordSubmission, observeTransaction, listTransactions, reconcileTransactions } from "./tx-journal.mjs";
 import { confirmSolanaPayment } from "./payment-confirmation.mjs";
 
 export class SendOutcomeUncertain extends Error {
@@ -59,7 +59,9 @@ export async function journaledSend({ storage, draft, sign, preflight, send, rpc
     throw new SendOutcomeUncertain("The wallet did not return a transaction signature. Check wallet activity before retrying.");
   }
   const signature = prepared.signature;
-  const entry = { ...draft, signature };
+  // A sign-and-send wallet may pick a different blockhash; its height is not proven.
+  const { lastValidBlockHeight, ...metadata } = draft;
+  const entry = prepared.mode === "signed" ? { ...metadata, signature, lastValidBlockHeight } : { ...metadata, signature };
   if (prepared.mode === "signed") {
     if (!(prepared.raw instanceof Uint8Array)) throw markNotBroadcast(new Error("The wallet returned no signed transaction. Nothing was sent."));
     if (preflight) {
@@ -78,20 +80,28 @@ export async function journaledSend({ storage, draft, sign, preflight, send, rpc
     if (returned !== signature) {
       throw new SendOutcomeUncertain(`The network answered with an unexpected signature for ${signature}. Check its status before retrying.`, signature);
     }
-  } else {
+  } else if (prepared.mode === "sent") {
     // The wallet broadcast it already; journal immediately.
     try { recordSubmission(storage, entry, now); }
     catch (e) {
       throw new SendOutcomeUncertain(`Transfer ${signature} was sent but could not be saved locally. Check it on-chain before retrying.`, signature, e);
     }
+  } else {
+    throw new SendOutcomeUncertain("The wallet returned an unknown submission mode. Check wallet activity before retrying.", signature);
   }
   try {
-    const confirmed = await confirmSolanaPayment(signature, rpc, confirmOptions);
+    const confirmed = await confirmSolanaPayment(signature, async (method, params) => {
+      const result = await rpc(method, params);
+      if (!Array.isArray(result?.value) || result.value.length !== 1) return null;
+      const status = result.value[0];
+      if (status?.err != null && status.confirmationStatus !== "finalized") return null;
+      return result;
+    }, confirmOptions);
     observeTransaction(storage, draft.owner, signature, { err: null, confirmationStatus: confirmed.confirmationStatus });
     return { signature, confirmationStatus: confirmed.confirmationStatus };
   } catch (e) {
     if (e?.onChainFailure) {
-      observeTransaction(storage, draft.owner, signature, { err: { onChainFailure: true }, confirmationStatus: "confirmed" });
+      observeTransaction(storage, draft.owner, signature, { err: { onChainFailure: true }, confirmationStatus: "finalized" });
       throw e;
     }
     throw new SendOutcomeUncertain(`Transfer ${signature} is not confirmed yet. Check its status before retrying.`, signature, e);
@@ -109,7 +119,7 @@ export async function checkSendRecovery({ storage, owner, rpc, signature = null,
   let rows = listTransactions(storage, owner).filter((r) => r.kind === "send");
   if (signature) rows = rows.filter((r) => r.signature === signature);
   const stillPending = rows.filter((r) => r.status === "pending");
-  const expirable = stillPending.filter((r) => Number.isSafeInteger(r.lastValidBlockHeight));
+  const expirable = stillPending.filter((r) => Number.isSafeInteger(r.lastValidBlockHeight) && r.lastValidBlockHeight > 0);
   if (expirable.length) {
     const height = await rpc("getBlockHeight", [{ commitment: "finalized" }]);
     if (Number.isSafeInteger(height)) {
@@ -122,7 +132,7 @@ export async function checkSendRecovery({ storage, owner, rpc, signature = null,
           expired.forEach((r, i) => {
             const status = values[i];
             if (status && typeof status === "object") observeTransaction(storage, owner, r.signature, status, now);
-            else if (status === null) observeTransaction(storage, owner, r.signature, { err: { blockhashExpired: true } }, now);
+            else if (status === null) recordExpiredSend(storage, owner, r.signature, height, now);
           });
         }
       }
