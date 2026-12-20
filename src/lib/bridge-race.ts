@@ -104,6 +104,22 @@ export const bridgeRace = createServerFn({ method: "POST" })
         if (!res.ok || typeof out !== "number") throw new Error(body.msg || "Mayan did not quote.");
         return { out, note: "No Robinhood route on Mayan" };
       }),
+      timed("Across", async () => {
+        const q = new URLSearchParams({
+          tradeType: "exactInput",
+          amount: atoms,
+          inputToken: USDC_SOL,
+          outputToken: USDC_ETH,
+          originChainId: "34268394551451",
+          destinationChainId: "1",
+          depositor: SOL,
+          recipient: ETH,
+        });
+        const res = await fetch(`https://app.across.to/api/swap/approval?${q}`, { signal: AbortSignal.timeout(12_000) });
+        const body = (await res.json()) as { message?: string; expectedOutputAmount?: string };
+        if (!res.ok || !body.expectedOutputAmount) throw new Error(body.message || "Across did not quote.");
+        return { out: Number(body.expectedOutputAmount) / 1e6, note: "Solana USDC to Ethereum USDC" };
+      }),
     ]);
     return { at: Date.now(), usd: data.usd, rows };
   });

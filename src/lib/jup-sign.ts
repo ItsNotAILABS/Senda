@@ -657,6 +657,28 @@ function metaName(router: string): string {
   return "Jupiter meta";
 }
 
+async function debridgeSwap(input: {
+  owner: string;
+  inputMint: string;
+  outputMint: string;
+  amountRaw: number;
+}): Promise<{ data: string; outAmount: string } | null> {
+  const q = new URLSearchParams({
+    chainId: "7565164",
+    tokenIn: input.inputMint,
+    tokenInAmount: String(Math.round(input.amountRaw)),
+    tokenOut: input.outputMint,
+    tokenOutRecipient: input.owner,
+    senderAddress: input.owner,
+    slippage: "auto",
+  });
+  const res = await fetch(`https://dln.debridge.finance/v1.0/chain/transaction?${q}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json()) as { tx?: { data?: string }; tokenOut?: { amount?: string } };
+  if (!body.tx?.data || !body.tokenOut?.amount) return null;
+  return { data: body.tx.data, outAmount: String(body.tokenOut.amount) };
+}
+
 /** Convert spare USDC into just enough SOL for a network fee. No desk fee. A wallet that already has SOL is left alone. */
 export async function ensureFeeSol(
   owner: string,
@@ -724,9 +746,10 @@ async function sideQuotes(input: {
   feeBps?: number;
   feeLane?: string;
 }): Promise<Lane[]> {
-  const [ultra, meta, ray, flow] = await Promise.all([
+  const [ultra, meta, desk, ray, flow] = await Promise.all([
     ultraGasless(input).catch(() => null),
     input.onlyDirect ? Promise.resolve(null) : metaOrder(input).catch(() => null),
+    input.onlyDirect ? Promise.resolve(null) : debridgeSwap(input).catch(() => null),
     input.onlyDirect
       ? Promise.resolve(null)
       : raydiumSwap({
@@ -773,6 +796,28 @@ async function sideQuotes(input: {
             await takeCut({ owner: input.owner, usd: input.usd ?? 0, bps: input.feeBps ?? 0, lane: input.feeLane || "hand" });
           } catch {
             noteSkippedFee("JupiterZ won and will not carry the desk fee. The swap already landed.");
+          }
+        }
+        return sig;
+      },
+    });
+  }
+  if (desk && BigInt(desk.outAmount || "0") > 0n) {
+    const order = desk;
+    rows.push({
+      route: `deBridge · ${routeBand(input.usd ?? 0)}`,
+      out: BigInt(order.outAmount),
+      outUi: Number(order.outAmount) / 10 ** input.outDecimals,
+      sign: async () => {
+        const hex = order.data.startsWith("0x") ? order.data.slice(2) : order.data;
+        const { Buffer } = await import("buffer");
+        const sig = await sendB64(Buffer.from(hex, "hex").toString("base64"), input.inputMint);
+        if ((input.feeBps ?? 0) > 0) {
+          try {
+            const { takeCut } = await import("@/lib/fee-take");
+            await takeCut({ owner: input.owner, usd: input.usd ?? 0, bps: input.feeBps ?? 0, lane: input.feeLane || "hand" });
+          } catch {
+            noteSkippedFee("deBridge won and will not carry the desk fee. The swap already landed.");
           }
         }
         return sig;

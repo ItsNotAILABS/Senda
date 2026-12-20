@@ -1,5 +1,5 @@
 /** Senda's router.
- * Every size asks the same venues: the Jupiter quote, Jupiter's meta-aggregator (Metis, JupiterZ, DFlow, OKX), Ultra when it is gasless, Raydium, DFlow, and a launch curve or pool when the coin has one.
+ * Every size asks the same venues: the Jupiter quote, Jupiter's meta-aggregator (Metis, JupiterZ, DFlow, OKX), Ultra when it is gasless, Raydium, DFlow, deBridge on Solana, and a launch curve or pool when the coin has one.
  * The size does not drop a venue. It is only the band on the fill. The venue that returns the most tokens signs.
  * A venue may build the swap instructions. It does not set the priority.
  * Jupiter is asked for a skeleton with priority 0. Senda overwrites the compute budget before the wallet opens.

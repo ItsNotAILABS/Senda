@@ -7,6 +7,12 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.47",
+    notes: [
+      "A Solana swap also asks deBridge. A bridge also asks Across. The venues already in the race stay.",
+    ],
+  },
+  {
     version: "1.0.46",
     notes: [
       "Every swap still asks the Jupiter quote, Ultra, Raydium, DFlow, and a curve. The meta-aggregator is now in that same race, so JupiterZ can win.",
@@ -335,7 +341,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "JupiterZ joins the same race. It does not replace it.",
+  "deBridge joins a Solana swap. Across joins a bridge.",
   "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",
