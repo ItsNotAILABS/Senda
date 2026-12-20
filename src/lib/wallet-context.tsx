@@ -5,6 +5,7 @@ import { readLang } from "@/lib/i18n";
 import { sealGrant, unlockSeal } from "@/lib/seal";
 import { useWallet } from "@/lib/use-wallet";
 import { loadWalletAccount, saveWalletAccount } from "@/lib/wallet-account";
+import { loadWallet, saveWallet, setTag } from "@/lib/wallet";
 
 type WalletApi = ReturnType<typeof useWallet>;
 
@@ -41,6 +42,11 @@ function AccountName({ owner }: { owner: string }) {
       if (!nonce) throw new Error("The wallet has to sign before this account is saved.");
       const saved = await saveWalletAccount({ data: { wallet: owner, nonce, name: next, lang: readLang() === "es" ? "es" : "en" } });
       if (!saved.ok) throw new Error(saved.error);
+      const titled = setTag(loadWallet(), saved.displayName || next);
+      if (!("error" in titled)) {
+        saveWallet(titled);
+        window.dispatchEvent(new Event("senda-seal"));
+      }
       setOpen(false);
     } catch (error) {
       setNote(error instanceof Error ? error.message : "The account was not saved.");
