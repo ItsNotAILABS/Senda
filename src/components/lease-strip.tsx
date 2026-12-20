@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { mintBookStatus } from "@/lib/mint-book/lease.server";
+import { mintBookStatus } from "@/lib/mint-book/lease.functions";
 
 type Status = {
   measuredAt: string;
