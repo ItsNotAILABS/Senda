@@ -1,0 +1,4 @@
+export type JupiterAgentQuote={venue:string;router:string;inAmount:string;outAmount:string;inputMint:string;outputMint:string;observedAt:string;cacheAgeMs:number;state:"indicative-quote"};
+export type JupiterAgentInput={schema:"senda.liquify.compare.v2";executionEnabled:false;inputMint:string;outputMint:string;amount:string;routes:JupiterAgentQuote[]};
+export type JupiterAgentAdvice={action:"do-not-sign";requiresOwnerWallet:true;executionAuthorized:false;network:"mainnet-beta";quoteOnly:true;decision:"NO_FRESH_LIQUIDITY"|"REQUOTE_REQUIRED";venuesChecked:number;proposedRoute:{venue:string;router:string;outAmountRaw:string;observedAt:string}|null;reasons:string[];slippageBps?:number;alternatives?:Array<{venue:string;outAmountRaw:string}>};
+export function planJupiterAction(comparison:JupiterAgentInput,settings?:{slippageBps?:number},now?:number):JupiterAgentAdvice;
