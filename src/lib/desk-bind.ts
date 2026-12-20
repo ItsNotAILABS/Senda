@@ -46,7 +46,7 @@ export function scopedKey(key: string): string | null {
 export function slotKind(key: string): "mine" | "other" | "plain" | "legacy" | "closed" {
   if (!key.startsWith("senda.") && !key.startsWith("the-pit.")) return "plain";
   if (PUBLIC.has(key) || key.endsWith(".claim")) return "plain";
-  if (!owner) return "closed";
+  if (!owner) return "plain";
   const tail = walletTail(key);
   if (tail === owner) return "mine";
   if (looksLikeWallet(tail)) return "other";

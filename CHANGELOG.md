@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.32
+
+- The phone still remembers the screen lists before you connect: market order, watchlists, prices, holdings, a TWAP, the last card, and the book.
+- After you connect, that wallet is the account. A second wallet on the same phone does not take the first wallet's lists.
+
 ## 1.0.31
 
 - A desk record is not written until a wallet is connected. Two wallets on one phone do not share fills, holdings, the tape, or agent memory.
