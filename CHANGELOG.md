@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.39
+
+- The address is the account. Looking around is not. All four doors sit above the browser bar.
+
 ## 1.0.38
 
 - Docs reads as a manual. The page list is a rail, not a white pill.

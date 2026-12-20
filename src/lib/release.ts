@@ -7,6 +7,10 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.39",
+    notes: ["The address is the account. Looking around is not. All four doors sit above the browser bar."],
+  },
+  {
     version: "1.0.38",
     notes: ["Docs reads as a manual. The page list is a rail, not a white pill."],
   },
@@ -290,6 +294,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
+  "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",
   "SendaScan price, volume, holders, and NFT floors use the books this desk already pulls.",
   "SendaScan reads the chain. A read that is not built yet says so.",

@@ -197,7 +197,7 @@ export function Onboard() {
   return (
     <div className="senda-gate" role="dialog" aria-label="Open Senda">
       {rain}
-      <div className="relative z-[1] flex min-h-0 flex-1 flex-col">
+      <div className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-y-auto pb-24">
         {phase === "pin" || phase === "wallets" ? (
           <button type="button" onClick={() => { setPhase("wall"); setNote(""); }} className="flex items-center gap-1 text-sm text-[#9dffb0]">
             <ArrowLeft className="size-4" /> {t.back}
