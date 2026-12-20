@@ -4,6 +4,8 @@ You are working in the Senda repository. This file is the manual.
 
 Surgical pass is the protocol in `PROTOCOL.md`. Read it before writing code. A rewrite is not a change. A change is the lines that are wrong. Do not land one tree onto another.
 
+The systems that already exist are listed in `AGENTS.project.md`. Read that list before a change. The registry is markets and programs, not a user table. The database tables are named there. A private desk key is not written until a wallet is bound. Python, Go, and Rust are named there. The version a person sees is `src/lib/release.ts`. A mistake is not a version.
+
 The same text is copied to `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/senda.mdc`, `.windsurfrules`, `.clinerules`, and `llms.txt`. Trust the code when it disagrees with a memory from another project.
 
 ## What Senda is

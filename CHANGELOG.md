@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.31
+
+- A desk record is not written until a wallet is connected. Two wallets on one phone do not share fills, holdings, the tape, or agent memory.
+- Language and the intro still open before anyone connects.
+
 ## 1.0.30
 
 - The account is the wallet. The title is saved on that address, and the same title is the Senda tag on this phone.

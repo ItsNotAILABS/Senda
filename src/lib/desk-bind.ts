@@ -31,13 +31,13 @@ export function looksLikeWallet(value: string): boolean {
 }
 
 /**
- * Before a wallet is bound, the key stays as it is so the desk opens.
- * After a wallet is bound, private keys are that wallet's slot.
+ * A private key is not written until a wallet is bound.
+ * Language and the intro flags stay readable so the desk can open.
  */
 export function scopedKey(key: string): string | null {
   if (!key.startsWith("senda.") && !key.startsWith("the-pit.")) return key;
   if (PUBLIC.has(key) || key.endsWith(".claim")) return key;
-  if (!owner) return key;
+  if (!owner) return null;
   if (walletTail(key) === owner) return key;
   return `${key}.${owner}`;
 }
@@ -46,7 +46,7 @@ export function scopedKey(key: string): string | null {
 export function slotKind(key: string): "mine" | "other" | "plain" | "legacy" | "closed" {
   if (!key.startsWith("senda.") && !key.startsWith("the-pit.")) return "plain";
   if (PUBLIC.has(key) || key.endsWith(".claim")) return "plain";
-  if (!owner) return "plain";
+  if (!owner) return "closed";
   const tail = walletTail(key);
   if (tail === owner) return "mine";
   if (looksLikeWallet(tail)) return "other";

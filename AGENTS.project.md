@@ -16,3 +16,21 @@ The screen can show the result. It does not decide it a second time.
 A small change is a small edit. Never replace a whole file to change a few lines. The swap file is one of those files. If a write would erase it, stop and put the file back before doing anything else.
 
 Surgical pass is the protocol. Read [PROTOCOL.md](PROTOCOL.md) before writing code. It is permanent. A rewrite is not a change.
+
+## The systems that already exist
+
+Read this before a change. Land the change in the one that already owns the job. Do not grow a second one.
+
+The registry is not a user table. `src/lib/registry.ts` is live markets a venue returned. `src/lib/contract-registry.ts` is programs this desk already calls. Senda did not deploy them. A user does not get a row there.
+
+The database is Postgres. The wallet address is the key. The tables are `desk_user`, `wallet_account`, `sealed_grant`, `sealed_blob`, `agent_harness`, `agent_strategy`, `agent_mission`, `agent_intent`, `agent_tracker`, `user_wallet`, `user_hold`, `user_receipt`, `house_order`, `money_book`, `offering`, `account_address`, `account_profile`, `card_face`, `wallet_credit`, `credit_receipt`, `profile_span`, `market_meta`, `chip_stacks`, `ledger_entries`, `positions`, `market_state`, `grok_access`, `grok_payment`, `feedback_note`, and the auth tables `user`, `session`, `account`, `verification`.
+
+The phone holds the desk after a wallet is bound, through `src/lib/desk-bind.ts`. A private key is closed until that bind. `senda.lang` and the intro flags are the exception. The chain holds the tokens.
+
+Python decides: `senda_account`, `senda_baskets`, `senda_bear`, `senda_clock`, `senda_corridor`, `senda_cover`, `senda_lane`, `senda_market`, `senda_orders`, `senda_pay`, `senda_plug`, `senda_read`, `senda_risk`, `senda_settle`, `senda_ticket`, `senda_wire`.
+
+Go fetches: `go/host`, `go/sendamarket`, `go/sendapay`, `go/sendawire`, `go/substrate`. Go does not hold a key.
+
+Rust is the program: `chain/settle`, `chain/senda-chain`, `chain/bear`, `chain/treasury`, `chain/vault-mandate`.
+
+The version a person sees is `src/lib/release.ts`. Docs reads it. `CHANGELOG.md` is the copy. A mistake is not a version. The doc pages are in `src/components/docs-desk.tsx`.

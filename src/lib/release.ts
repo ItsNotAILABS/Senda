@@ -7,6 +7,13 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.31",
+    notes: [
+      "A desk record is not written until a wallet is connected. Two wallets on one phone do not share fills, holdings, the tape, or agent memory.",
+      "Language and the intro still open before anyone connects.",
+    ],
+  },
+  {
     version: "1.0.30",
     notes: [
       "The account is the wallet. The title is saved on that address, and the same title is the Senda tag on this phone.",
@@ -237,6 +244,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
+  "A desk record waits until a wallet is connected. Two wallets do not share it.",
   "The account is the wallet. The title is the Senda tag on this phone.",
   "A resting order is 0.05% in USDC before it opens. Leaving Solana is 0.05%, 0.15%, or 0.40%.",
   "Books, then Fees, is what the desk took and how long the last call took.",

@@ -194,6 +194,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
             h: "One dropdown",
             p: [
               "The rail shows Accounts and the one that is open. The list lives in the dropdown: every Phantom account this browser has seen, numbered, and every Coffer wallet on the account.",
+              "Fills, holdings, the tape, and agent memory are not written until a wallet is connected. They are that address after it is. Language and the intro stay on the phone either way.",
             ],
           },
           {

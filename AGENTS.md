@@ -4,6 +4,8 @@ You are working in the Senda repository. This file is the manual. The same text 
 
 Surgical pass is the protocol in `PROTOCOL.md`. Read it before writing code. A rewrite is not a change. A change is the lines that are wrong. Do not land one tree onto another.
 
+The systems that already exist are listed in `AGENTS.project.md`. Read that list before a change. The registry is markets and programs, not a user table. The database tables are named there. A private desk key is not written until a wallet is bound. Python, Go, and Rust are named there. The version a person sees is `src/lib/release.ts`. A mistake is not a version.
+
 ## What Senda is
 
 Senda is a desk for tokenized pre-IPO names that already trade on Solana. The wallet the person connects is the account. A buy is a Jupiter route they sign. A holding is the token balance in that wallet, marked at the live print. A payment is a USDC transfer they sign. There is no Senda program and no program id.
