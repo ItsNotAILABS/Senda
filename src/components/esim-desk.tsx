@@ -4,16 +4,27 @@ import { esimBalance, esimLookup, esimOrder, esimPlans, esimTopup, TRAVEL, type 
 import { readEsims, saveEsim, type HeldEsim } from "@/lib/esim-hold";
 import { cn } from "@/lib/utils";
 
-const REGIONS: { name: string; codes: string[] }[] = [
-  { name: "Americas", codes: ["MX", "US", "CA", "BR", "CO"] },
-  { name: "Europe", codes: ["GB", "ES", "FR", "DE", "IT", "NL", "PT"] },
-  { name: "Asia and Pacific", codes: ["JP", "KR", "IN", "PH", "TH", "SG", "AE", "TR", "AU"] },
-  { name: "Africa", codes: ["NG", "KE", "ZA"] },
-];
-
 function dollars(n: number) {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
+
+function flag(code: string) {
+  return code.toUpperCase().replace(/./g, (ch) => String.fromCodePoint(127397 + ch.charCodeAt(0)));
+}
+
+const DATA = [
+  { id: "all", label: "Data" },
+  { id: "1", label: "1 GB" },
+  { id: "3", label: "3 GB" },
+  { id: "5", label: "5 GB" },
+  { id: "10", label: "10 GB+" },
+] as const;
+const PERIOD = [
+  { id: "all", label: "Period" },
+  { id: "7", label: "7 days" },
+  { id: "15", label: "15 days" },
+  { id: "30", label: "30 days" },
+] as const;
 
 function lineStatus(status: string) {
   if (/IN_USE|ACTIVE|ENABLED/i.test(status)) return "Live";
@@ -23,22 +34,12 @@ function lineStatus(status: string) {
   return "Ordered";
 }
 
-function Chip() {
-  return (
-    <span className="grid size-14 place-items-center rounded-2xl border border-[#c6a36a]/50 bg-[#1c1914]">
-      <span className="grid grid-cols-4 gap-0.5">
-        {Array.from({ length: 8 }, (_, i) => (
-          <span key={i} className={cn("size-1.5 rounded-[2px]", i % 3 === 0 ? "bg-[#d6ff4a]" : "bg-[#c6a36a]")} />
-        ))}
-      </span>
-    </span>
-  );
-}
-
 /** The travel line. Plans and orders are ESIMaccess. The wallet does not sign, and the QR stays on this phone. */
 export function EsimDesk() {
-  const [code, setCode] = useState("MX");
+  const [code, setCode] = useState("JP");
   const [q, setQ] = useState("");
+  const [data, setData] = useState<(typeof DATA)[number]["id"]>("all");
+  const [period, setPeriod] = useState<(typeof PERIOD)[number]["id"]>("all");
   const [plans, setPlans] = useState<EsimPlan[]>([]);
   const [note, setNote] = useState("Asking for plans…");
   const [reason, setReason] = useState<"key" | "empty" | "down" | "ok" | "">("");
@@ -49,6 +50,18 @@ export function EsimDesk() {
   const [topup, setTopup] = useState("");
   const place = TRAVEL.find((row) => row.code === code) ?? TRAVEL[0];
   const needle = q.trim().toLowerCase();
+  const countries = TRAVEL.filter((row) => !needle || row.name.toLowerCase().includes(needle) || row.code.toLowerCase().includes(needle));
+  const shown = plans.filter((plan) => {
+    if (data === "1" && plan.gb !== 1) return false;
+    if (data === "3" && plan.gb !== 3) return false;
+    if (data === "5" && plan.gb !== 5) return false;
+    if (data === "10" && plan.gb < 10) return false;
+    if (period === "7" && plan.days !== 7) return false;
+    if (period === "15" && plan.days !== 15) return false;
+    if (period === "30" && plan.days !== 30) return false;
+    return true;
+  });
+  const picked = plans.find((plan) => plan.code === ask) ?? null;
   const lead = held[0];
 
   useEffect(() => {
@@ -167,134 +180,115 @@ export function EsimDesk() {
   }
 
   return (
-    <div className="space-y-3 px-3 py-3 lg:px-4">
-      <section className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#101210] p-4 sm:p-5">
-        <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-          <defs>
-            <pattern id="esim-mesh" width="26" height="26" patternUnits="userSpaceOnUse">
-              <path d="M26 0H0v26" fill="none" stroke="#e7e2d6" strokeOpacity="0.07" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#esim-mesh)" />
-          <circle cx="100%" cy="0" r="140" fill="#3d7cff" fillOpacity="0.28" />
-          <circle cx="0" cy="100%" r="120" fill="#d6ff4a" fillOpacity="0.1" />
-        </svg>
-        <div className="relative">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] tracking-[0.18em] text-[#c6a36a] uppercase">eSIM</p>
-            <p className="font-mono text-[11px] text-[#d6ff4a]">{lead ? lineStatus(lead.status) : "No line"}</p>
-          </div>
-          <div className="mt-4 flex items-start gap-3">
-            <Chip />
-            <div className="min-w-0">
-              <h1 className="text-[28px] leading-none tracking-tight">{lead ? lead.name : "A line for the trip"}</h1>
-              <p className="mt-2 max-w-md text-sm text-white/60">
-                {lead
-                  ? "This phone keeps the install code. The wallet does not sign it. Settings, Cellular, Add eSIM."
-                  : "Pick a country. The price is the catalog’s, not one made here. Ordering spends the line balance."}
-              </p>
-            </div>
-          </div>
-          {lead ? <LineCard row={lead} busy={busy === lead.orderNo} onRefresh={() => void refresh(lead)} onCopy={copyCode} onTop={() => setTopup(lead.iccid)} /> : null}
-          {balance ? <p className="mt-4 font-mono text-xs text-white/45">Line balance {balance}. An order spends this. Not the wallet.</p> : null}
+    <div className="min-h-full bg-black px-4 pt-3 pb-10 text-white lg:px-8">
+      <div className="mx-auto w-full max-w-lg">
+        <p className="text-[13px] text-white/40">Travel data</p>
+        <div className="mt-1 flex items-end justify-between gap-3">
+          <h1 className="text-[34px] leading-none tracking-tight">eSIM</h1>
+          <p className="pb-1 font-mono text-[11px] text-white/40">{lead ? lineStatus(lead.status) : balance || "No line"}</p>
         </div>
-      </section>
+        {lead ? <LineCard row={lead} busy={busy === lead.orderNo} onRefresh={() => void refresh(lead)} onCopy={copyCode} onTop={() => lead.iccid && setTopup(lead.iccid)} /> : null}
 
-      <ol className="grid grid-cols-4 gap-1">
-        {["Settings", "Cellular", "Add eSIM", "Scan"].map((step, i) => (
-          <li key={step} className="rounded-2xl border border-white/10 bg-[#10131c] px-2 py-3 text-center">
-            <p className="font-mono text-[10px] text-[#c6a36a]">0{i + 1}</p>
-            <p className="mt-1 text-[11px] font-semibold">{step}</p>
-          </li>
-        ))}
-      </ol>
-
-      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
-        <label className="block text-xs text-white/45">
-          Where
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Mexico, Japan, Lagos"
-            className="mt-1 min-h-11 w-full rounded-2xl border border-white/10 bg-black/40 px-3 text-sm text-white outline-none"
-          />
-        </label>
-        <div className="mt-4 space-y-3">
-          {REGIONS.map((region) => {
-            const rows = TRAVEL.filter((row) => region.codes.includes(row.code)).filter(
-              (row) => !needle || row.name.toLowerCase().includes(needle) || row.code.toLowerCase().includes(needle),
-            );
-            if (!rows.length) return null;
-            return (
-              <div key={region.name}>
-                <p className="text-[11px] tracking-[0.16em] text-white/35 uppercase">{region.name}</p>
-                <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
-                  {rows.map((row) => (
-                    <button
-                      key={row.code}
-                      type="button"
-                      onClick={() => setCode(row.code)}
-                      className={cn("min-h-10 shrink-0 rounded-full px-3 text-sm font-semibold", code === row.code ? "bg-[#d6ff4a] text-[#101210]" : "bg-white/10 text-white/80")}
-                    >
-                      {row.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+        <div className="mt-5 flex gap-2 overflow-x-auto pb-1">
+          {countries.map((row) => (
+            <button
+              key={row.code}
+              type="button"
+              onClick={() => setCode(row.code)}
+              className={cn(
+                "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold",
+                code === row.code ? "bg-white text-black" : "bg-[#141414] text-white/80",
+              )}
+            >
+              <span aria-hidden>{flag(row.code)}</span>
+              {row.name}
+            </button>
+          ))}
         </div>
-      </section>
-
-      <section>
-        <div className="mb-2 flex items-end justify-between gap-2 px-1">
-          <h2 className="text-lg font-semibold">{place.name}</h2>
-          <p className="text-xs text-white/45">{note}</p>
+        <p className="mt-4 text-[11px] text-white/35">Data</p>
+        <div className="mt-1 flex gap-1.5 overflow-x-auto">
+          {DATA.map((row) => (
+            <button key={row.id} type="button" onClick={() => setData(row.id)} className={cn("h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold", data === row.id ? "bg-white text-black" : "bg-[#141414] text-white/70")}>
+              {row.id === "all" ? "Any" : row.label}
+            </button>
+          ))}
         </div>
+        <p className="mt-3 text-[11px] text-white/35">Days</p>
+        <div className="mt-1 flex gap-1.5 overflow-x-auto">
+          {PERIOD.map((row) => (
+            <button key={row.id} type="button" onClick={() => setPeriod(row.id)} className={cn("h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold", period === row.id ? "bg-white text-black" : "bg-[#141414] text-white/70")}>
+              {row.id === "all" ? "Any" : row.label}
+            </button>
+          ))}
+        </div>
+
         {reason === "key" ? (
-          <div className="rounded-[22px] border border-[#c6a36a]/40 bg-[#101210] p-5">
-            <p className="text-[11px] tracking-[0.16em] text-[#c6a36a] uppercase">Catalog</p>
-            <p className="mt-2 text-sm text-white/70">The line is ready to take orders. The catalog key is not on this server yet, so no price is shown. A blank list is not a plan.</p>
+          <p className="mt-10 text-center text-sm text-white/50">The catalog key is not on this server. No price is shown.</p>
+        ) : null}
+        {reason !== "key" && !shown.length ? (
+          <div className="mt-16 text-center">
+            <p className="text-3xl text-white/25">⌕</p>
+            <p className="mt-3 text-sm text-white/55">Use the filters to browse</p>
+            <p className="mt-1 text-sm text-white/35">{plans.length ? `${plans.length} plans for ${place.name}` : note}</p>
           </div>
         ) : null}
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {plans.map((plan) => {
-            const confirming = ask === plan.code;
-            const adding = Boolean(topup);
-            return (
-              <li key={plan.code} className="flex flex-col rounded-[22px] border border-white/10 bg-[#10131c] p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-[11px] tracking-[0.14em] text-[#c6a36a] uppercase">{plan.speed || "Data"}</p>
-                  <p className="font-mono text-xs text-white/40">{plan.days > 0 ? `${plan.days} days` : ""}</p>
-                </div>
-                <p className="mt-2 text-3xl tracking-tight">{plan.gb > 0 ? `${plan.gb} GB` : "Data"}</p>
-                <p className="mt-1 text-sm text-white/50">{place.name}</p>
-                <p className="mt-3 font-mono text-2xl tabular-nums">{dollars(plan.usd)}</p>
-                {plan.retail > plan.usd ? <p className="font-mono text-[11px] text-white/35">Counter {dollars(plan.retail)}. The charge is the first number.</p> : null}
-                {confirming ? (
-                  <button
-                    type="button"
-                    disabled={busy !== ""}
-                    onClick={() => void (adding ? addData(plan, topup) : buy(plan))}
-                    className="mt-4 min-h-11 rounded-full bg-white text-sm font-semibold text-black disabled:opacity-40"
-                  >
-                    {busy === plan.code ? "Working…" : adding ? `Add ${dollars(plan.usd)} to this line` : `Order ${dollars(plan.usd)}`}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={reason === "key" || !(plan.usd > 0)}
-                    onClick={() => setAsk(plan.code)}
-                    className="mt-4 min-h-11 rounded-full bg-[#3d7cff] text-sm font-semibold text-white disabled:opacity-40"
-                  >
-                    {adding ? "Add this data" : "Use this plan"}
-                  </button>
-                )}
+        {shown.length ? (
+          <ul className="mt-3">
+            {shown.map((plan) => (
+              <li key={plan.code} className="border-b border-white/8">
+                <button type="button" onClick={() => setAsk(plan.code)} disabled={!(plan.usd > 0)} className="flex w-full items-center gap-3 py-3.5 text-left disabled:opacity-40">
+                  <span className="grid size-9 place-items-center rounded-xl bg-[#141414] text-base" aria-hidden>{flag(code)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold">{plan.gb > 0 ? `${plan.gb} GB` : "Data"}{plan.days > 0 ? ` / ${plan.days} days` : ""}</span>
+                    <span className="block text-[12px] text-white/40">{place.name}{plan.speed ? ` · ${plan.speed}` : ""}</span>
+                  </span>
+                  <span className="font-mono text-[13px] tabular-nums text-white/80">{dollars(plan.usd)}</span>
+                  <span className="text-white/30">›</span>
+                </button>
               </li>
-            );
-          })}
-        </ul>
-      </section>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+
+      {picked ? (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/80 sm:items-center">
+          <button type="button" className="absolute inset-0" aria-label="Close" onClick={() => busy === "" && setAsk("")} />
+          <section className="relative w-full max-w-md bg-black px-5 pt-6 pb-8">
+            <div className="relative mx-auto mb-6 h-44 w-[88%]">
+              <div className="absolute inset-x-4 top-4 h-36 rounded-[22px] bg-[#1c1c1c]" />
+              <div className="absolute inset-x-2 top-2 h-36 rounded-[22px] bg-[#141414]" />
+              <div className="absolute inset-x-0 top-0 flex h-36 flex-col justify-between rounded-[22px] border border-white/10 bg-[#0a0a0a] p-4">
+                <div className="flex items-start justify-between">
+                  <p className="text-sm font-semibold tracking-[0.14em]">{place.name.toUpperCase()}</p>
+                  <p className="text-[11px] text-white/45">{picked.days > 0 ? `${picked.days} days` : ""}</p>
+                </div>
+                <div className="flex items-end justify-between">
+                  <div>
+                    <p className="text-3xl font-semibold tracking-tight">{picked.gb > 0 ? `${picked.gb} GB` : "Data"}</p>
+                    <p className="text-[11px] text-white/35">Volume</p>
+                  </div>
+                  <p className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-semibold text-black">{dollars(picked.usd)}</p>
+                </div>
+              </div>
+            </div>
+            <p className="text-center text-lg font-semibold">Confirm purchase</p>
+            <dl className="mt-5 space-y-3 text-[15px]">
+              <div className="flex justify-between"><dt className="text-white/40">Data</dt><dd>{picked.gb > 0 ? `${picked.gb} GB` : "Data"}</dd></div>
+              <div className="flex justify-between"><dt className="text-white/40">Validity</dt><dd>{picked.days > 0 ? `${picked.days} days` : "—"}</dd></div>
+              <div className="flex justify-between"><dt className="text-white/40">Coverage</dt><dd>{flag(code)} {place.name}</dd></div>
+              <div className="flex justify-between text-base font-semibold"><dt>Total</dt><dd className="font-mono">{dollars(picked.usd)}</dd></div>
+            </dl>
+            <p className="mt-4 text-center text-[12px] text-white/35">{topup ? "Adds data to the line on this phone." : "Ordered now. The install code stays on this phone. The charge is the line balance."}</p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" disabled={busy !== ""} onClick={() => setAsk("")} className="h-12 flex-1 rounded-full bg-[#1a1a1a] text-sm font-semibold">Cancel</button>
+              <button type="button" disabled={busy !== ""} onClick={() => void (topup ? addData(picked, topup) : buy(picked))} className="h-12 flex-[1.4] rounded-full bg-white text-sm font-semibold text-black disabled:opacity-40">
+                {busy === picked.code ? "Ordering…" : "Confirm"}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
 
       {held.length > 1 ? (
         <section className="space-y-2">
@@ -326,7 +320,7 @@ function LineCard({
   const left = total > 0 ? Math.max(0, total - used) : 0;
   const width = total > 0 ? Math.max(4, Math.min(100, (left / total) * 100)) : 0;
   return (
-    <article className="mt-4 rounded-[22px] border border-white/10 bg-black/30 p-3">
+    <article className="mt-4 rounded-2xl bg-[#111] p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold">{row.name}</p>

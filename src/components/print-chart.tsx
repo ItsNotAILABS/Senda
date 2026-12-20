@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { createPortal } from "react-dom";
 import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
 import { MarketMatrix } from "@/components/market-matrix";
@@ -23,7 +22,36 @@ const TV: Record<string, string> = {
   JTO: "BINANCE:JTOUSDT",
   RENDER: "BINANCE:RENDERUSDT",
   PENGU: "BINANCE:PENGUUSDT",
+  ORCA: "BINANCE:ORCAUSDT",
+  JLP: "BINANCE:JLPUSDT",
+  WBTC: "BINANCE:BTCUSDT",
+  WETH: "BINANCE:ETHUSDT",
+  WSOL: "BINANCE:SOLUSDT",
 };
+
+const STOCK: Record<string, string> = {
+  SPY: "AMEX:SPY", QQQ: "NASDAQ:QQQ", SQQQ: "NASDAQ:SQQQ", USO: "AMEX:USO", EWZ: "AMEX:EWZ", EWJ: "AMEX:EWJ",
+  AAPL: "NASDAQ:AAPL", NVDA: "NASDAQ:NVDA", TSLA: "NASDAQ:TSLA", MSFT: "NASDAQ:MSFT", AMZN: "NASDAQ:AMZN",
+  GOOGL: "NASDAQ:GOOGL", META: "NASDAQ:META", AMD: "NASDAQ:AMD", NFLX: "NASDAQ:NFLX", COIN: "NASDAQ:COIN",
+  HOOD: "NASDAQ:HOOD", PLTR: "NASDAQ:PLTR", MSTR: "NASDAQ:MSTR", AVGO: "NASDAQ:AVGO", INTC: "NASDAQ:INTC",
+  ASML: "NASDAQ:ASML", SBUX: "NASDAQ:SBUX", COST: "NASDAQ:COST", PYPL: "NASDAQ:PYPL", MARA: "NASDAQ:MARA",
+  IBM: "NYSE:IBM", JPM: "NYSE:JPM", V: "NYSE:V", MA: "NYSE:MA", LLY: "NYSE:LLY", UNH: "NYSE:UNH", ORCL: "NYSE:ORCL",
+  UBER: "NYSE:UBER", BAC: "NYSE:BAC", CVX: "NYSE:CVX", PG: "NYSE:PG", WMT: "NYSE:WMT", XOM: "NYSE:XOM",
+  JNJ: "NYSE:JNJ", PFE: "NYSE:PFE", MRK: "NYSE:MRK", ABT: "NYSE:ABT", TMO: "NYSE:TMO", CRM: "NYSE:CRM",
+  NKE: "NYSE:NKE", HD: "NYSE:HD", BA: "NYSE:BA", GE: "NYSE:GE", CAT: "NYSE:CAT", GME: "NYSE:GME", BLK: "NYSE:BLK",
+  SPOT: "NYSE:SPOT", SHOP: "NYSE:SHOP", AZN: "NASDAQ:AZN", CRCL: "NYSE:CRCL",
+};
+
+function tvPair(symbol: string): string {
+  const raw = symbol.trim().toUpperCase().replace(/^\$/, "");
+  if (TV[raw]) return TV[raw];
+  if (raw.endsWith("X") && raw.length > 2) {
+    const ticker = raw.slice(0, -1);
+    return STOCK[ticker] || `NASDAQ:${ticker}`;
+  }
+  const bare = raw.replace(/[^A-Z0-9]/g, "");
+  return bare ? `BINANCE:${bare}USDT` : "";
+}
 
 const TF = ["1", "3", "5", "15", "30", "60", "120", "240", "480", "720"] as const;
 type Tf = (typeof TF)[number];
@@ -212,8 +240,36 @@ function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] 
   return [...base.slice(0, -1), { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) }];
 }
 
+function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
+  const listed = tvPair(symbol);
+  if (!listed) return null;
+  const src = `https://www.tradingview.com/widgetembed/?${new URLSearchParams({
+    symbol: listed,
+    interval,
+    hidesidetoolbar: "0",
+    hidetoptoolbar: "0",
+    symboledit: "0",
+    saveimage: "0",
+    toolbarbg: "050508",
+    theme: "dark",
+    style: "1",
+    timezone: "Etc/UTC",
+    withdateranges: "1",
+    locale: "en",
+    hideideas: "1",
+  }).toString()}`;
+  return (
+    <iframe
+      key={listed}
+      title={`${symbol} on TradingView`}
+      src={src}
+      className="block h-[64dvh] w-full border-0 bg-[#050508] lg:h-[640px]"
+    />
+  );
+}
+
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
-export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: string; symbol: string; className?: string }) {
+export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, source = "pool", pins = [] }: { mint: string; symbol: string; className?: string; onSeek?: () => void; source?: "pool" | "tv"; pins?: number[] }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
   const [state, setState] = useState<"ask" | "empty" | "ready">("ask");
   const [levels, setLevels] = useState<number[]>([]);
@@ -224,10 +280,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   const [saved, setSaved] = useState(false);
   const [studies, setStudies] = useState<Set<string>>(() => new Set(["sma", "ema20"]));
   const [zone, setZone] = useState<{ low: number; high: number } | null>(null);
-  const [shot, setShot] = useState<string | null>(null);
+  const [shot, setShot] = useState<string | null>(source === "tv" ? "tv" : null);
   const [tool, setTool] = useState<DrawTool>("");
-  const [menu, setMenu] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ left: number; top: number } | null>(null);
   const [hold, setHold] = useState<{ id: string; base: Plot; price: number; time: number } | null>(null);
   const [plots, setPlots] = useState<Plot[]>([]);
   const [draft, setDraft] = useState<Pt | null>(null);
@@ -239,17 +293,17 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   const [fresh, setFresh] = useState(false);
   const chartRef = useRef<ChartHandle>(null);
   const skin = useRef<HTMLDivElement>(null);
-  const menuBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setPlots(readPlots(mint));
     setDraft(null);
     setTool("");
-  }, [mint]);
+    setLevels(pins.filter((n) => n > 0));
+  }, [mint, pins.join("|")]);
 
   useEffect(() => {
-    if (shot === "tv" && !TV[symbol.toUpperCase()]) setShot(null);
-  }, [symbol, shot]);
+    if (source === "tv" && tvPair(symbol)) setShot("tv");
+  }, [symbol, source]);
 
   useEffect(() => {
     if (!mint) return;
@@ -263,21 +317,10 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
       setBars([]);
       setState("ask");
     }
-    const interval = SPAN_TO_JUP[span] || "15_MINUTE";
-    const to = Math.floor(Date.now() / 60_000) * 60_000;
-    void fetch(`https://datapi.jup.ag/v2/charts/${mint}?interval=${interval}&to=${to}&candles=160`, { headers: { accept: "application/json" } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { candles?: Array<{ time?: number; open?: number; high?: number; low?: number; close?: number; volume?: number }> } | null) => {
-        if (!live || !body?.candles) return;
-        const rows = candlesOf(body.candles);
-        if (rows.length < 2) return;
-        setBars(rows);
-        setFeed("jup-chart");
-        setState("ready");
-        setSaved(false);
-        saveBars(mint, span, rows);
-      })
-      .catch(() => undefined);
+    const stop = window.setTimeout(() => {
+      if (!live) return;
+      setState((cur) => (cur === "ask" ? "empty" : cur));
+    }, 8_000);
     printBook({ data: { mint, span } })
       .then((loaded) => {
         if (!live) return;
@@ -285,11 +328,9 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           setState((cur) => (cur === "ready" ? cur : "empty"));
           return;
         }
-        if (loaded.source === "gecko-pool") {
-          setBars(loaded.bars);
-          setFeed(loaded.source);
-          saveBars(mint, span, loaded.bars);
-        }
+        setBars(loaded.bars);
+        setFeed(loaded.source);
+        saveBars(mint, span, loaded.bars);
         setState("ready");
         setSaved(false);
       })
@@ -307,6 +348,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
       });
     return () => {
       live = false;
+      window.clearTimeout(stop);
     };
   }, [mint, span]);
 
@@ -335,7 +377,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         .catch(() => undefined);
     };
     pull();
-    const id = window.setInterval(pull, 8_000);
+    const id = window.setInterval(pull, 20_000);
     return () => {
       on = false;
       window.clearInterval(id);
@@ -360,7 +402,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         })
         .catch(() => undefined);
     };
-    const id = window.setInterval(refresh, 45_000);
+    const id = window.setInterval(refresh, 120_000);
     return () => {
       on = false;
       window.clearInterval(id);
@@ -481,15 +523,15 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         <label className="flex min-w-0 flex-1 items-center gap-2">
           <span className="shrink-0 text-[12px] text-[#787b86]">Chart</span>
           <select
-            value={kind}
+            value={shot === "tv" ? "binance" : kind}
             onChange={(e) => {
               const next = e.target.value;
               if (next === "binance") {
-                setShot(TV[symbol.toUpperCase()] ? "tv" : "no-book");
+                setShot(tvPair(symbol) ? "tv" : "no-book");
                 return;
               }
               setKind(next as "candles" | "line" | "volume");
-              if (shot === "no-book") setShot(null);
+              setShot(null);
             }}
             className="h-11 min-w-0 flex-1 rounded-lg border border-[#2a2e39] bg-[#131722] px-2 text-[14px] text-[#d1d4dc]"
           >
@@ -500,7 +542,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           </select>
         </label>
       </div>
-      <div className="flex items-center gap-0.5 overflow-x-auto border-b border-[#1a1c24] px-1">
+      <div className={shot === "tv" ? "hidden" : "flex items-center gap-0.5 overflow-x-auto border-b border-[#1a1c24] px-1"}>
         <span className="mx-1 h-4 w-px shrink-0 bg-[#1a1c24]" />
         {TF.map((id) => (
           <button
@@ -521,30 +563,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           <button type="button" onClick={() => setScreen(true)} className="h-9 px-2 text-[12px] font-semibold text-[#c6f56a]">Expand</button>
         </span>
       </div>
-      <div className="flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1">
-        <button
-          type="button"
-          onClick={() => setShot(TV[symbol.toUpperCase()] ? "tv" : "no-book")}
-          className="h-7 shrink-0 rounded-full bg-[#2962ff] px-2.5 text-[11px] font-semibold text-white"
-        >
-          TradingView
-        </button>
-        {DRAW_TOOLS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setTool((on) => (on === id ? "" : id));
-              setDraft(null);
-              setAim(null);
-            }}
-            className={`h-7 shrink-0 rounded-full px-2.5 text-[11px] ${tool === id ? "bg-[#d1d4dc] text-[#131722]" : "text-[#787b86]"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1">
+      <div className={shot === "tv" ? "hidden" : "flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1"}>
         {(
           [
             ["sma", "SMA 20"],
@@ -569,35 +588,6 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
             {label}
           </button>
         ))}
-        <div className="relative shrink-0">
-          <button
-            ref={menuBtn}
-            type="button"
-            onClick={() => {
-              const rect = menuBtn.current?.getBoundingClientRect();
-              setMenuAt(rect ? { left: rect.left, top: rect.bottom + 6 } : null);
-              setMenu((open) => !open);
-            }}
-            className={`h-7 rounded-full px-2.5 text-[11px] ${DRAW_TOOLS.some(([id]) => id === tool) ? "bg-[#d1d4dc] text-[#131722]" : "text-[#787b86]"}`}
-          >
-            {DRAW_TOOLS.find(([id]) => id === tool)?.[1] || "Draw"}
-          </button>
-          {menu && menuAt && typeof document !== "undefined"
-            ? createPortal(
-                <div className="fixed z-[120] max-h-[70dvh] w-[220px] overflow-y-auto rounded-lg border border-[#1a1c24] bg-[#050508] py-1 shadow-2xl" style={{ left: Math.min(menuAt.left, window.innerWidth - 232), top: menuAt.top }}>
-                  {DRAW_TOOLS.map(([id, label]) => (
-                    <button key={id} type="button" onClick={() => { setTool(id); setDraft(null); setAim(null); setMenu(false); }} className="block w-full px-3 py-1.5 text-left text-[12px] text-[#d1d4dc] hover:bg-white/10">
-                      {label}
-                    </button>
-                  ))}
-                  <p className="px-3 py-1.5 text-[10px] leading-snug text-[#787b86]">Tap the chart to place it. Drag a drawing to move it. TradingView, the blue button, opens their chart with its own tools.</p>
-                </div>,
-                document.body,
-              )
-            : null}
-        </div>
-        <button type="button" disabled={!plots.length} onClick={() => keep(plots.slice(0, -1))} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Undo</button>
-        <button type="button" disabled={!plots.length} onClick={() => keep([])} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Clear</button>
       </div>
       {tool ? (
         <div className="flex items-center gap-2 border-b border-[#1a1c24] px-3 py-1.5">
@@ -607,7 +597,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           ) : null}
         </div>
       ) : null}
-      {tape ? (
+      {shot === "tv" ? null : tape ? (
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 px-3 py-1 font-mono text-[11px] text-[#b2b5be]">
           <span>RSI {tape.rsi == null ? "—" : tape.rsi.toFixed(1)}</span>
           <span>MACD {tape.hist == null ? "—" : tape.hist.toFixed(4)}</span>
@@ -615,6 +605,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           <span className={tape.bias === "short" ? "text-[#f23645]" : tape.bias === "long" ? "text-[#089981]" : "text-[#787b86]"}>{tape.bias}</span>
         </p>
       ) : null}
+      {shot === "tv" ? null : (
+      <>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 pb-1 pt-2 text-[12px]">
         <span className="inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight text-[#d1d4dc]"><MarkFace symbol={symbol} mint={mint} size={22} />{symbol}</span>
         {fresh && livePx > 0 ? <span className="text-[11px] text-[#089981]">Live</span> : null}
@@ -636,6 +628,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         {feed === "gecko-pool" ? "Volume is the Solana pool. " : feed === "jup-chart" ? "Volume is Jupiter’s chart. " : feed === "venue" ? "The Solana pool did not answer. This print is the CoinGecko mark, not the pool. " : ""}
         The line is {TF_LABEL[span]} bars. The price above them is the live mark.
       </p>
+      </>
+      )}
       {zone ? (
         <div className="flex items-center gap-2 px-3 pb-1 font-mono text-[11px] text-[#089981]">
           <span>Zone {px(zone.low)} – {px(zone.high)}</span>
@@ -654,7 +648,9 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           ))}
         </div>
       ) : null}
-      {bars.length > 1 ? (
+      {shot === "tv" && tvPair(symbol) ? (
+        <TvChart symbol={symbol} interval={span} />
+      ) : bars.length > 1 ? (
         <div className="relative" ref={skin}>
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[42px] font-semibold tracking-[0.18em] text-white/[0.045]">{symbol}</span>
           <CandleChart ref={chartRef} bars={bars} precision={precision} levels={levels} band={zone} overlays={overlays} kind={kind} dayOpen={dayOpen} fitKey={`${mint}:${span}:${kind}`} onFrame={() => { if (plots.length) setFrame((n) => n + 1); }} className={className} onHover={setHover} />
@@ -816,15 +812,6 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
       ) : null}
       {shot === "no-book" ? (
         <p className="border-b border-[#1a1c24] px-3 py-2 text-[12px] text-[#787b86]">{symbol} has no Binance book here. The desk chart stays the pool.</p>
-      ) : null}
-      {shot === "tv" && TV[symbol.toUpperCase()] ? (
-        <div className="fixed inset-0 z-[90] flex flex-col bg-[#050508]">
-          <div className="flex items-center justify-between px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-            <p className="text-sm text-[#d1d4dc]">Binance · {symbol}. This is not the pool.</p>
-            <button type="button" onClick={() => setShot(null)} className="min-h-10 rounded-full bg-[#d1d4dc] px-4 text-sm font-semibold text-[#131722]">Close</button>
-          </div>
-          <iframe title={`${symbol} on TradingView`} src={`https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify({ autosize: true, symbol: TV[symbol.toUpperCase()], interval: span, timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en", hide_top_toolbar: false, hide_side_toolbar: false, allow_symbol_change: true, withdateranges: true, details: true, save_image: true, studies: ["RSI@tv-basicstudies", "MASimple@tv-basicstudies"], support_host: "https://www.tradingview.com" }))}`} className="min-h-0 w-full flex-1 border-0 bg-[#050508]" />
-        </div>
       ) : null}
     </div>
   );

@@ -16,6 +16,7 @@ import { SWAP_BOOK, SWAP_GROUPS, swapCoin, swapDecimals, type SwapCoin } from "@
 import { getHouse, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { spendable } from "@/lib/prestock";
 import { payUsdc } from "@/lib/solana-pay";
+import { USDPT } from "@/lib/usdpt";
 import { fileFill, holdFill, releaseFill } from "@/lib/trade-log";
 import { spendCap } from "@/lib/spend-cap";
 import { markHolds, type HoldMark } from "@/lib/hold-marks";
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 type Pay = string;
 
-export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: "all" | "swap" | "sell" }) {
+export function WalletDesk({ buy, view = "all" }: { buy?: string; view?: "all" | "swap" | "sell" | "card" }) {
   const wallet = useWallet();
   const [owner, setOwner] = useState(() => pickOwner(wallet.w.links));
   const [snap, setSnap] = useState<ChainWallet | null>(null);
@@ -72,6 +73,25 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
   useEffect(() => {
     setOwner((now) => now || pickOwner(wallet.w.links));
   }, [wallet.w.links]);
+
+  useEffect(() => {
+    if (view !== "sell") return;
+    try {
+      const mint = sessionStorage.getItem("senda.sell.mint") || "";
+      if (mint.length >= 32) setSellMint(mint);
+    } catch {
+      /* the list still opens on the first holding */
+    }
+  }, [view]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("senda.jup.card") || "";
+      if (saved) setJupTo(saved);
+    } catch {
+      /* a paste still works */
+    }
+  }, []);
 
   useEffect(() => {
     if (!buy) return;
@@ -510,6 +530,20 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
   const sellRow = held.find((h) => h.mint === sellMint) ?? held[0] ?? null;
   const sellWorth = sellRow && sellRow.price > 0 ? sellRow.ui * sellRow.price : 0;
   const sellSlice = sellWorth > 0 ? Math.min(sellUsd, sellWorth) : 0;
+  const closing = sellRow != null && sellWorth > 0 && sellSlice >= sellWorth - 0.01;
+
+  useEffect(() => {
+    if (view !== "sell" || !sellRow || !(sellRow.price > 0)) return;
+    let flag = "";
+    try {
+      flag = sessionStorage.getItem("senda.sell.close") || "";
+    } catch {
+      return;
+    }
+    if (flag !== sellRow.mint) return;
+    setSellUsd(spendable(sellRow.ui, sellRow.price) || sellRow.ui * sellRow.price);
+    sessionStorage.removeItem("senda.sell.close");
+  }, [view, sellRow]);
 
   return (
     <div className="space-y-3 px-3 py-3 lg:px-4">
@@ -569,6 +603,8 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
             document.body,
           )
         : null}
+      {view === "swap" || view === "all" ? (
+      <>
       <section className="glass-dark relative overflow-hidden rounded-[22px] border border-white/10 p-4">
         {deal === "move" ? (
           <div className="pointer-events-none absolute inset-0 z-20 bg-black/20">
@@ -716,7 +752,10 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           </div>
         </div>
       ) : null}
+      </>
+      ) : null}
 
+      {view === "sell" || view === "all" ? (
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] tracking-[0.16em] text-subtle uppercase">Sell back</p>
@@ -819,7 +858,7 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
               onClick={() => void sellBack()}
               className="mt-3 min-h-12 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-60"
             >
-              {sellBusy ? "Waiting for the wallet…" : `Sell $${sellSlice.toFixed(2)}`}
+              {sellBusy ? "Waiting for the wallet…" : closing ? `Close ${sellRow?.symbol ?? ""}` : `Sell $${sellSlice.toFixed(2)}`}
             </button>
           </div>
         ) : null}
@@ -839,53 +878,35 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
           </div>
         ) : null}
         {sellErr ? <p className="mt-2 text-sm text-down">{sellErr}</p> : null}
+        <p className="mt-3 text-xs leading-relaxed text-white/40">Closes into USDC. Phantom signs the swap. This desk does not hold the token.</p>
       </section>
+      ) : null}
 
-      <section className="rounded-[22px] border border-white/10 bg-gradient-to-br from-[#10131c] to-[#0c1a14] p-4">
-        <p className="text-[11px] tracking-[0.16em] text-subtle uppercase">Jupiter · Rain</p>
-        <p className="mt-3 text-2xl">Not issued</p>
-        <p className="mt-1 text-sm text-muted">{snap ? `${(snap.tokens.find((t) => t.symbol === "USDC")?.ui ?? 0).toFixed(2)} USDC ready` : "Connect Phantom"}</p>
-        <p className="mt-6 text-right text-xs text-white/40">Needs Global ID</p>
-      </section>
-      <section className="rounded-[22px] border border-white/10 bg-gradient-to-br from-[#10131c] to-[#142018] p-4">
-        <p className="text-[11px] tracking-[0.16em] text-subtle uppercase">Stable · Western Union</p>
-        <p className="mt-6 text-2xl">—</p>
-        <div className="mt-2 flex items-end justify-between">
-          <p className="text-sm text-muted">USDPT in this Phantom</p>
-          <p className="text-xs text-white/40">Visa lives in their app</p>
-        </div>
-      </section>
+      {view === "card" || view === "all" ? (
+      <>
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => window.open("https://jup.ag", "_blank", "noopener,noreferrer")} className="rounded-full bg-white px-3 py-2 text-left text-sm font-semibold text-black">
-            Jupiter
-            <span className="block text-[10px] font-normal">SENDS NOW</span>
-          </button>
-          <div className="rounded-full bg-white/10 px-3 py-2 text-sm">
-            Rain
-            <span className="block text-[10px] text-white/40">PROGRAM SLOT</span>
-          </div>
-        </div>
+        <p className="text-[11px] tracking-[0.16em] text-[#d7e36a] uppercase">Jupiter Card</p>
+        <h2 className="mt-2 text-2xl tracking-tight">A Visa funded with USDC</h2>
+        <p className="mt-2 text-sm leading-relaxed text-white/55">
+          Rain or DCS issues the card. Jupiter assigns one, from the country on the Global ID. You hold one issuer. The card balance is in USD. On Solana, USDC and USDT deposit with no processing fee. Rain credits them 1:1 and they stay on-chain as collateral.
+        </p>
         <ol className="mt-4 space-y-3 text-sm">
           <li>
-            <p className="text-[#d7e36a]">1</p>
-            <p className="font-semibold">Open Spend</p>
-            <p className="text-white/50">Jupiter app, card icon. Sign in with email, Google, or Apple.</p>
+            <p className="font-semibold">1. Open the card in Jupiter</p>
+            <p className="text-white/50">Card icon. Sign in with email, Google, or Apple. Global ID is that account: document, phone, liveness, then the short questionnaire.</p>
           </li>
           <li>
-            <p className="text-[#d7e36a]">2</p>
-            <p className="font-semibold">Global ID</p>
-            <p className="text-white/50">Document, phone, liveness. Jupiter decides the country. This desk does not get a Visa issued in the United States, Mexico, or the rest of Latin America.</p>
+            <p className="font-semibold">2. Copy the Solana deposit address</p>
+            <p className="text-white/50">It takes USDC or USDT. Anything else sent there does not credit. The 16 digits stay in Jupiter.</p>
           </li>
           <li>
-            <p className="text-[#d7e36a]">3</p>
-            <p className="font-semibold">Fund it here</p>
-            <p className="text-white/50">Copy the Solana USDC address they show. Paste it once. Phantom sends. The 16 digits stay in Jupiter.</p>
+            <p className="font-semibold">3. Phantom signs the send from here</p>
+            <p className="text-white/50">{snap ? `${(snap.tokens.find((t) => t.symbol === "USDC")?.ui ?? 0).toFixed(2)} USDC in this wallet.` : "Connect Phantom to send."}</p>
           </li>
         </ol>
-        <button type="button" onClick={() => window.open("https://jup.ag", "_blank", "noopener,noreferrer")} className="mt-4 min-h-11 rounded-full bg-white px-5 text-sm font-semibold text-black">
+        <a href="https://jup.ag" target="_blank" rel="noreferrer" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-white px-5 text-sm font-semibold text-black">
           Open Jupiter
-        </button>
+        </a>
         <div className="mt-3 flex gap-2">
           {[10, 25, 50].map((n) => (
             <button key={n} type="button" onClick={() => setJupUsd(n)} className={cn("min-h-10 flex-1 rounded-full text-sm", jupUsd === n ? "bg-white text-black" : "border border-white/15")}>
@@ -893,13 +914,19 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
             </button>
           ))}
         </div>
-        <input value={jupTo} onChange={(e) => setJupTo(e.target.value)} placeholder="Paste once. Senda keeps it." className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-transparent px-4 text-sm outline-none" />
+        <input
+          value={jupTo}
+          onChange={(e) => setJupTo(e.target.value)}
+          placeholder="Solana deposit address"
+          className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-transparent px-4 text-sm outline-none"
+        />
         <button
           type="button"
           disabled={jupBusy}
           onClick={() => {
             void (async () => {
-              if (!jupTo.trim()) return toast.error("Paste the address Jupiter showed.");
+              const to = jupTo.trim();
+              if (!to) return toast.error("Paste the address Jupiter showed.");
               setJupBusy(true);
               try {
                 const who = owner || (await connectPhantom());
@@ -907,7 +934,8 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
                   const kept = wallet.linkChain(who, "Phantom", "phantom");
                   if (!kept.ok && kept.error !== "Already linked.") throw new Error(kept.error || "The wallet did not stay.");
                 }
-                const done = await payUsdc({ owner: who, to: jupTo.trim(), usd: jupUsd, memo: "Senda to Jupiter" });
+                const done = await payUsdc({ owner: who, to, usd: jupUsd, memo: "Senda to Jupiter Card" });
+                try { localStorage.setItem("senda.jup.card", to); } catch { /* the send still landed */ }
                 toast.success(`Sent. ${done.signature.slice(0, 8)}…`);
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : "Phantom did not sign.");
@@ -916,11 +944,18 @@ export function WalletDesk({ buy, view: _view = "all" }: { buy?: string; view?: 
               }
             })();
           }}
-          className="mt-3 min-h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black"
+          className="mt-3 min-h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black disabled:opacity-60"
         >
-          {jupBusy ? "Waiting for Phantom…" : "Send to Jupiter"}
+          {jupBusy ? "Waiting for Phantom…" : `Send $${jupUsd} USDC`}
         </button>
       </section>
+      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+        <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Western Union · USDPT</p>
+        <p className="mt-2 font-mono text-3xl tabular-nums">{(snap?.tokens.find((t) => t.mint === USDPT)?.ui ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</p>
+        <p className="mt-1 text-sm text-white/50">USDPT in this wallet. Their Visa is opened in the Western Union app. This row is the token, not that card.</p>
+      </section>
+      </>
+      ) : null}
     </div>
   );
 }

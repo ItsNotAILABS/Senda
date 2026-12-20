@@ -1,10 +1,11 @@
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { installSendBuffer } from "@/lib/buffer-polyfill";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { WalletProvider } from "@/lib/wallet-context";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Onboard } from "@/components/onboard";
+import { FillPaint } from "@/components/fill-paint";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 
@@ -12,91 +13,36 @@ const APP_NAME = "Senda";
 
 installSendBuffer();
 
-function Intro() {
+function Intro({ onDone }: { onDone: () => void }) {
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    const hold = document.getElementById("senda-door");
-    const still = document.getElementById("senda-door-film") as HTMLImageElement | null;
-    const video = document.getElementById("senda-door-video") as HTMLVideoElement | null;
-    const key = "senda.door.v7";
-    if (!hold || window.__sendaDoorBound) return;
-    window.__sendaDoorBound = true;
-    let skip = false;
-    try {
-      skip = /Phantom/i.test(navigator.userAgent) || sessionStorage.getItem(key) === "1" || window.location.pathname.startsWith("/c/");
-    } catch {
-      skip = false;
-    }
-    const sound = new Audio("/intro.m4a");
-    let closed = false;
-    let started = false;
-    const close = () => {
-      if (closed) return;
-      closed = true;
-      try {
-        sessionStorage.setItem(key, "1");
-      } catch {
-        /* storage can be blocked */
-      }
-      document.documentElement.classList.add("senda-door-off");
-      sound.pause();
-      if (video) video.pause();
-      hold.remove();
+    let dead = false;
+    const finish = () => {
+      if (dead) return;
+      dead = true;
+      done.current();
     };
-    if (skip) {
-      close();
+    if (document.documentElement.getAttribute("data-door") === "off") {
+      finish();
       return;
     }
-    document.getElementById("senda-door-enter")?.addEventListener("click", (event) => {
-      event.preventDefault();
-      close();
+    const obs = new MutationObserver(() => {
+      if (document.documentElement.getAttribute("data-door") === "off") finish();
     });
-    const begin = () => {
-      if (started || closed) return;
-      started = true;
-      sound.play().catch(() => undefined);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-door"] });
+    return () => {
+      dead = true;
+      obs.disconnect();
     };
-    const wide = window.matchMedia("(min-width: 1024px)").matches;
-    if (wide && video) {
-      video.preload = "auto";
-      video.src = "/intro.mp4";
-      video.muted = true;
-      const startVideo = () => {
-        begin();
-        void video.play().catch(() => undefined);
-      };
-      video.addEventListener("ended", close, { once: true });
-      video.addEventListener(
-        "error",
-        () => {
-          if (still) still.style.setProperty("display", "block", "important");
-          begin();
-          window.setTimeout(close, 11000);
-        },
-        { once: true },
-      );
-      video.load();
-      startVideo();
-      window.setTimeout(close, 16000);
-      return;
-    }
-    if (!still) {
-      close();
-      return;
-    }
-    const startStill = () => {
-      begin();
-      window.setTimeout(close, 11000);
-    };
-    if (still.complete && still.naturalWidth > 0) startStill();
-    else still.addEventListener("load", startStill, { once: true });
   }, []);
   return (
-    <div id="senda-door">
-      <video id="senda-door-video" poster="/intro-poster.jpg" muted playsInline preload="none" />
-      <img id="senda-door-film" src="/intro.webp?v=3" alt="" />
-      <button id="senda-door-enter" type="button">
-        Enter
-      </button>
+    <div id="senda-door" aria-hidden="true">
+      <div className="senda-mark">
+        <p className="senda-word">Senda</p>
+        <div className="senda-rule" />
+        <p className="senda-sub">You sign</p>
+      </div>
     </div>
   );
 }
@@ -154,33 +100,35 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
     ],
   }),
-  component: () => (
-    <html lang="en" className="antialiased" style={{ background: "#000" }} suppressHydrationWarning>
+  component: function Root() {
+    const [door, setDoor] = useState(false);
+    return (
+    <html lang="en" className={door ? "antialiased" : "antialiased senda-door-off"} style={{ background: "#000" }} suppressHydrationWarning>
       <head>
         <style
           dangerouslySetInnerHTML={{
             __html:
-              "html{background:#000!important;color-scheme:dark}html,body{background:#000}#senda-door,#senda-door-live{position:fixed;inset:0;z-index:2147483000;background:#000}#senda-door-video,#senda-door-film{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none}#senda-door-video::-webkit-media-controls,#senda-door-video::-webkit-media-controls-panel,#senda-door-video::-webkit-media-controls-play-button,#senda-door-video::-webkit-media-controls-start-playback-button,#senda-door-video::-webkit-media-controls-overlay-play-button{display:none!important;opacity:0!important;-webkit-appearance:none!important;pointer-events:none!important}@media (min-width:1024px){#senda-door{background:#000 url('/intro-poster.jpg') center/cover no-repeat!important}#senda-door-film{display:none!important}#senda-door-video{display:block!important}}@media (max-width:1023px){#senda-door-video{display:none!important}}#senda-door-enter{position:absolute;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;height:44px;padding:0 22px;border:0;border-radius:999px;background:#d6ff3a;color:#000;font:600 14px/1 -apple-system,BlinkMacSystemFont,sans-serif}html:not(.senda-door-off) body:has(#senda-door)>*:not(#senda-door){visibility:hidden!important}html.senda-door-off #senda-door,html.senda-door-off #senda-door-live{display:none!important}",
+              "html{background:#000!important;color-scheme:dark}html,body{background:#000}#senda-door{position:fixed;inset:0;z-index:2147483000;background:#000}#senda-door-film{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none}#senda-door-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none}#senda-door-video::-webkit-media-controls,#senda-door-video::-webkit-media-controls-panel,#senda-door-video::-webkit-media-controls-play-button,#senda-door-video::-webkit-media-controls-start-playback-button,#senda-door-video::-webkit-media-controls-overlay-play-button{display:none!important;opacity:0!important;-webkit-appearance:none!important;pointer-events:none!important}@media (max-width:1023px){#senda-door-video{display:block!important}}html.senda-door-vid #senda-door-film{display:none!important}#senda-door-enter{position:absolute;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;height:44px;padding:0 22px;border:0;border-radius:999px;background:#d6ff3a;color:#000;font:600 14px/1 -apple-system,BlinkMacSystemFont,sans-serif}html[data-door=off] #senda-door,html.senda-door-off #senda-door{display:none!important}",
           }}
         />
-        <link rel="preload" href="/intro.webp?v=3" as="image" media="(max-width: 1023px)" fetchPriority="high" />
-        <link rel="preload" href="/intro.mp4" as="video" media="(min-width: 1024px)" fetchPriority="high" />
-        <link rel="preload" href="/intro.m4a" as="audio" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var path=location.pathname||"";if(path.indexOf("/c/")===0||(location.hash&&location.hash.length>40))sessionStorage.setItem("senda.claim.href",location.href);if(/Phantom/i.test(navigator.userAgent||"")||sessionStorage.getItem("senda.door.v7")==="1"||path.indexOf("/c/")===0)document.documentElement.classList.add("senda-door-off")}catch(e){}})();`,
+            __html: `(function(){var html=document.documentElement;function shut(){html.setAttribute("data-door","off");html.classList.add("senda-door-off");}window.__sendaShut=shut;try{var path=location.pathname||"";if(path.indexOf("/c/")===0||(location.hash&&location.hash.length>40))sessionStorage.setItem("senda.claim.href",location.href);}catch(e){}shut();})();`,
           }}
         />
+        <link rel="preconnect" href="https://js.stripe.com" />
+        <link rel="preconnect" href="https://checkout.stripe.com" />
         <HeadContent />
       </head>
       <body className="bg-bg text-fg" style={{ background: "#000", margin: 0 }}>
-        <Intro />
+        {door ? <Intro onDone={() => setDoor(false)} /> : null}
         <PreviewHostBridge />
         <StripHostPill />
         <Onboard />
         <AuthProvider>
           <WalletProvider>
             <Outlet />
+            <FillPaint />
           </WalletProvider>
         </AuthProvider>
         <Toaster
@@ -202,5 +150,6 @@ export const Route = createRootRoute({
         <Scripts />
       </body>
     </html>
-  ),
+    );
+  },
 });
