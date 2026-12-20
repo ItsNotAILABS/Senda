@@ -2,7 +2,7 @@
 
 import { getSessionUser } from "@/lib/auth/verify.server";
 import { moneyDoor } from "@/lib/money/doors";
-import { sessionDoor, settle } from "@/lib/money/engine";
+import { sessionOnStack, settleOnStack } from "@/lib/stack-rule.server";
 import { stripeClient } from "@/lib/money/stripe.server";
 
 async function sql() {
@@ -19,7 +19,7 @@ export async function writeBook(row: {
   cents: number;
   opens: string;
 }): Promise<boolean> {
-  const ruled = settle({ door: row.door, cents: row.cents, confirmed: true, seen: false });
+  const ruled = await settleOnStack({ id: row.id, door: row.door, cents: row.cents, confirmed: true, seen: false });
   if (!ruled.ok || !ruled.applied) throw new Error(ruled.ok ? "That payment was already written." : "That payment is not a Senda receipt.");
   if (!moneyDoor(row.door)) throw new Error("That door is not on the money map.");
   const db = await sql();
@@ -37,7 +37,7 @@ export async function recordCardPaid(sessionId: string) {
   if (!stripe) throw new Error("The card door is not plugged in. USDC does not use it.");
   const session = await stripe.checkout.sessions.retrieve(sessionId);
   const cents = Math.round(Number(session.amount_total || 0));
-  const named = sessionDoor(session.payment_status === "paid", session.metadata?.desk || "", cents);
+  const named = await sessionOnStack(session.payment_status === "paid", session.metadata?.desk || "", cents);
   if (!named.ok) throw new Error(named.reason === "not paid" ? "Stripe has not paid that session." : "That charge is not a card door.");
   const door = named.door;
   const known = moneyDoor(door);

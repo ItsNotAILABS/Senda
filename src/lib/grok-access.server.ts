@@ -5,7 +5,7 @@ import { SENDA_SOL, SENDA_USDC } from "@/lib/senda-receive";
 import { solCovers } from "@/lib/sol-cover";
 import { holdOpen, holdRefund, holdSpend } from "@/lib/user-hold.server";
 import { writeBook } from "@/lib/money/book.server";
-import { settle, spend } from "@/lib/money/engine";
+import { settleOnStack, spendOnStack } from "@/lib/stack-rule.server";
 import { stripeClient } from "@/lib/money/stripe.server";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -57,7 +57,8 @@ async function addPaid(
   payer: string,
   destination: string,
 ): Promise<{ applied: boolean; leftCents: number; receivedCents: number; destination: string }> {
-  const ruled = settle({
+  const ruled = await settleOnStack({
+    id,
     door: rail === "card" ? "grok-card" : rail === "sol" ? "grok-sol" : "grok-usdc",
     cents,
     confirmed: true,
@@ -96,7 +97,7 @@ async function addPaid(
 export async function takeGrok(userId: string, cents: number): Promise<{ ok: true } | { ok: false; why: string }> {
   if (!(cents > 0)) return { ok: true };
   const held = await readGrok(userId);
-  const ruled = spend(held.boughtCents - held.spentCents, cents);
+  const ruled = await spendOnStack(held.boughtCents - held.spentCents, cents);
   if (!ruled.ok) return { ok: false, why: "Pay with a card or USDC to open Grok." };
   const db = await sql();
   const rows = await db<{ user_id: string }>`
