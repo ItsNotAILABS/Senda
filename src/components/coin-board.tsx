@@ -155,6 +155,7 @@ export function CoinBoard({ start = "all" }: { start?: Lens }) {
         amountRaw: Math.round(usd * 1_000_000),
         outDecimals: side === "buy" ? dec : 6,
         usd,
+        symbol: row.symbol,
       });
       toast.success(`${side === "buy" ? "Bought" : "Sold"} $${usd} ${row.symbol}. ${done.signature.slice(0, 8)}…`);
     } catch (e) {

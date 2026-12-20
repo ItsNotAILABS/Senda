@@ -7,6 +7,7 @@ import { lastQuoteMs } from "@/lib/jup-sign";
 import { lastBuildMs } from "@/lib/solana-pay";
 import { laneOf } from "@/lib/slot";
 import { noticeOn } from "@/lib/notices";
+import { knownSymbol, pullSymbol, realSymbol } from "@/lib/mint-name";
 import { tradeStatus, type TradeFill } from "@/lib/trade-log";
 
 type Land = "wait" | "landed" | "rejected" | "unconfirmed";
@@ -17,8 +18,22 @@ export function FillPaint() {
   const [land, setLand] = useState<Land>("wait");
   const [line, setLine] = useState("");
   const [copied, setCopied] = useState(false);
+  const [named, setNamed] = useState("");
   const navigate = useNavigate();
   useEffect(() => onTradesFromDetail(setFill), []);
+  useEffect(() => {
+    if (!fill) return;
+    const have = realSymbol(fill.receivedAsset) || realSymbol(fill.symbol) || knownSymbol(fill.mint);
+    setNamed(have);
+    if (have || !fill.mint) return;
+    let live = true;
+    void pullSymbol(fill.mint).then((name) => {
+      if (live && name) setNamed(name);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fill]);
   useEffect(() => {
     if (!fill) return;
     const known = tradeStatus(fill.signature);
@@ -37,7 +52,8 @@ export function FillPaint() {
   if (!fill) return null;
   const send = fill.side === "send";
   const verb = fill.side === "sell" ? "Sold" : send ? "Paid" : "Bought";
-  const face = fill.receivedAsset || fill.symbol;
+  const face = named || realSymbol(fill.receivedAsset) || realSymbol(fill.symbol) || "the token";
+  const pair = fill.title && !/token/i.test(fill.title) ? fill.title : fill.paidAsset && face ? `${fill.paidAsset} → ${face}` : "";
   const paidAsset = fill.paidAsset || (send ? fill.symbol : "USDC");
   const when = new Date(fill.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const big = fill.usd > 0 ? `${fill.usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${send ? face : "USD"}` : fill.paidUi && fill.paidUi > 0 ? `${trim(fill.paidUi)} ${paidAsset}` : face;
@@ -68,7 +84,7 @@ export function FillPaint() {
           <Check className={`size-9 ${land === "rejected" ? "text-white" : "text-[#d6ff4a]"}`} strokeWidth={2.4} />
         </div>
         <h1 className="mt-5 text-center text-[28px] font-semibold tracking-tight">{title}</h1>
-        {fill.title ? <p className="mt-1 text-center text-sm text-white/55">{fill.title}</p> : null}
+        {pair ? <p className="mt-1 text-center text-sm text-white/55">{pair}</p> : null}
         <p className="mt-2 text-center font-mono text-4xl tabular-nums tracking-tight">{big}</p>
         <p className="mt-2 text-center text-sm text-white/45">{note}</p>
         <div className="mt-6 flex items-center justify-center gap-3">
@@ -76,10 +92,10 @@ export function FillPaint() {
             <>
               <MarkFace symbol={fill.paidAsset} size={36} />
               <span className="text-white/40">→</span>
-              <MarkFace symbol={face} size={36} />
+              <MarkFace symbol={face} mint={fill.mint} size={36} />
             </>
           ) : (
-            <MarkFace symbol={face} size={40} />
+            <MarkFace symbol={face} mint={fill.mint} size={40} />
           )}
         </div>
         <dl className="mt-6 border-t border-white/10">

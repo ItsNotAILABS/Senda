@@ -364,7 +364,7 @@ export function Terminal({ lane = "trade", onLane }: { lane?: "trade" | "solana"
         toast.success(`${name.symbol} ${side === "short" ? "short" : "long"} signed on Base. ${opened.hash.slice(0, 8)}…`);
       } else if (side === "buy") {
         if (!name.mint) throw new Error("This name has no Solana token. Short signs it on Base.");
-        const done = await signStockSwap({ owner: who, mint: name.mint, side: "buy", usd, decimals: name.decimals });
+        const done = await signStockSwap({ owner: who, mint: name.mint, side: "buy", usd, decimals: name.decimals, symbol: name.symbol });
         rememberTrade({ symbol: name.symbol, side, usd, mint: name.mint, signature: done.signature });
         toast.success(`Bought ${qty(done.outUi)} ${name.symbol}. ${done.signature.slice(0, 8)}…`);
       } else if (side === "short") {
@@ -384,6 +384,7 @@ export function Terminal({ lane = "trade", onLane }: { lane?: "trade" | "solana"
           amountRaw,
           outDecimals: 6,
           usd,
+          symbol: name.symbol,
         });
         rememberTrade({ symbol: name.symbol, side: "sell", usd, mint: name.mint, signature: done.signature });
         toast.success(`Sold ${name.symbol}. ${done.signature.slice(0, 8)}…`);
