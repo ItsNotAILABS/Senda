@@ -4,7 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { BUILD } from "@/lib/build-stamp";
 import { jupAuthHeaders } from "@/lib/jup-key";
-import { jupQuotePriced } from "@/lib/jup-cli";
+import { MINT_PATTERN, readIndicativeTicket } from "@/lib/jup-quote-intent.mjs";
 
 function jupHeaders(url: string): Record<string, string> {
   const headers: Record<string, string> = { accept: "application/json", "user-agent": `Senda/${BUILD}`, ...jupAuthHeaders(url) };
@@ -29,6 +29,8 @@ export type JupQuote = {
   inMint: string;
   outMint: string;
   side: "buy" | "sell";
+  inputDecimals?: number;
+  outputDecimals?: number | null;
 };
 
 function routeLabels(raw: unknown): string[] {
@@ -38,66 +40,84 @@ function routeLabels(raw: unknown): string[] {
   return plan.map((p) => p.swapInfo?.label || "DEX").filter(Boolean);
 }
 
+const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+const TOKEN_PROGRAMS = new Set([
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+]);
+const mintPrecision = new Map<string, number>();
+
+async function verifiedMintDecimals(mint: string): Promise<number> {
+  const cached = mintPrecision.get(mint);
+  if (cached !== undefined) return cached;
+  const rpc = new URL(process.env.SENDA_SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com");
+  if (rpc.protocol !== "https:" || rpc.username || rpc.password || rpc.hash) {
+    throw new Error("Mint precision service is unavailable.");
+  }
+  async function call(method: string, params: unknown[]) {
+    const response = await fetch(rpc, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: AbortSignal.timeout(4000), redirect: "error",
+    });
+    if (!response.ok) throw new Error("Mint precision service is unavailable.");
+    const body = await response.json();
+    if (body.error) throw new Error("Mint precision service is unavailable.");
+    return body.result;
+  }
+  if (await call("getGenesisHash", []) !== MAINNET_GENESIS) throw new Error("Mint RPC is not Solana mainnet.");
+  const result = await call("getAccountInfo", [mint, { encoding: "jsonParsed", commitment: "confirmed" }]);
+  const account = result?.value;
+  const parsed = account?.data?.parsed;
+  const decimals: unknown = parsed?.info?.decimals;
+  if (!TOKEN_PROGRAMS.has(account?.owner) || parsed?.type !== "mint" ||
+      typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+    throw new Error("Mint precision could not be verified.");
+  }
+  if (mintPrecision.size >= 256) mintPrecision.clear();
+  mintPrecision.set(mint, decimals);
+  return decimals;
+}
+
 export async function fetchQuote(mint: string, usd: number, side: "buy" | "sell"): Promise<JupQuote | { error: string }> {
-  const amount = Math.max(1, Math.round(usd * 1e6));
-  const inputMint = side === "buy" ? USDC : mint;
-  const outputMint = side === "buy" ? mint : USDC;
-  const qs = `inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}&slippageBps=100&restrictIntermediateTokens=true`;
+  const readQuote = async ({ inputMint, outputMint, amount, slippageBps }: {
+    inputMint: string; outputMint: string; amount: string; slippageBps: number;
+  }) => {
+    const qs = new URLSearchParams({
+      inputMint, outputMint, amount, slippageBps: String(slippageBps),
+      swapMode: "ExactIn", restrictIntermediateTokens: "true",
+    });
+    // Require Jupiter to echo both mints and exact raw intent. The existing CLI
+    // priced response lacks mint bindings and is not proof for this ticket.
+    const url = `https://api.jup.ag/swap/v1/quote?${qs}`;
+    const response = await fetch(url, {
+      headers: jupHeaders(url), signal: AbortSignal.timeout(8500), redirect: "error",
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 429 ? "Jupiter is busy. Wait a moment." : "Jupiter quote unavailable.");
+    }
+    return response.json();
+  };
   try {
-    const cli = await jupQuotePriced({ inputMint, outputMint, amount: String(amount) });
+    const { quote, inputDecimals, outputDecimals } = await readIndicativeTicket(
+      { mint, usd, side }, { readQuote, readDecimals: verifiedMintDecimals },
+    );
     return {
-      inAmount: cli.inRaw,
-      outAmount: cli.outRaw,
-      otherAmountThreshold: cli.outRaw,
-      priceImpactPct: cli.priceImpactPct,
-      slippageBps: 100,
-      route: ["Jupiter CLI"],
-      swapUsdValue: null,
-      inMint: inputMint,
-      outMint: outputMint,
-      side,
+      inAmount: quote.inAmount, outAmount: quote.outAmount, otherAmountThreshold: quote.otherAmountThreshold,
+      priceImpactPct: quote.priceImpactPct, slippageBps: quote.slippageBps, route: routeLabels(quote),
+      swapUsdValue: typeof quote.swapUsdValue === "string" ? quote.swapUsdValue : null,
+      inMint: quote.inputMint, outMint: quote.outputMint, side, inputDecimals, outputDecimals,
     };
   } catch {
-    /* The CLI quote is the one we want. The HTTP quote is only there when the CLI does not answer. */
+    return { error: "No verified price preview is available for this size." };
   }
-  let last = "Jupiter unreachable.";
-  for (const url of QUOTE_URLS) {
-    try {
-      const r = await fetch(url(qs), { headers: jupHeaders(url(qs)) });
-      const text = await r.text();
-      if (!r.ok) {
-        last = r.status === 429 ? "Jupiter is busy. Wait a moment." : `Jupiter ${r.status}`;
-        continue;
-      }
-      const j = JSON.parse(text) as Record<string, unknown>;
-      if (!j.outAmount) {
-        last = "No route.";
-        continue;
-      }
-      return {
-        inAmount: String(j.inAmount ?? amount),
-        outAmount: String(j.outAmount),
-        otherAmountThreshold: String(j.otherAmountThreshold ?? j.outAmount),
-        priceImpactPct: String(j.priceImpactPct ?? "0"),
-        slippageBps: Number(j.slippageBps ?? 100),
-        route: routeLabels(j),
-        swapUsdValue: j.swapUsdValue != null ? String(j.swapUsdValue) : null,
-        inMint: String(j.inputMint ?? inputMint),
-        outMint: String(j.outputMint ?? outputMint),
-        side,
-      };
-    } catch {
-      last = "Jupiter unreachable.";
-    }
-  }
-  return { error: last };
 }
 
 export const quoteJup = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
       .object({
-        mint: z.string().min(32).max(48),
+        mint: z.string().regex(MINT_PATTERN),
         usd: z.number().positive().max(1_000_000),
         side: z.enum(["buy", "sell"]),
       })

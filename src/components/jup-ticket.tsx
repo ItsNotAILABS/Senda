@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { TokenMark } from "@/components/token-mark";
 import { FillButton } from "@/components/fill-button";
 import { ExtraRails } from "@/components/extra-rails";
-import { impactPct, inUi, outUi, quoteJup, type JupQuote } from "@/lib/jup-exec";
+import { impactPct, quoteJup, type JupQuote } from "@/lib/jup-exec";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
+import { formatRawAmount } from "@/lib/jup-quote-intent.mjs";
 import { cn } from "@/lib/utils";
 
 const CHIPS = [10, 25, 100, 500];
@@ -45,26 +46,32 @@ export function JupBoard({ names }: { names: HouseListing[] }) {
 }
 
 export function JupRow({ stock, usd, pane = false }: { stock: HouseListing; usd: number; pane?: boolean }) {
-  const [q, setQ] = useState<JupQuote | { error: string } | null>(null);
+  const [quoted, setQuoted] = useState<{ key: string; value: JupQuote | { error: string } } | null>(null);
   const [side, setSide] = useState<"buy" | "sell">("buy");
+
+  const quoteKey = `${stock.mint}:${usd}:${side}`;
+  const q = quoted?.key === quoteKey ? quoted.value : null;
 
   useEffect(() => {
     let live = true;
-    setQ(null);
+    setQuoted(null);
     quoteJup({ data: { mint: stock.mint, usd, side } })
       .then((r) => {
-        if (live) setQ(r);
+        if (live) setQuoted({ key: quoteKey, value: r });
       })
       .catch(() => {
-        if (live) setQ({ error: "Quote failed." });
+        if (live) setQuoted({ key: quoteKey, value: { error: "Quote failed." } });
       });
     return () => {
       live = false;
     };
-  }, [stock.mint, usd, side]);
+  }, [stock.mint, usd, side, quoteKey]);
 
   const ok = q && !("error" in q);
-  const out = ok ? outUi(q) : 0;
+  const tokenAmount = (raw: string, decimals: number | null | undefined) =>
+    decimals == null ? "Precision unavailable" : formatRawAmount(raw, decimals);
+  const paid = ok ? tokenAmount(q.inAmount, q.inputDecimals) : "—";
+  const received = ok ? tokenAmount(q.outAmount, q.outputDecimals) : "—";
   const impact = ok ? impactPct(q) : 0;
 
   if (pane) {
@@ -93,13 +100,13 @@ export function JupRow({ stock, usd, pane = false }: { stock: HouseListing; usd:
           <div className="rounded-lg bg-elevated px-3 py-2">
             <dt className="text-[11px] text-subtle">You pay</dt>
             <dd className="mt-1 font-mono text-sm tabular-nums">
-              {!q ? "—" : "error" in q ? "—" : side === "buy" ? `$${inUi(q).toFixed(2)}` : out.toFixed(4)}
+              {!q ? "—" : "error" in q ? "—" : side === "buy" ? `${paid} USDC` : `${paid} ${stock.symbol}`}
             </dd>
           </div>
           <div className="rounded-lg bg-elevated px-3 py-2">
             <dt className="text-[11px] text-subtle">You get</dt>
             <dd className="mt-1 font-mono text-sm tabular-nums">
-              {!q ? "—" : "error" in q ? "—" : side === "buy" ? out.toFixed(4) : `$${out.toFixed(2)}`}
+              {!q ? "—" : "error" in q ? "—" : side === "buy" ? `${received} ${stock.symbol}` : `${received} USDC`}
             </dd>
           </div>
           <div className="rounded-lg bg-elevated px-3 py-2">
@@ -114,12 +121,13 @@ export function JupRow({ stock, usd, pane = false }: { stock: HouseListing; usd:
           </p>
         ) : null}
         <div className="px-6">
+          <p className="mt-2 text-xs text-subtle">Indicative only. The wallet checks a fresh order and the actual sell size separately.</p>
           <FillButton
             mint={stock.mint}
-            usd={25}
+            usd={usd}
             side={side}
             price={stock.last}
-            label={side === "buy" ? "Buy in your wallet" : "Sell in your wallet"}
+            label={side === "buy" ? "Review buy in wallet" : "Review a separate sell in wallet"}
             className="mt-4 flex min-h-11 w-full items-center justify-center rounded-lg bg-accent text-sm font-semibold text-accent-fg"
           />
         </div>
@@ -164,11 +172,11 @@ export function JupRow({ stock, usd, pane = false }: { stock: HouseListing; usd:
           <span className="text-down">{q.error}</span>
         ) : side === "buy" ? (
           <>
-            ${inUi(q).toFixed(2)} USDC → <span className="font-semibold tabular-nums">{out.toFixed(4)}</span> {stock.symbol}
+            {paid} USDC → <span className="font-semibold tabular-nums">{received}</span> {stock.symbol}
           </>
         ) : (
           <>
-            {inUi(q).toFixed(4)} {stock.symbol} → <span className="font-semibold tabular-nums">${out.toFixed(2)}</span> USDC
+            {paid} {stock.symbol} → <span className="font-semibold tabular-nums">{received}</span> USDC
           </>
         )}
       </p>
@@ -178,12 +186,13 @@ export function JupRow({ stock, usd, pane = false }: { stock: HouseListing; usd:
           {q.route.length > 1 ? ` +${q.route.length - 1}` : ""} · impact {impact.toFixed(2)}% · slip {q.slippageBps} bps
         </p>
       ) : null}
+      <p className="mt-2 text-xs text-subtle">Indicative only. Wallet review uses a fresh order, not this preview.</p>
       <FillButton
         mint={stock.mint}
-        usd={25}
+        usd={usd}
         side={side}
         price={stock.last}
-        label={side === "buy" ? "Buy in your wallet" : "Sell in your wallet"}
+        label={side === "buy" ? "Review buy in wallet" : "Review a separate sell in wallet"}
         className="mt-3 flex min-h-12 w-full items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-fg"
       />
       <ExtraRails mint={stock.mint} symbol={stock.symbol} usd={25} side={side} price={stock.last} decimals={6} jupOut={0} />
