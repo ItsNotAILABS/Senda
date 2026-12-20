@@ -3,12 +3,13 @@ package main
 import "testing"
 
 func TestSummarizeSend(t *testing.T) {
-	stats := Summarize([]Span{
-		{Name: "send", MS: 400, OK: true, Symbol: "USDC"},
-		{Name: "send", MS: 800, OK: true, Symbol: "SOL"},
-		{Name: "send", MS: 1200, OK: false, Symbol: "BONK"},
+	stats := Summarize("Wallet111111111111111111111111111111", []Span{
+		{Wallet: "Wallet111111111111111111111111111111", Name: "send", MS: 400, OK: true, Symbol: "USDC"},
+		{Wallet: "Wallet111111111111111111111111111111", Name: "send", MS: 800, OK: true, Symbol: "SOL"},
+		{Wallet: "Wallet111111111111111111111111111111", Name: "send", MS: 1200, OK: false, Symbol: "BONK"},
+		{Wallet: "Other2222222222222222222222222222222", Name: "send", MS: 10, OK: true, Symbol: "USDC"},
 		{Name: "", MS: 10, OK: true},
-		{Name: "send", MS: -1, OK: true},
+		{Wallet: "Wallet111111111111111111111111111111", Name: "send", MS: -1, OK: true},
 	})
 	if len(stats) != 1 {
 		t.Fatalf("stats %d", len(stats))

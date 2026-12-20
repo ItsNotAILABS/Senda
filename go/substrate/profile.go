@@ -5,8 +5,9 @@ import (
 	"sort"
 )
 
-// A span is one thing the desk did. No wallet, no signature, no amount.
+// A span is one thing one wallet's desk did.
 type Span struct {
+	Wallet string
 	Name   string
 	MS     int64
 	OK     bool
@@ -21,11 +22,14 @@ type Stat struct {
 	P95  int64  `json:"p95"`
 }
 
-func Summarize(spans []Span) []Stat {
+func Summarize(caller string, spans []Span) []Stat {
+	if caller == "" {
+		return nil
+	}
 	by := map[string][]Span{}
 	order := []string{}
 	for _, span := range spans {
-		if span.Name == "" || span.MS < 0 {
+		if span.Wallet != caller || span.Name == "" || span.MS < 0 {
 			continue
 		}
 		if _, seen := by[span.Name]; !seen {

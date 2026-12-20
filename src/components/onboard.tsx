@@ -3,6 +3,7 @@ import { Fingerprint, ArrowLeft } from "lucide-react";
 import { loadWallet, saveWallet, linkChain } from "@/lib/wallet";
 import { unlockSeal } from "@/lib/seal";
 import { connectWallet, type WalletId } from "@/lib/wallets";
+import { useLang } from "@/lib/i18n";
 import {
   createPassphrasePassport,
   createPhonePassport,
@@ -48,6 +49,7 @@ export function Onboard() {
   const [note, setNote] = useState("");
   const [line, setLine] = useState(0);
   const [busy, setBusy] = useState(false);
+  const { lang, t, setLang } = useLang();
 
   useEffect(() => {
     if (passportUnlocked() || doorOpen()) return;
@@ -164,7 +166,7 @@ export function Onboard() {
   );
 
   if (phase === "rain") {
-    const words = ["The key stays on this phone.", "A wallet you already have still signs.", "No password. No account on a server."];
+    const words = [t.gate1, t.gate2, t.gate3];
     return (
       <div className="senda-gate" role="dialog" aria-label="Senda">
         {rain}
@@ -184,12 +186,12 @@ export function Onboard() {
       <div className="relative z-[1] flex min-h-0 flex-1 flex-col">
         {phase === "pin" || phase === "wallets" ? (
           <button type="button" onClick={() => { setPhase("wall"); setNote(""); }} className="flex items-center gap-1 text-sm text-[#9dffb0]">
-            <ArrowLeft className="size-4" /> Back
+            <ArrowLeft className="size-4" /> {t.back}
           </button>
         ) : <div className="h-5" />}
         <div className="flex flex-1 flex-col items-center justify-center px-2 text-center">
           <p className="font-mono text-[11px] tracking-[0.28em] text-[#39ff6a]">SENDA</p>
-          <h1 className="mt-3 text-[2.1rem] leading-none font-semibold tracking-tight">Open the desk</h1>
+          <h1 className="mt-3 text-[2.1rem] leading-none font-semibold tracking-tight">{t.open}</h1>
           {phase === "pin" ? (
             <div className="mt-8 w-full max-w-sm">
               <p className="text-sm text-white/55">{pinFor === "create" ? "This phone has no biometric key. A PIN wraps it. It stays here." : "This phone wallet opens with the PIN."}</p>
@@ -204,8 +206,12 @@ export function Onboard() {
               ))}
             </div>
           ) : (
-            <p className="mt-4 max-w-[18rem] text-[15px] leading-snug text-white/50">A new key stays on this phone. The wallet you already use signs the same way it always has.</p>
+            <p className="mt-4 max-w-[18rem] text-[15px] leading-snug text-white/50">{t.wall}</p>
           )}
+          <div className="mt-6 flex gap-2">
+            <button type="button" onClick={() => setLang("en")} className={`h-8 rounded-full px-3 text-xs ${lang === "en" ? "bg-[#39ff6a] text-black" : "text-white/50"}`}>EN</button>
+            <button type="button" onClick={() => setLang("es")} className={`h-8 rounded-full px-3 text-xs ${lang === "es" ? "bg-[#39ff6a] text-black" : "text-white/50"}`}>ES</button>
+          </div>
         </div>
         {note ? <p className="relative mb-3 text-center text-sm text-[#ffb4b4]">{note}</p> : null}
         {phase === "pin" ? (
@@ -216,13 +222,13 @@ export function Onboard() {
           <>
             <button type="button" disabled={busy} onClick={() => void signIn()} className="relative flex h-14 items-center justify-center gap-2 rounded-full bg-[#39ff6a] text-base font-semibold text-black disabled:opacity-50">
               <Fingerprint className="size-5" />
-              {busy ? "Asking the phone…" : "Sign in"}
+              {busy ? "…" : t.signIn}
             </button>
             <button type="button" disabled={busy} onClick={() => void create()} className="relative mt-2 h-12 rounded-full border border-[#39ff6a]/40 text-sm font-semibold text-[#d8ffe2] disabled:opacity-50">
-              {busy ? "Creating…" : "New wallet on this phone"}
+              {busy ? "…" : t.newWallet}
             </button>
             <button type="button" disabled={busy} onClick={() => { setNote(""); setPhase("wallets"); }} className="relative mt-3 h-12 text-sm font-semibold text-white/70">
-              I already have a wallet
+              {t.haveWallet}
             </button>
           </>
         ) : null}

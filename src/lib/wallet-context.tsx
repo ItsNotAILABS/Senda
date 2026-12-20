@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { bindDesk } from "@/lib/desk-bind";
+import { openDeskUser } from "@/lib/desk-user.server";
+import { readLang } from "@/lib/i18n";
 import { useWallet } from "@/lib/use-wallet";
 
 type WalletApi = ReturnType<typeof useWallet>;
@@ -16,6 +18,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     window.addEventListener("senda-seal", open);
     return () => window.removeEventListener("senda-seal", open);
   }, []);
+  useEffect(() => {
+    if (!owner) return;
+    void openDeskUser({ data: { wallet: owner, lang: readLang() } }).catch(() => undefined);
+  }, [owner]);
   return (
     <Ctx.Provider value={api}>
       <div key={`${epoch}:${owner}`}>{children}</div>

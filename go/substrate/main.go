@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// The substrate profiler. It keeps how long a send took. It does not sign and it does not see an address.
+// The substrate profiler. A span belongs to the wallet that did it. One wallet does not get another's stats.
 
 const capSpans = 400
 
@@ -17,7 +17,7 @@ var (
 )
 
 func add(span Span) {
-	if span.Name == "" || span.MS < 0 || span.MS > 120_000 {
+	if span.Name == "" || span.Wallet == "" || span.MS < 0 || span.MS > 120_000 {
 		return
 	}
 	if len(span.Symbol) > 16 {
@@ -36,14 +36,17 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		write(w, map[string]any{"ok": true, "service": "substrate"})
 	})
-	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /profile", func(w http.ResponseWriter, r *http.Request) {
+		wallet := r.URL.Query().Get("wallet")
 		mu.Lock()
 		copy := append([]Span(nil), spans...)
 		mu.Unlock()
-		write(w, map[string]any{"spans": len(copy), "stats": Summarize(copy)})
+		stats := Summarize(wallet, copy)
+		write(w, map[string]any{"wallet": wallet, "spans": len(stats), "stats": stats})
 	})
 	mux.HandleFunc("POST /span", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
+			Wallet string `json:"wallet"`
 			Name   string `json:"name"`
 			MS     int64  `json:"ms"`
 			OK     bool   `json:"ok"`
@@ -53,7 +56,7 @@ func main() {
 			http.Error(w, "bad span", http.StatusBadRequest)
 			return
 		}
-		add(Span{Name: body.Name, MS: body.MS, OK: body.OK, Symbol: body.Symbol})
+		add(Span{Wallet: body.Wallet, Name: body.Name, MS: body.MS, OK: body.OK, Symbol: body.Symbol})
 		write(w, map[string]bool{"ok": true})
 	})
 	log.Fatal(http.ListenAndServe("127.0.0.1:8091", mux))
