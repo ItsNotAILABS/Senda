@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.45
+
+- The intro paints before the desk, and it sits above the page.
+
 ## 1.0.44
 
 - The eSIM screen is a travel line, not a list. When the provider's shelf price is above the line cost, that difference is paid from the connected wallet before the order.

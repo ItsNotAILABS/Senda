@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Fingerprint, ArrowLeft } from "lucide-react";
 import { loadWallet, saveWallet, linkChain } from "@/lib/wallet";
 import { unlockSeal } from "@/lib/seal";
@@ -54,7 +54,7 @@ export function Onboard() {
   const [openedAddr, setOpenedAddr] = useState("");
   const { lang, t, setLang } = useLang();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (passportUnlocked() || doorOpen()) return;
     setPhase("rain");
     const timer = window.setTimeout(() => setPhase("wall"), 5600);
