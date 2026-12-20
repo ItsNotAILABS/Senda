@@ -860,52 +860,56 @@ export function DocsDesk({ bookId }: { bookId?: string }) {
   }, [bookId]);
 
   return (
-    <main className="flex min-h-[calc(100dvh-88px)] flex-col">
+    <main className="flex min-h-[calc(100dvh-88px)] flex-col bg-black text-white">
       {bookId ? null : (
-      <div className="flex gap-1 overflow-x-auto border-b border-white/10 px-4">
-        {BOOKS.map((b) => (
-          <button
-            key={b.id}
-            type="button"
-            onClick={() => openBook(b.id)}
-            className={cn(
-              "shrink-0 border-b-2 px-3 py-3 text-sm",
-              b.id === book.id ? "border-accent text-white" : "border-transparent text-white/45 hover:text-white",
-            )}
-          >
-            {b.label}
-          </button>
-        ))}
-      </div>
+        <div className="flex gap-6 overflow-x-auto border-b border-white/10 px-6">
+          {BOOKS.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => openBook(b.id)}
+              className={cn(
+                "shrink-0 border-b-2 py-3 text-[13px] tracking-wide",
+                b.id === book.id ? "border-[#d6ff4a] text-white" : "border-transparent text-white/40 hover:text-white",
+              )}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
       )}
-      <div className="grid flex-1 lg:grid-cols-[220px_minmax(0,1fr)_200px]">
-        <aside className="border-white/10 px-3 py-5 lg:sticky lg:top-0 lg:h-[calc(100dvh-6rem)] lg:overflow-auto lg:border-r">
-          <p className="px-2 font-mono text-[10px] tracking-[0.16em] text-white/35 uppercase">{book.label}</p>
-          <p className="mt-2 px-2 text-xs leading-relaxed text-white/45">{book.lede}</p>
-          <nav className="mt-4 space-y-0.5">
+      <div className="grid flex-1 lg:grid-cols-[240px_minmax(0,1fr)_220px]">
+        <aside className="border-white/10 px-5 py-8 lg:sticky lg:top-0 lg:h-[calc(100dvh-6rem)] lg:overflow-auto lg:border-r">
+          <p className="font-mono text-[10px] tracking-[0.22em] text-[#d6ff4a] uppercase">{book.label}</p>
+          <p className="mt-3 text-[13px] leading-6 text-white/45">{book.lede}</p>
+          <nav className="mt-6 border-l border-white/10">
             {book.pages.map((p, i) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setPageId(p.id)}
-                className={cn("flex w-full items-baseline gap-2 rounded-xl px-3 py-2 text-left text-sm", p.id === page.id ? "bg-white text-black" : "text-white/55 hover:bg-white/5 hover:text-white")}
+                className={cn(
+                  "flex w-full items-baseline gap-3 border-l-2 px-3 py-2 text-left text-[13px]",
+                  p.id === page.id ? "-ml-px border-[#d6ff4a] text-white" : "border-transparent text-white/45 hover:text-white",
+                )}
               >
-                <span className="font-mono text-[10px] opacity-50">{String(i + 1).padStart(2, "0")}</span>
+                <span className="font-mono text-[10px] text-white/35">{String(i + 1).padStart(2, "0")}</span>
                 {p.title}
               </button>
             ))}
           </nav>
         </aside>
-        <article className="min-w-0 px-5 py-8 lg:px-10 lg:py-10">
-          <p className="font-mono text-[10px] tracking-[0.16em] text-accent uppercase">{book.label}</p>
-          <h1 className="mt-2 max-w-3xl font-display text-4xl tracking-tight">{page.title}</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/50">{book.lede}</p>
-          <div key={page.id} className="senda-in mt-10 max-w-2xl">
-            {page.body.map((block) => (
-              <section key={block.h} id={block.h.toLowerCase().replace(/[^a-z0-9]+/g, "-")} className="border-t border-white/10 py-8">
-                <h2 className="font-display text-[1.65rem] leading-tight tracking-tight">{block.h}</h2>
+        <article className="min-w-0 px-6 py-10 lg:px-16 lg:py-14">
+          <p className="font-mono text-[10px] tracking-[0.22em] text-white/35 uppercase">Senda · {book.label} · {RELEASE}</p>
+          <h1 className="mt-4 max-w-[18ch] font-display text-[2.75rem] leading-[1.05] tracking-tight">{page.title}</h1>
+          <p className="mt-5 max-w-[62ch] text-[15px] leading-7 text-white/50">{book.lede}</p>
+          <div key={page.id} className="senda-in mt-12 max-w-[68ch] border-t border-white/15">
+            {page.body.map((block, i) => (
+              <section key={block.h} id={block.h.toLowerCase().replace(/[^a-z0-9]+/g, "-")} className="border-b border-white/10 py-9">
+                <p className="font-mono text-[10px] tracking-[0.18em] text-[#d6ff4a]">{String(i + 1).padStart(2, "0")}</p>
+                <h2 className="mt-2 font-display text-[1.55rem] leading-tight tracking-tight">{block.h}</h2>
                 {block.p.map((para) => (
-                  <p key={para.slice(0, 48)} className="mt-4 text-[17px] leading-8 text-white/78">
+                  <p key={para.slice(0, 48)} className="mt-4 text-[16.5px] leading-[1.75] text-white/80">
                     {para}
                   </p>
                 ))}
@@ -913,12 +917,12 @@ export function DocsDesk({ bookId }: { bookId?: string }) {
             ))}
           </div>
         </article>
-        <aside className="hidden px-4 py-10 lg:block">
-          <p className="font-mono text-[10px] tracking-[0.16em] text-white/35 uppercase">On this page</p>
-          <ul className="mt-3 space-y-2">
+        <aside className="hidden border-l border-white/10 px-5 py-14 lg:block">
+          <p className="font-mono text-[10px] tracking-[0.22em] text-white/35 uppercase">On this page</p>
+          <ul className="mt-4 space-y-3 border-l border-white/10 pl-3">
             {page.body.map((block) => (
               <li key={block.h}>
-                <a href={`#${block.h.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} className="text-xs leading-snug text-white/50 hover:text-white">
+                <a href={`#${block.h.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} className="text-[12px] leading-snug text-white/50 hover:text-white">
                   {block.h}
                 </a>
               </li>

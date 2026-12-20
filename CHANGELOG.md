@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.38
+
+- Docs reads as a manual. The page list is a rail, not a white pill.
+
 ## 1.0.37
 
 - SendaScan price, trending, markets, and volume come from the tape this desk already pulls. Go pulls pool and NFT books. Python ranks them.
