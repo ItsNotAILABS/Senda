@@ -1,6 +1,6 @@
 import { activeSolProvider, chosenAccount, injectedSeat, leadMobile, leadName, leadWallet, liveSeats } from "@/lib/wallets";
 import { insideWalletApp, isPhoneBrowser, mobileSession, startMobileConnect, startMobileSign, type SignJob } from "@/lib/mobile-wallet";
-import { sealOpen, unlockSeal } from "@/lib/seal";
+import { unlockSeal } from "@/lib/seal";
 import { askNode, nodeHost } from "@/lib/solana-nodes";
 import { PublicKey } from "@solana/web3.js";
 
@@ -83,12 +83,12 @@ export async function connectPhantom(opts?: { onlyIfTrusted?: boolean }): Promis
     const addr = res?.publicKey?.toString() || injected.publicKey?.toString();
     if (!addr) throw new Error("The wallet returned no account.");
     rememberPhantom(addr);
-    if (!sealOpen()) void unlockSeal(addr).catch(() => undefined);
+    void unlockSeal(addr).catch(() => undefined);
     return addr;
   }
   const known = mobileSession();
   if (known && !insideWalletApp()) {
-    if (!sealOpen()) void unlockSeal(known.publicKey).catch(() => undefined);
+    void unlockSeal(known.publicKey).catch(() => undefined);
     return known.publicKey;
   }
   if (isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) {

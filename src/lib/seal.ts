@@ -1,5 +1,5 @@
 import { finishGrant, listBlobs, openNonce, putBlob } from "@/lib/sealed-store";
-import { deskOwner, scopedKey, slotKind } from "@/lib/desk-bind";
+import { deskOwner, bindDesk, scopedKey, slotKind } from "@/lib/desk-bind";
 
 /**
  * The wallet is the account. What the desk remembers is ciphertext.
@@ -299,18 +299,27 @@ function walletProvider(): {
 
 export async function unlockSeal(owner: string): Promise<void> {
   install();
-  if (aes) return;
+  bindDesk(owner);
+  if (aes && door === "wallet" && who === owner) return;
+  const carried = new Map(open);
+  for (const [key, value] of pending) carried.set(key, value);
   who = owner;
   grant = "";
   aes = await aesFrom(await signVault(owner));
   door = "wallet";
+  open.clear();
+  pending.clear();
+  for (const [key, value] of carried) {
+    open.set(key, value);
+    await writeCipher(key, value);
+  }
   await absorb();
   try {
     await authorize(owner);
     await pull();
     await pushOpen();
   } catch {
-    /* local seal still holds. the database is the copy, not the door. */
+    /* the wallet still holds the lists on this visit. the database is the copy. */
   }
   tell();
 }
