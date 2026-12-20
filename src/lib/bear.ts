@@ -6,7 +6,8 @@ import { ACCOUNT_SIZE, createAssociatedTokenAccountIdempotentInstruction, create
 import { broadcastSigned, phantomProvider, rpc, signAndBroadcast } from "@/lib/phantom";
 import { bearerLink, makeBearer } from "@/lib/bear-link";
 import { planSeries } from "@/lib/series-plan";
-import { assertUnlabeled, FEE_OWNER, fundSteps, splitFund, transferData, usdcTransferIx } from "@/lib/bear-plan";
+import { assertUnlabeled, FEE_OWNER, fundSteps, transferData, usdcTransferIx } from "@/lib/bear-plan";
+import { bearSplit } from "@/lib/bear-stack";
 import { spendCap } from "@/lib/spend-cap";
 import { ticketOpen, ticketSettle } from "@/lib/ticket-fns";
 
@@ -169,7 +170,8 @@ export async function depositBear(input: { owner: string; bear: string; mint: st
   const dest = ataFor(bear, mint, program);
   const raw = BigInt(Math.round(input.amount * 10 ** input.decimals));
   if (raw <= 0n) throw new Error("Enter an amount.");
-  const cut = splitFund(raw);
+  const split = await bearSplit({ data: { raw: Number(raw) } });
+  const cut = { ticket: BigInt(split.ticket), fee: BigInt(split.fee) };
   const house = new PublicKey(FEE_OWNER);
   const feeDest = ataFor(house, mint, program);
   const destLive = await accountExists(dest);
@@ -293,7 +295,8 @@ export async function fundBear(input: { owner: string; bear: string; usd: number
     throw new Error(`The ${usd} USDC goes in whole. This wallet needs ${(need / 1_000_000_000).toFixed(4)} SOL beside it so they can take the code out. That SOL is not taken from the USDC.`);
   }
   const raw = BigInt(Math.round(usd * 1_000_000));
-  const cut = splitFund(raw);
+  const split = await bearSplit({ data: { raw: Number(raw) } });
+  const cut = { ticket: BigInt(split.ticket), fee: BigInt(split.fee) };
   const house = new PublicKey(FEE_OWNER);
   const feeDest = ata(house);
   const destLive = await accountExists(ata(bear));
