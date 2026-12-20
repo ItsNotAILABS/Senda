@@ -10,7 +10,7 @@ export const Route = createFileRoute("/wallets")({
 function Layout() {
   return (
     <AppShell>
-      <ProductShell title="Wallets" pages={WALLET_PAGES}>
+      <ProductShell title="Wallets" pages={WALLET_PAGES} phoneTabs>
         <Outlet />
       </ProductShell>
     </AppShell>
