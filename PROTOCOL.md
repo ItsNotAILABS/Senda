@@ -44,3 +44,15 @@ The desk is hybrid. A production app has more than one store. Do not collapse th
 - Python `profile()` only accepts or refuses a name. It does not store a user.
 
 A phone record is not moved to the server because an account row exists. A server record is not moved onto the phone because the phone is preferred. A record moves only when the task names that record. The changelog in `src/lib/release.ts` and `CHANGELOG.md` is updated in the same change. A mistake is not an entry.
+
+## Use what is already built
+
+A change lands in the system that already owns that job. It does not grow a second one beside it. The changelog was one of these. It is not the only one.
+
+Before the change is finished, name which of these it touches. If it touches one, that one is updated in the same change. If it touches none, say so.
+
+- The desk page that already does the job, not a new screen.
+- The engine that already decides it. Python: `senda_account`, `senda_baskets`, `senda_bear`, `senda_clock`, `senda_corridor`, `senda_cover`, `senda_lane`, `senda_market`, `senda_orders`, `senda_pay`, `senda_plug`, `senda_read`, `senda_risk`, `senda_settle`, `senda_ticket`, `senda_wire`. A rule those engines own is not reimplemented in TypeScript.
+- The store that already holds that record: phone, server row, or chain. See above.
+- The doc page that already explains that desk, in `src/components/docs-desk.tsx`: start, desk, wallets, prestocks, pay, cards, play, cover, agents, make, money, limits, chains, contracts, markets, crew, connect.
+- The version people see, `src/lib/release.ts`. `CHANGELOG.md` is the copy. A mistake is not a version.
