@@ -14,3 +14,5 @@ The rule stays in the language that already owns it.
 The screen can show the result. It does not decide it a second time.
 
 A small change is a small edit. Never replace a whole file to change a few lines. The swap file is one of those files. If a write would erase it, stop and put the file back before doing anything else.
+
+Surgical pass is the protocol. Read [PROTOCOL.md](PROTOCOL.md) before writing code. It is permanent. A rewrite is not a change.
