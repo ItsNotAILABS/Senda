@@ -1,6 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
 import {z} from "zod";
-import {getSql} from "@/lib/db";
 import {authMiddleware} from "@/lib/auth/middleware";
 import {issueWalletLink,confirmWalletLink,listOwnedWallets,readOwnedReceiptPage} from "@/lib/wallet-ownership.mjs";
 
@@ -19,6 +18,7 @@ function realUser(userId:string){
  return userId;
 }
 async function query(){
+ const {getSql}=await import("@/lib/db");
  const sql=await getSql();
  return (statement:string,params?:unknown[])=>sql.query(statement,params);
 }

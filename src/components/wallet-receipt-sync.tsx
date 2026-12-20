@@ -3,7 +3,7 @@ import {CheckCircle2,LockKeyhole,Link2,RefreshCw,ShieldAlert} from "lucide-react
 import {connectPhantom,phantomProvider} from "@/lib/phantom";
 import {useWalletCtx} from "@/lib/wallet-context";
 import {getWalletActivity} from "@/lib/wallet-activity";
-import {requestWalletOwnership,verifyWalletOwnership,myVerifiedWallets,myOwnedReceipts} from "@/lib/wallet-ownership.server";
+import {requestWalletOwnership,verifyWalletOwnership,myVerifiedWallets,myOwnedReceipts} from "@/lib/wallet-ownership.functions";
 
 const short=(s:string)=>s.slice(0,6)+"…"+s.slice(-5);
 function hex(bytes:Uint8Array){return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}

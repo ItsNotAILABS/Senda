@@ -13,7 +13,7 @@ Source status: **PARTIAL, disabled by default.** The signed-in Senda user and So
 ## Additive components
 - `migrations/0023_wallet_owned_receipts.sql`: owner links, single-use challenges, atomic issuance quota.
 - `src/lib/wallet-ownership.mjs`: server-only Ed25519 verification and SQL-backed account link/receipt authorization.
-- `src/lib/wallet-ownership.server.ts`: Better Auth session-enforced server actions.
+- `src/lib/wallet-ownership.functions.ts`: Better Auth session-enforced server actions.
 - `src/components/wallet-receipt-sync.tsx`: optional activity-screen controls. Existing transaction sending and journaling untouched.
 - `scripts/wallet-ownership.test.mjs`: generated Ed25519 key signatures, replay and unauthorized receipt tests, mocked SQL.
 - `scripts/wallet-ownership-postgres.test.mjs`: isolated actual PostgreSQL concurrence, expiry, keyset-pagination and tenant-boundary tests. Skips if no designated test database.
