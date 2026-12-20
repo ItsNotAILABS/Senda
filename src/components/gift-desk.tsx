@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { connectPhantom } from "@/lib/phantom";
 import { fundGift, giftLink, loadGifts, markGift, newGift, saveGift, secretBytes, sweepGift, type GiftRecord } from "@/lib/gift-vault";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
+import { PrivateRail } from "@/components/private-rail";
 
 const WINDOWS = [
   { hours: 1, label: "1 hour" },
@@ -76,6 +77,7 @@ export function GiftDesk() {
       <p className="mt-1 max-w-xl text-sm text-muted">
         One link. You fund a fresh vault with USDC, plus a little SOL so the recipient pays no fee. The secret stays in the link and in this browser. Senda never holds it. The clock is this page, not a program — anyone who has the link can still move the USDC.
       </p>
+      <div className="mt-4"><PrivateRail rail="Gift" /></div>
       <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr]">
         <input
           inputMode="decimal"

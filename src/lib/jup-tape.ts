@@ -25,37 +25,15 @@ export function bookStat(n?: number) {
   return `$${Math.round(n).toLocaleString("en-US")}`;
 }
 
-// Jupiter 2026: API gateway is api.jup.ag. Keep server credentials off the browser.
-// Keyless requests have a shared 0.5 RPS limit; a fanout burst would silently lose most lists.
-let keylessNextAt = 0;
-let keylessTail = Promise.resolve();
-async function jupFetch(url: string, timeoutMs = 8000): Promise<Response> {
-  const key = process.env.SENDA_JUPITER_API_KEY;
-  if (!key) {
-    const pending = keylessTail.then(async () => {
-      const wait = Math.max(0,keylessNextAt - Date.now());
-      if (wait > 0) await new Promise(resolve => setTimeout(resolve,wait));
-      keylessNextAt = Date.now() + 2100;
-    });
-    keylessTail = pending.catch(() => undefined);
-    await pending;
-  }
-  return fetch(url, {
-    headers: { accept: "application/json", ...(key ? { "x-api-key": key } : {}) },
-    signal: AbortSignal.timeout(timeoutMs),
-    redirect: "error",
-  });
-}
-
 const LISTS = [
-  "https://api.jup.ag/tokens/v2/tag?query=verified",
-  "https://api.jup.ag/tokens/v2/tag?query=lst",
-  "https://api.jup.ag/tokens/v2/tag?query=stocks",
-  "https://api.jup.ag/tokens/v2/toptraded/24h?limit=100",
-  "https://api.jup.ag/tokens/v2/toptraded/6h?limit=100",
-  "https://api.jup.ag/tokens/v2/toporganicscore/24h?limit=100",
-  "https://api.jup.ag/tokens/v2/toptrending/24h?limit=100",
-  "https://api.jup.ag/tokens/v2/recent",
+  "https://lite-api.jup.ag/tokens/v2/tag?query=verified",
+  "https://lite-api.jup.ag/tokens/v2/tag?query=lst",
+  "https://lite-api.jup.ag/tokens/v2/tag?query=stocks",
+  "https://lite-api.jup.ag/tokens/v2/toptraded/24h?limit=100",
+  "https://lite-api.jup.ag/tokens/v2/toptraded/6h?limit=100",
+  "https://lite-api.jup.ag/tokens/v2/toporganicscore/24h?limit=100",
+  "https://lite-api.jup.ag/tokens/v2/toptrending/24h?limit=100",
+  "https://lite-api.jup.ag/tokens/v2/recent",
 ];
 
 type RawToken = {
@@ -96,13 +74,61 @@ function rowsOf(body: unknown): RawToken[] {
   return [];
 }
 
+/** Priced names beyond the tagged lists. Written by the Jupiter key pass. */
+async function fillTen(seen: Set<string>, rows: TapeCoin[]) {
+  try {
+    const { readFileSync } = await import("node:fs");
+    const raw = JSON.parse(readFileSync(new URL("./book-10k.json", import.meta.url), "utf8")) as { rows?: unknown[] };
+    for (const item of raw.rows || []) {
+      if (rows.length >= 15000 || !Array.isArray(item)) break;
+      const id = String(item[0] || "");
+      const price = Number(item[3]) || 0;
+      if (!id || seen.has(id) || !(price > 0)) continue;
+      seen.add(id);
+      rows.push({
+        id,
+        symbol: String(item[1] || "").slice(0, 16),
+        name: String(item[2] || item[1] || ""),
+        price,
+        change: 0,
+        icon: "",
+      });
+    }
+  } catch {
+    /* the file is written as the pass runs */
+  }
+}
+
+async function fillSearch(q: string, seen: Set<string>, rows: TapeCoin[]) {
+  const needle = q.trim().toLowerCase();
+  if (needle.length < 2) return;
+  try {
+    const { readFileSync } = await import("node:fs");
+    const raw = JSON.parse(readFileSync(new URL("./book-10k.json", import.meta.url), "utf8")) as { rows?: unknown[] };
+    for (const item of raw.rows || []) {
+      if (rows.length >= 40 || !Array.isArray(item)) break;
+      const id = String(item[0] || "");
+      const symbol = String(item[1] || "");
+      const name = String(item[2] || item[1] || "");
+      const price = Number(item[3]) || 0;
+      if (!id || seen.has(id) || !(price > 0)) continue;
+      const hit = symbol.toLowerCase().includes(needle) || name.toLowerCase().includes(needle) || id.toLowerCase() === needle;
+      if (!hit) continue;
+      seen.add(id);
+      rows.push({ id, symbol: symbol.slice(0, 16), name, price, change: 0, icon: "" });
+    }
+  } catch {
+    /* the book is optional */
+  }
+}
+
 export const loadTape = createServerFn({ method: "GET" }).handler(async (): Promise<TapeCoin[]> => {
   const seen = new Set<string>();
   const rows: TapeCoin[] = [];
   const pages = await Promise.all(
-    (process.env.SENDA_JUPITER_API_KEY ? LISTS : [LISTS[0], LISTS[3], LISTS[6]]).map(async (url) => {
+    LISTS.map(async (url) => {
       try {
-        const r = await jupFetch(url, 20000);
+        const r = await fetch(url, { headers: { accept: "application/json", "user-agent": "Senda" }, signal: AbortSignal.timeout(20000) });
         if (!r.ok) return [];
         return rowsOf(await r.json());
       } catch {
@@ -116,6 +142,7 @@ export const loadTape = createServerFn({ method: "GET" }).handler(async (): Prom
       if (coin) rows.push(coin);
     }
   }
+  await fillTen(seen, rows);
   return rows;
 });
 
@@ -123,7 +150,10 @@ export const loadTape = createServerFn({ method: "GET" }).handler(async (): Prom
 export const liveMarks = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.array(z.string().min(32).max(48)).max(40).parse(input))
   .handler(async ({ data }) => {
-    const r = await jupFetch(`https://api.jup.ag/price/v3?ids=${data.join(",")}`);
+    const r = await fetch(`https://lite-api.jup.ag/price/v3?ids=${data.join(",")}`, {
+      headers: { accept: "application/json", "user-agent": "Senda" },
+      signal: AbortSignal.timeout(8000),
+    });
     if (!r.ok) return {} as Record<string, { usd: number; chg: number }>;
     const raw = (await r.json()) as Record<string, { usdPrice?: number; priceChange24h?: number }>;
     const out: Record<string, { usd: number; chg: number }> = {};
@@ -138,15 +168,20 @@ export const liveMarks = createServerFn({ method: "POST" })
 export const searchTape = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ q: z.string().trim().min(1).max(32) }).parse(input))
   .handler(async ({ data }): Promise<TapeCoin[]> => {
-    const r = await jupFetch(`https://api.jup.ag/tokens/v2/search?query=${encodeURIComponent(data.q)}`);
-    if (!r.ok) return [];
-    const body = rowsOf(await r.json());
+    const r = await fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(data.q)}`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
     const seen = new Set<string>();
     const rows: TapeCoin[] = [];
-    for (const row of body) {
-      const coin = asCoin(row, seen);
-      if (coin) rows.push(coin);
-      if (rows.length >= 40) break;
+    if (r.ok) {
+      const body = rowsOf(await r.json());
+      for (const row of body) {
+        const coin = asCoin(row, seen);
+        if (coin) rows.push(coin);
+        if (rows.length >= 40) break;
+      }
     }
-    return rows;
+    if (rows.length < 40) await fillSearch(data.q, seen, rows);
+    return rows.slice(0, 40);
   });

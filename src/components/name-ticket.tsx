@@ -12,8 +12,27 @@ import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
 const SIZES = [1, 5, 25, 100] as const;
+const SOL_MINT = "So11111111111111111111111111111111111111112";
 
-export function NameTicket({ mint, onClose }: { mint: string; onClose: () => void }) {
+export function NameTicket({
+  mint,
+  onClose,
+  volume,
+  symbol: symbolIn,
+  title,
+  price: priceIn,
+  change: changeIn,
+  icon,
+}: {
+  mint: string;
+  onClose?: () => void;
+  volume?: number;
+  symbol?: string;
+  title?: string;
+  price?: number;
+  change?: number | null;
+  icon?: string;
+}) {
   const wallet = useWallet();
   const coins = useCoins();
   const [house, setHouse] = useState<HouseListing[]>([]);
@@ -33,11 +52,11 @@ export function NameTicket({ mint, onClose }: { mint: string; onClose: () => voi
   const coin = coins.find((c) => c.id === mint);
   const pre = house.find((n) => n.mint === mint);
   const stock = stocks.find((s) => s.mint === mint);
-  const symbol = pre?.symbol || stock?.symbol || coin?.symbol || `${mint.slice(0, 4)}…`;
-  const name = pre?.name || stock?.name || coin?.name || "On Jupiter";
-  const price = pre?.last || stock?.price || coin?.price || 0;
-  const change = pre?.change24h != null && pre.change24h !== -1 ? pre.change24h * 100 : stock?.change ?? coin?.change ?? null;
-  const decimals = coin?.decimals || stock?.decimals || 6;
+  const symbol = pre?.symbol || stock?.symbol || coin?.symbol || symbolIn || `${mint.slice(0, 4)}…`;
+  const name = pre?.name || stock?.name || coin?.name || title || "On Jupiter";
+  const price = pre?.last || stock?.price || coin?.price || priceIn || 0;
+  const change = pre?.change24h != null && pre.change24h !== -1 ? (Math.abs(pre.change24h) <= 2 ? pre.change24h * 100 : pre.change24h) : stock?.change ?? coin?.change ?? changeIn ?? null;
+  const decimals = mint === SOL_MINT ? 9 : coin?.decimals || stock?.decimals || 6;
   const book = pre ? "PreStock" : stock ? "xStock" : "Spot";
   const owner = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
 
@@ -117,14 +136,14 @@ export function NameTicket({ mint, onClose }: { mint: string; onClose: () => voi
     <section className="mx-3 mt-3 overflow-hidden rounded-[22px] border border-white/10 bg-[#0c0e14] lg:mx-5">
       <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <MarkFace icon={pre?.image || coin?.icon} symbol={symbol} mint={mint} size={48} />
+          <MarkFace icon={pre?.image || coin?.icon || icon} symbol={symbol} mint={mint} size={48} />
           <div className="min-w-0">
             <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">{book}</p>
             <h2 className="truncate font-mono text-3xl">{symbol}</h2>
             <p className="truncate text-sm text-muted">{name}</p>
           </div>
         </div>
-        <button type="button" onClick={onClose} className="min-h-11 shrink-0 rounded-full border border-white/15 px-4 text-sm">Close</button>
+        {onClose ? <button type="button" onClick={onClose} className="min-h-11 shrink-0 rounded-full border border-white/15 px-4 text-sm">Close</button> : null}
       </div>
       <div className="border-b border-white/10 px-3 pb-3">
         <PrintChart mint={mint} symbol={symbol} className="h-[280px]" />
@@ -134,6 +153,7 @@ export function NameTicket({ mint, onClose }: { mint: string; onClose: () => voi
           <p className="font-mono text-4xl tabular-nums">{price > 0 ? coinPx(price) : "No print"}</p>
           <p className={cn("mt-1 font-mono text-sm", (change ?? 0) < 0 ? "text-down" : "text-up")}>
             {change == null ? "—" : `${change >= 0 ? "+" : ""}${change.toFixed(1)}%`}
+            {volume && volume > 0 ? <span className="text-muted"> · {volume >= 1e6 ? `$${(volume / 1e6).toFixed(1)}M` : volume >= 1e3 ? `$${(volume / 1e3).toFixed(0)}K` : `$${Math.round(volume)}`} 24h volume</span> : null}
           </p>
           <p className="mt-3 font-mono text-sm text-muted">
             You hold {held == null ? "—" : held.toLocaleString("en-US", { maximumFractionDigits: 6 })} {symbol}

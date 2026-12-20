@@ -1,7 +1,9 @@
 import {useMemo,useState} from "react";
 import {Link} from "@tanstack/react-router";
 import {ArrowRight,Globe2,Search,ShieldCheck,ExternalLink} from "lucide-react";
+import {CyberDexDesk} from "@/components/cyber-dex-desk";
 import {CorridorCard} from "@/components/corridor-card";
+import {LiquifyCurve} from "@/components/liquify-curve";
 import {LIQUIFY_MARKETS,LIQUIFY_RAILS,LIQUIFY_PRODUCTS,listMarkets,railsForMarket,classifyPath} from "@/lib/liquify-global.mjs";
 
 const statusStyles={"code-present":"border-cyan-300/30 bg-cyan-300/10 text-cyan-200",candidate:"border-amber-300/20 bg-amber-300/10 text-amber-200","not-connected":"border-white/10 bg-white/5 text-white/50"};
@@ -17,7 +19,8 @@ export function LiquifyGlobalDesk(){
  const current=classifyPath({marketId:selected,railId:rail,asset});
  const regions=[...new Set(LIQUIFY_MARKETS.map(x=>x.region))];
  const choose=(id:string)=>{const next=LIQUIFY_MARKETS.find(x=>x.id===id);if(!next)return;setSelected(id);setAsset(next.assets[0]);setRail(next.rails[0]);};
- return <div className="mx-auto max-w-[1510px] space-y-5 px-4 py-6 text-white sm:px-6">
+ return <div className="mx-auto max-w-[1510px] space-y-5 px-4 py-6 pb-28 text-white sm:px-6">
+  <LiquifyCurve />
   <section className="overflow-hidden rounded-[28px] border border-cyan-300/15 bg-[radial-gradient(circle_at_82%_0%,#174c59_0%,#101c2a_38%,#080b14_90%)] p-5 sm:p-8">
    <p className="font-mono text-[11px] tracking-[.22em] text-cyan-300">SENDA / FOURTH CORE PRODUCT</p>
    <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Liquify <span className="text-cyan-300">Global</span></h1>
@@ -25,6 +28,7 @@ export function LiquifyGlobalDesk(){
    <div className="mt-6 grid gap-2 md:grid-cols-4">{LIQUIFY_PRODUCTS.map(x=><Link key={x.id} to={x.path as "/invest"} className={`rounded-xl border p-3 transition hover:border-cyan-300/50 ${x.id==="liquify"?"border-cyan-300/35 bg-cyan-300/10":"border-white/10 bg-white/[.03]"}`}><p className="text-sm font-semibold">{x.name}</p><p className="mt-1 text-[11px] text-white/45">{x.promise}</p></Link>)}</div>
   </section>
   <CorridorCard />
+  <CyberDexDesk />
   <section className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,.9fr)]">
    <div className="rounded-[22px] border border-white/10 bg-[#0c1523] p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-mono text-[11px] text-cyan-300">INTERNATIONAL DISCOVERY</p><h2 className="mt-1 text-xl font-semibold">{LIQUIFY_MARKETS.length} researched market groups</h2></div><Globe2 className="size-6 text-cyan-300"/></div>

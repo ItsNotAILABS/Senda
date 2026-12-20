@@ -9,6 +9,7 @@ import { readBook } from "@/lib/tx-tape";
 import { feeOn, launchScore, refuseLaunch, type Launch } from "@/lib/launch-gate";
 import { poolMatrixBars } from "@/lib/print-bars";
 import { receipt, scorePaths } from "@/lib/matdaemon";
+import { SENDA_API, sendaCall } from "@/lib/senda-api.server";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
@@ -800,6 +801,67 @@ export async function harnessCall(method: string, token: string, params: Record<
     return { id, status: "released" };
   }
 
+  if (method === "map") {
+    return {
+      signs: false,
+      api: SENDA_API,
+      pay: {
+        door: "/pay",
+        rails: ["Social", "Email", "Venmo", "Cash App", "Revolut", "Zelle", "Wise", "PayPal", "Chime", "Monzo", "UPI", "X Money"],
+        line: "A handle or an email gets a claim link after the person signs USDC. They claim it in Senda. Private leaves the name off the link. Venmo, Cash App, and Zelle are labels. Peer is not connected. Revolut is a separate door. You do not mint the secret.",
+      },
+    };
+  }
+
+  if (method === "platform") {
+    const result = await sendaCall({
+      universe: typeof params.universe === "string" ? params.universe : "",
+      op: typeof params.op === "string" ? params.op : "",
+      to: typeof params.to === "string" ? params.to : undefined,
+      usd: typeof params.usd === "number" ? params.usd : undefined,
+      memo: typeof params.memo === "string" ? params.memo : undefined,
+      corridor: typeof params.corridor === "string" ? params.corridor : undefined,
+      account: params.account && typeof params.account === "object" ? (params.account as Record<string, string>) : undefined,
+      direction: typeof params.direction === "string" ? params.direction : undefined,
+      q: typeof params.q === "string" ? params.q : undefined,
+      who: typeof params.who === "string" ? params.who : undefined,
+      payee: typeof params.payee === "string" ? params.payee : undefined,
+      platform: typeof params.platform === "string" ? params.platform : undefined,
+      owner: typeof params.owner === "string" ? params.owner : undefined,
+      amount: typeof params.amount === "number" ? params.amount : undefined,
+      inputMint: typeof params.inputMint === "string" ? params.inputMint : undefined,
+      outputMint: typeof params.outputMint === "string" ? params.outputMint : undefined,
+    });
+    if (result.status !== 200) {
+      const body = result.body as { error?: string };
+      throw new HarnessError(result.status, body.error || "The platform did not answer.");
+    }
+    return result.body;
+  }
+
+  if (method === "inspect") {
+    const mint = String(params.mint || params.query || "").trim();
+    if (mint.length < 32) throw new HarnessError(400, "Pass the mint or the program.");
+    const body = await fetch("https://solana-rpc.publicnode.com", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [mint, { encoding: "jsonParsed" }] }),
+    }).then((res) => res.json()) as {
+      result?: { value?: { owner?: string; data?: { parsed?: { type?: string; info?: Record<string, unknown> } } } };
+    };
+    const value = body.result?.value;
+    if (!value) return { mint, found: false, line: "That account is not on mainnet. Do not allocate.", signs: false };
+    const parsed = value.data?.parsed;
+    const info = parsed?.info || {};
+    const mintAuth = info.mintAuthority ?? null;
+    const freeze = info.freezeAuthority ?? null;
+    const supply = info.supply ?? null;
+    const line = parsed?.type === "mint"
+      ? `Mint authority ${mintAuth ? "can still mint" : "is frozen off"}. Freeze authority ${freeze ? "can still freeze" : "is off"}. Verify this before you queue.`
+      : `Owner program ${value.owner || "unknown"}. This is not a mint. Read the upgrade authority before you allocate.`;
+    return { mint, found: true, owner: value.owner || "", type: parsed?.type || "account", mintAuthority: mintAuth, freezeAuthority: freeze, supply, line, signs: false };
+  }
+
   throw new HarnessError(404, "That harness call does not exist.");
 }
 
@@ -825,5 +887,8 @@ export const MCP_TOOLS = [
   { name: "queue_launch", description: "Queue a buy of a new mint after the rug gates. order is market or limit. A market order must quote. A limit rests. Does not sign. Fee is 10 bps shown and not collected.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, mint: { type: "string" }, usd: { type: "number" }, order: { type: "string" }, limitPrice: { type: "number" }, why: { type: "string" } }, required: ["missionId", "mint", "usd"] } },
   { name: "wake_limits", description: "Move a resting limit to the sign queue once the live price is at or under the limit and the rug gates still pass.", inputSchema: { type: "object", properties: {} } },
   { name: "market_matrix", description: "Score a catalog name from real Solana pool candles. Volume signals stay off when the pool volume is missing. Does not trade.", inputSchema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] } },
-  { name: "queue_matrix", description: "Queue a buy only when pool volume is real, the matrix is a bullish watch, and ATR is at most 8% of price. Does not sign. Pro will not auto-open the wallet.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" } }, required: ["missionId", "symbol", "usd"] } },
+  { name: "queue_matrix", description: "Queue a buy only when pool volume is real, the matrix is a bullish watch, and ATR is at most 8% of price. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" } }, required: ["missionId", "symbol", "usd"] } },
+  { name: "inspect", description: "Read a Solana mint before capital moves. Returns whether anyone can still mint or freeze. Does not sign and does not prove a Lean theorem.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "map", description: "The whole platform in one object. Universes, ops, and how a handle is paid. Does not sign.", inputSchema: { type: "object", properties: {} } },
+  { name: "platform", description: "One call for the whole desk. Pass universe and op from map. Same door as POST /api/senda. Does not sign and does not mint a bearer secret.", inputSchema: { type: "object", properties: { universe: { type: "string" }, op: { type: "string" }, to: { type: "string" }, usd: { type: "number" }, memo: { type: "string" }, corridor: { type: "string" }, q: { type: "string" }, who: { type: "string" }, payee: { type: "string" }, platform: { type: "string" } }, required: ["universe", "op"] } },
 ] as const;

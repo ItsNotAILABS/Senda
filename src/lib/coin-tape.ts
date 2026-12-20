@@ -94,3 +94,36 @@ export const loadWide = createServerFn({ method: "GET" }).handler(async (): Prom
   }
   return out;
 });
+
+/** The home trending list. Server fetch, so a phone browser does not have to call Jupiter itself. */
+export const loadTrending = createServerFn({ method: "GET" }).handler(async (): Promise<LiveCoin[]> => {
+  const r = await cachedJson("https://lite-api.jup.ag/tokens/v2/toptrending/24h?limit=24", 20_000);
+  if (!r.ok || !Array.isArray(r.body)) return [];
+  const rows: LiveCoin[] = [];
+  for (const raw of r.body) {
+    const row = raw as {
+      id?: string;
+      symbol?: string;
+      name?: string;
+      icon?: string;
+      usdPrice?: number;
+      decimals?: number;
+      mcap?: number;
+      stats24h?: { priceChange?: number };
+    };
+    const price = Number(row.usdPrice) || 0;
+    if (!row.id || !row.symbol || !(price > 0)) continue;
+    rows.push({
+      id: row.id,
+      symbol: row.symbol,
+      name: row.name || row.symbol,
+      price,
+      change: Number(row.stats24h?.priceChange) || 0,
+      icon: row.icon || "",
+      decimals: Number.isFinite(Number(row.decimals)) ? Number(row.decimals) : 6,
+      liq: Number(row.mcap) || 0,
+    });
+    if (rows.length === 16) break;
+  }
+  return rows;
+});

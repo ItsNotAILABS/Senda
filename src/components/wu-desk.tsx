@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,12 @@ export function WuDesk() {
   return (
     <section className="mt-4 space-y-3 rounded-2xl border border-white/10 p-3">
       <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Western Union</p>
+      <p className="text-sm leading-relaxed text-white/60">
+        USDPT is the Western Union dollar on Solana, issued by Anchorage. A swap only signs if the quote clears. Cash at a counter is still their network. This opens their map. It does not file a transfer.
+      </p>
+      <Link to="/payments/zelle" className="inline-flex min-h-10 items-center text-sm font-semibold text-accent">
+        Zelle drill
+      </Link>
       <div className="flex gap-2">
         {(["US", "MX"] as const).map((row) => (
           <button key={row} type="button" onClick={() => setCountry(row)} className={cn("min-h-10 flex-1 rounded-full text-xs font-semibold", country === row ? "bg-white text-black" : "bg-white/10")}>{row === "US" ? "United States" : "Mexico"}</button>

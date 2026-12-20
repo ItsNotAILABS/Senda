@@ -85,6 +85,22 @@ const EXTRA: SwapCoin[] = [
   { symbol: "bonkSOL", name: "Bonk staked SOL", mint: "BonK1YhkXEGLZzwtcvRTip3gAL9nCeQD7ppZBLXhtTs", decimals: 9, group: "Staked" },
   { symbol: "bpSOL", name: "Backpack staked SOL", mint: "BPSoLzmLQn47EP5aa7jmFngRL8KC3TWAeAwXwZD8ip3P", decimals: 9, group: "Staked" },
   { symbol: "hyloSOL", name: "Hylo staked SOL", mint: "hy1oXYgrBW6PVcJ4s6s2FKavRdwgWTXdfE69AxT7kPT", decimals: 9, group: "Staked" },
+  { symbol: "ZEC", name: "Zcash", mint: "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS", decimals: 8, group: "DeFi" },
+  { symbol: "HYPE", name: "Hyperliquid", mint: "98sMhvDwXj1RQi5c5Mndm3vPe9cBqPrbLaufMXFNMh5g", decimals: 9, group: "DeFi" },
+  { symbol: "MPLX", name: "Metaplex", mint: "METAewgxyPbgwsseH8T16a39CQ5VyVxZi9zXiDPY18m", decimals: 6, group: "DeFi" },
+  { symbol: "META", name: "MetaDAO", mint: "METAwkXcqyXKy1AtsSgJ8JiUHwGCafnZL38n3vYmeta", decimals: 6, group: "DeFi" },
+  { symbol: "BP", name: "Backpack", mint: "BPxxfRCXkUVhig4HS1Lh7kZqV6SPJhzfEk4x6fVBjPCy", decimals: 9, group: "DeFi" },
+  { symbol: "BOME", name: "Book of Meme", mint: "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82", decimals: 6, group: "Memes" },
+  { symbol: "USELESS", name: "Useless", mint: "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk", decimals: 6, group: "Memes" },
+  { symbol: "arc", name: "AI Rig Complex", mint: "61V8vBaqAGMpgDQi4JcAwo1dmBGHsyhzodcPqnEVpump", decimals: 6, group: "Memes" },
+  { symbol: "pippin", name: "Pippin", mint: "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump", decimals: 6, group: "Memes" },
+  { symbol: "VINE", name: "Vine", mint: "6AJcP7wuLwmRYLBNbi825wgguaPsWzPBEHcHndpRpump", decimals: 6, group: "Memes" },
+  { symbol: "BIRB", name: "Moonbirds", mint: "G7vQWurMkMMm2dU3iZpXYFTHT9Biio4F4gZCrwFpKNwG", decimals: 6, group: "Memes" },
+  { symbol: "SPX", name: "SPX6900", mint: "J3NKxxXZcnNiMjKw9hYb2K4LUxgwB6t1FtPtQVsv3KFr", decimals: 8, group: "Memes" },
+  { symbol: "ORE", name: "ORE", mint: "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", decimals: 11, group: "DeFi" },
+  { symbol: "GOOGLx", name: "Alphabet xStock", mint: "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN", decimals: 8, group: "Stocks" },
+  { symbol: "MCDx", name: "McDonald's xStock", mint: "XsqE9cRRpzxcGKDXj1BJ7Xmg4GRhZoyY1KpmGSxAWT2", decimals: 8, group: "Stocks" },
+  { symbol: "BRK.Bx", name: "Berkshire xStock", mint: "Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x", decimals: 8, group: "Stocks" },
 ];
 
 const GROUP_FOR_LANE: Record<string, SwapGroup> = {

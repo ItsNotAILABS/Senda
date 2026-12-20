@@ -1,7 +1,13 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { EsimDesk } from "@/components/esim-desk";
+import { WalletLedger } from "@/components/wallet-ledger";
+import { BadgeBoard } from "@/components/badge-board";
+import { PayQr } from "@/components/pay-qr";
+import { keptBears } from "@/lib/bear-book";
+import { openBearer } from "@/lib/bear-link";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { pickOwner } from "@/lib/phantom";
+import { readKit } from "@/lib/profile-kit";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 function short(s: string): string {
@@ -16,10 +22,23 @@ export function ProfileDesk() {
   const fallback = user?.isDevFallback === true;
   const name = fallback ? "No account" : user?.displayName || "Signed out";
   const mail = fallback ? "" : user?.primaryEmail || "";
+  const [badge, setBadge] = useState("");
+  const [bears, setBears] = useState(keptBears(owner));
+  useEffect(() => {
+    const pull = () => setBadge(readKit().badge);
+    pull();
+    window.addEventListener("senda-kit", pull);
+    return () => window.removeEventListener("senda-kit", pull);
+  }, []);
+  useEffect(() => {
+    setBears(keptBears(owner));
+  }, [owner]);
   return (
     <main className="space-y-3 px-3 py-3 lg:px-4">
       <header className="flex items-start gap-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white text-sm font-semibold text-black">{fallback ? "—" : name.charAt(0).toUpperCase()}</span>
+        <span className="size-12 shrink-0 overflow-hidden rounded-2xl bg-white">
+          <img src={badge || "/markets/long.jpg"} alt="" className="size-full object-cover" />
+        </span>
         <div>
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</p>
           <h1 className="text-3xl tracking-tight">{name}</h1>
@@ -43,7 +62,42 @@ export function ProfileDesk() {
           Position is the wallet, not this chip
         </Link>
       </section>
-      <EsimDesk />
+      <WalletLedger owner={owner} />
+      <section className="rounded-2xl border border-white/10 p-4">
+        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Bearers</p>
+        <h2 className="mt-1 text-xl tracking-tight">Codes this wallet issued</h2>
+        {bears.length ? (
+          <ul className="mt-3 space-y-3">
+            {bears.map((row) => {
+              const opened = openBearer(row.token);
+              const href = `${typeof window === "undefined" ? "" : window.location.origin}/c/${encodeURIComponent(row.token)}`;
+              return (
+                <li key={row.token} className="rounded-2xl border border-white/10 p-3">
+                  <div className="flex items-start gap-3">
+                    {row.carrier === "qr" ? <PayQr value={href} /> : null}
+                    <div className="min-w-0">
+                      <p className="font-semibold">{opened?.label || "Bearer"}</p>
+                      <p className="mt-1 break-all font-mono text-[11px] text-white/45">{opened?.address || "The code did not read."}</p>
+                      <a href={href} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-accent">Open this code</a>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-white/55">None yet. A bearer issued from this wallet stays here after the page reloads.</p>
+        )}
+      </section>
+      <BadgeBoard />
+      <Link to="/esim" className="flex items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-[#101210] px-4 py-4">
+        <span>
+          <span className="text-[11px] tracking-[0.16em] text-[#c6a36a] uppercase">eSIM</span>
+          <span className="mt-1 block text-lg font-semibold">Travel line</span>
+          <span className="mt-1 block text-sm text-white/50">Install, refresh, and add data live on the eSIM tab.</span>
+        </span>
+        <span className="text-[#d6ff4a]">→</span>
+      </Link>
     </main>
   );
 }

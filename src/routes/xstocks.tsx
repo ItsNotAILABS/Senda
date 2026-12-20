@@ -20,7 +20,7 @@ function XStocksPage() {
           accent=""
           line="Names Jupiter traded in the last day come first. Halted names sit at the bottom. Phantom buys the token."
           live={["ETFs", "Single stocks", "Jupiter buy"]}
-          coming={["Parking the shares inside a named contract."]}
+          coming={["A named contract that holds the shares"]}
         />
       </div>
       <EquitiesDesk book={book} />

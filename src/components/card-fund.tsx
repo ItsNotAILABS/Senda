@@ -5,6 +5,9 @@ import { CASH, quoteRoute, signRoute, SOL } from "@/lib/jup-sign";
 import { connectPhantom, splHolding } from "@/lib/phantom";
 import { paySol, payToken, payUsdc } from "@/lib/solana-pay";
 import { bindCardSend, CARD_BOOK } from "@/lib/card-rails";
+import { fieldCard, quoteCard, FIELD_CARDS, type CardChain } from "@/lib/card-field";
+import { bridgeMove } from "@/lib/bridge-mechanics";
+import { payUsdcEvm } from "@/lib/usdc-evm";
 import { CardTerms } from "@/components/card-terms";
 import { rememberTrade } from "@/lib/trade-log";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -23,6 +26,14 @@ const PROGRAMS = [
   { id: "fuse", name: "Fuse", state: "USDC", line: "Paste the address Fuse shows for the card account. Their Visa. United States, except New York and Alaska." },
   { id: "rain", name: "Rain", state: "Address", line: "Same box. Until Rain sends an address, a paste still works and stays saved." },
   { id: "bridge", name: "Bridge", state: "USDC", line: "Solana USDC only. Paste the address Bridge shows." },
+  { id: "mpay", name: "MPay", state: "Multi", line: "SOL on Solana. USDC on Ethereum, Base, and BNB. Not Solana USDC." },
+  { id: "solcard", name: "SolCard", state: "Solana", line: "USDC or SOL. They may keep 5% plus $10. Idle funds on their sheet can fall after 90 days." },
+  ...FIELD_CARDS.filter((row) => row.id !== "mpay" && row.id !== "solcard").map((row) => ({
+    id: row.id,
+    name: row.name,
+    state: "Closed",
+    line: row.closed || row.takeaway,
+  })),
   { id: "stable", name: "Stablecard", state: "Swap", line: "Senda quotes USDC to USDPT and the wallet signs. The Western Union Visa spends that token in their app." },
 ] as const;
 
@@ -47,6 +58,8 @@ function saved(): Record<string, string> {
 /** Fund a card program with USDC. Jupiter sends today. Rain and Bridge wait on a real address. Stablecard swaps to USDPT. */
 export function CardFund({ owner }: { owner: string }) {
   const [id, setId] = useState<Id>("jupiter");
+  const [lane, setLane] = useState<CardChain>("solana");
+  const [laneAsset, setLaneAsset] = useState<"USDC" | "SOL">("USDC");
   const [usd, setUsd] = useState("");
   const [to, setTo] = useState("");
   const [asset, setAsset] = useState("USDC");
@@ -59,12 +72,28 @@ export function CardFund({ owner }: { owner: string }) {
   const wallet = useWallet();
   const route = WAYS.find((row) => row.id === way) ?? WAYS[0];
   const program = PROGRAMS.find((row) => row.id === id) ?? PROGRAMS[0];
+  const liveQuote = fieldCard(id) && Number(usd) > 0 ? quoteCard(id, lane, Number(usd), laneAsset) : null;
+
+  useEffect(() => {
+    const pick = (event: Event) => {
+      const next = (event as CustomEvent<string>).detail;
+      if (PROGRAMS.some((row) => row.id === next)) setId(next as Id);
+    };
+    window.addEventListener("senda-card", pick);
+    return () => window.removeEventListener("senda-card", pick);
+  }, []);
 
   useEffect(() => {
     setTo(saved()[id] || "");
     setSig("");
     const book = CARD_BOOK[id];
     if (book) setAsset(book.assets[0].symbol);
+    const card = fieldCard(id);
+    const first = card?.lanes[0];
+    if (first) {
+      setLane(first.chain);
+      setLaneAsset(first.asset);
+    }
   }, [id]);
 
   useEffect(() => {
@@ -115,7 +144,7 @@ export function CardFund({ owner }: { owner: string }) {
   async function fund() {
     const amount = Number(usd);
     if (!(amount > 0)) {
-      toast.error("Enter the dollars.");
+      toast.error(asset === "SOL" ? "Enter the SOL." : "Enter the dollars.");
       return;
     }
     setBusy(true);
@@ -141,6 +170,28 @@ export function CardFund({ owner }: { owner: string }) {
         toast.success(`${done.outUi.toFixed(way === "pt-sol" ? 4 : 2)} ${route.noun} is in this Phantom.`);
         return;
       }
+      if (fieldCard(id)) {
+        const quoted = quoteCard(id, lane, amount, laneAsset);
+        if (!quoted.ok) throw new Error(quoted.error);
+        const prior = saved();
+        if (quoted.chain === "solana") {
+          const bound = bindCardSend({ program: id, symbol: quoted.asset, dest: to, amount });
+          const sigOut = bound.asset.native
+            ? await paySol({ owner: who, to: bound.dest, sol: amount })
+            : (await payUsdc({ owner: who, to: bound.dest, usd: amount, memo: id, deskFee: false })).signature;
+          prior[id] = bound.dest;
+          localStorage.setItem(KEY, JSON.stringify(prior));
+          setSig(sigOut);
+          toast.success(`${amount} ${quoted.asset} sent for ${quoted.name}. ${sigOut.slice(0, 8)}…`);
+          return;
+        }
+        const hash = await payUsdcEvm(quoted.chain, to.trim(), amount);
+        prior[id] = to.trim();
+        localStorage.setItem(KEY, JSON.stringify(prior));
+        setSig(hash);
+        toast.success(`${amount} USDC sent on ${quoted.chain} for ${quoted.name}.`);
+        return;
+      }
       if (id === "phantom") {
         const done = await signRoute({
           owner: who,
@@ -154,7 +205,7 @@ export function CardFund({ owner }: { owner: string }) {
         toast.success(`CASH is in this wallet. Phantom’s card spends it.`);
         return;
       }
-      if (id === "jupiter" || id === "avici" || id === "kast" || id === "xplace" || id === "fuse" || id === "rain" || id === "bridge") {
+      if (id === "jupiter" || id === "avici" || id === "kast" || id === "xplace" || id === "fuse" || id === "rain" || id === "bridge" || id === "mpay") {
         const bound = bindCardSend({ program: id, symbol: asset, dest: to, amount });
         const whoPay = who;
         const sigOut = bound.asset.native
@@ -204,7 +255,7 @@ export function CardFund({ owner }: { owner: string }) {
         ))}
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {PROGRAMS.filter((row) => ["rain", "bridge", "stable"].includes(row.id)).map((row) => (
+        {PROGRAMS.filter((row) => ["rain", "bridge", "mpay", "solcard", "stable"].includes(row.id)).map((row) => (
           <button key={row.id} type="button" onClick={() => setId(row.id)} className={cn("min-h-12 rounded-2xl px-2 text-left", id === row.id ? "bg-white text-black" : "bg-white/5")}>
             <span className="block text-sm font-semibold">{row.name}</span>
             <span className={cn("block text-[10px] uppercase tracking-wide", id === row.id ? "text-black/60" : "text-muted")}>{row.state}</span>
@@ -241,7 +292,25 @@ export function CardFund({ owner }: { owner: string }) {
         <p className="mt-3 text-xs text-muted">{program.line}</p>
       )}
       {id === "stable" ? null : <CardTerms id={id} />}
-      <input value={usd} onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="0" aria-label="Dollars" className="mt-3 w-full bg-transparent font-mono text-5xl tabular-nums outline-none" />
+      {fieldCard(id)?.lanes.length ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {fieldCard(id)?.lanes.map((row) => (
+            <button
+              key={`${row.chain}-${row.asset}`}
+              type="button"
+              onClick={() => {
+                setLane(row.chain);
+                setLaneAsset(row.asset);
+                setAsset(row.asset);
+              }}
+              className={cn("h-9 rounded-full px-3 text-xs font-semibold", lane === row.chain && laneAsset === row.asset ? "bg-white text-black" : "bg-white/10")}
+            >
+              {row.asset} on {row.chain}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <input value={usd} onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="0" aria-label={laneAsset === "SOL" && fieldCard(id) ? "SOL" : "Amount"} className="mt-3 w-full bg-transparent font-mono text-5xl tabular-nums outline-none" />
       <div className="mt-2 flex gap-2">
         {["10", "25", "50"].map((n) => (
           <button key={n} type="button" onClick={() => setUsd(n)} className={cn("min-h-9 flex-1 rounded-full text-xs font-semibold", usd === n ? "bg-white text-black" : "border border-white/10 text-muted")}>${n}</button>
@@ -250,10 +319,12 @@ export function CardFund({ owner }: { owner: string }) {
           <button type="button" onClick={() => setUsd(String(Math.round((wallet.w.balances.USD || 0) * 100) / 100))} className="min-h-9 flex-1 rounded-full border border-white/10 text-xs font-semibold text-muted">Book</button>
         ) : null}
       </div>
+      {liveQuote ? <p className="mt-2 text-sm text-white/70">{liveQuote.ok ? `${liveQuote.feeLine} ${liveQuote.warning}` : liveQuote.error}</p> : fieldCard(id)?.closed ? <p className="mt-2 text-sm text-white/55">{fieldCard(id)?.closed}</p> : null}
+      {fieldCard(id) && lane !== "solana" ? <p className="mt-2 text-sm text-white/45">{bridgeMove("solana", lane).line} This button does not bridge. It sends USDC that is already on {lane}.</p> : null}
       {id === "stable" && out ? <p className="mt-2 font-mono text-sm text-muted">About {out}</p> : null}
       {id === "stable" ? null : id === "phantom" ? null : (
         <>
-          {CARD_BOOK[id] && CARD_BOOK[id].assets.length > 1 ? (
+          {fieldCard(id)?.lanes.length ? null : CARD_BOOK[id] && CARD_BOOK[id].assets.length > 1 ? (
             <label className="mt-3 block text-xs text-muted">
               Asset
               <select value={asset} onChange={(e) => setAsset(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-white/10 bg-black px-3 text-[15px] text-white">
@@ -263,7 +334,7 @@ export function CardFund({ owner }: { owner: string }) {
               </select>
             </label>
           ) : null}
-          <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder={to ? "Saved Solana address" : "Paste the address that app shows"} spellCheck={false} className="mt-2 min-h-11 w-full rounded-xl border border-white/10 bg-black/30 px-3 font-mono text-xs" />
+          <input value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder={fieldCard(id) && lane !== "solana" ? "Paste the 0x address that app shows" : to ? "Saved address" : "Paste the address that app shows"} spellCheck={false} className="mt-2 min-h-11 w-full rounded-xl border border-white/10 bg-black/30 px-3 font-mono text-xs" />
           <p className="mt-2 text-xs text-muted">The asset above is the only one this button will send. Up to {CARD_BOOK[id]?.assets.find((row) => row.symbol === asset)?.cap ?? ""} {asset}.</p>
         </>
       )}

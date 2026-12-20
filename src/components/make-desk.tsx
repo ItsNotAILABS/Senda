@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { KINDS, listListings, saveListing, type Listing, type MakeKind } from "@/lib/make-board";
 import { MoneyBar } from "@/components/money-bar";
+import { openStore, storeHref } from "@/lib/open-store";
 import { payToken, payUsdc } from "@/lib/solana-pay";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
@@ -44,11 +45,11 @@ export function MakeDesk({ view = "all" }: { view?: "all" | "board" | "post" }) 
       <section className={`grid gap-6 ${view === "all" ? "xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]" : ""}`}>
         {view === "post" ? null : (
         <div>
-          <h1 className="max-w-3xl font-display text-4xl leading-[1.02] font-medium tracking-[-0.03em] xl:text-6xl">
-            Make something a person will pay for.
+          <h1 className="max-w-3xl font-display text-3xl leading-[1.05] tracking-[-0.03em]">
+            A listing still lives on this phone until it has a link.
           </h1>
-          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-white/55">
-            A job. Software. A service. Hardware. A robot. Or what a teacher’s class is missing. Phantom signs. The whole amount, in the token you pick, goes to the address on the listing. Contracts for this account sit on this tab.
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/55">
+            Post it, then give that one listing its own store. The next listing gets a different link.
           </p>
           <div className="mt-4 flex gap-2">
             {PAYS.map((row) => (
@@ -115,6 +116,25 @@ export function MakeDesk({ view = "all" }: { view?: "all" | "board" | "post" }) 
                 <h2 className="mt-2 font-display text-2xl tracking-tight">{row.title}</h2>
                 <p className="mt-2 flex-1 text-sm text-white/55">{row.detail || meta?.line}</p>
                 <p className="mt-4 font-mono text-3xl tabular-nums">${row.usd}</p>
+                <button
+                  type="button"
+                  disabled={busy === `link-${row.id}`}
+                  onClick={() => {
+                    setBusy(`link-${row.id}`);
+                    const kind = row.kind === "hardware" || row.kind === "robotics" ? "item" : row.kind === "teaching" ? "service" : row.kind === "job" ? "job" : row.kind === "software" ? "software" : "service";
+                    void openStore({ name: row.title, lines: [{ sku: "p1", kind, usd: row.usd, title: row.detail || row.title }] })
+                      .then((signature) => {
+                        const href = storeHref(signature);
+                        toast.success("This listing has its own store link.");
+                        window.open(href, "_blank", "noopener");
+                      })
+                      .catch((error) => toast.error(error instanceof Error ? error.message : "The link was not signed."))
+                      .finally(() => setBusy(null));
+                  }}
+                  className="mt-4 min-h-11 rounded-full border border-white/15 px-4 text-sm font-semibold disabled:opacity-40"
+                >
+                  Its own link
+                </button>
                 <p className="mt-1 truncate font-mono text-[11px] text-white/35">{row.payTo}</p>
                 <button
                   type="button"

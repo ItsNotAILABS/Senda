@@ -41,7 +41,8 @@ import { connectPhantom, PRESTOCK_MINTS } from "@/lib/phantom";
 import { getPreRoutes, runPrestock, type PreRoute } from "@/lib/prestock";
 import { formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useHouse } from "@/lib/use-house";
-import { jupTape, searchTape, type TapeRow } from "@/lib/world-book";
+import { searchTape, type TapeRow } from "@/lib/world-book";
+import { tapeNow, watchTape } from "@/lib/live-tape";
 import { chainFor, type OptContract, type OptTenor } from "@/lib/option-chain";
 import { cn } from "@/lib/utils";
 
@@ -106,7 +107,7 @@ export function TradePit({ initial }: { initial?: string }) {
   const [tenor, setTenor] = useState<OptTenor>("1d");
   const [busy, setBusy] = useState(false);
   const [routes, setRoutes] = useState<PreRoute[]>([]);
-  const [tape, setTape] = useState<TapeRow[]>([]);
+  const [tape, setTape] = useState<TapeRow[]>(() => tapeNow());
   const [chartId, setChartId] = useState("");
   const [chartQ, setChartQ] = useState("");
   const [chartCap, setChartCap] = useState(40);
@@ -117,9 +118,8 @@ export function TradePit({ initial }: { initial?: string }) {
     getPreRoutes()
       .then(setRoutes)
       .catch(() => undefined);
-    jupTape()
-      .then(setTape)
-      .catch(() => undefined);
+    const stop = watchTape(setTape);
+    return () => stop();
   }, []);
 
   async function buyOpt(c: OptContract) {
@@ -179,7 +179,7 @@ export function TradePit({ initial }: { initial?: string }) {
         ) : null}
         {desk === "news" ? <DeskNews /> : null}
         {desk === "kalshi" ? <KalshiTape /> : null}
-        {desk === "poly" ? <div className="px-3 py-3"><PolyTape /></div> : null}
+        {desk === "poly" ? <PolyTape /> : null}
         {desk === "cards" ? <SpotPage scope="coins" /> : null}
         {desk === "world" ? <WorldDesk key="fx" start="fx" /> : null}
         {desk === "comms" ? <CommodityBook /> : null}

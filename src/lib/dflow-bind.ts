@@ -1,10 +1,12 @@
 /** The bytes about to be signed have to be this quote. A stale "DFlow is better" flag is not enough. */
 
-import "@/lib/buffer-polyfill";
+import { installSendBuffer } from "@/lib/buffer-polyfill";
 import { AddressLookupTableAccount, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
 const SOL = "So11111111111111111111111111111111111111112";
+
+installSendBuffer();
 
 const PROGRAMS = new Set([
   "11111111111111111111111111111111",

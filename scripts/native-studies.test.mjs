@@ -1,0 +1,7 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {studies,mergeHistory} from '../src/lib/native-studies.mjs';
+const b=(i,c=5)=>({t:60*i,o:c,h:c,l:c,c});
+test('constant market studies and no open candle leakage',()=>{const r=studies(Array.from({length:8},(_,i)=>b(i)),60,3,420);assert.equal(r.sma.length,5);assert.equal(r.ema.at(-1).value,5);assert.equal(r.atr.at(-1).value,0);assert.equal(r.rsi.at(-1).value,50);assert.equal(r.upper.at(-1).value,5);assert.equal(r.sma.at(-1).time,360);});
+test('gap resets all rolling and recursive state',()=>{const r=studies([b(1,1),b(2,2),b(3,3),b(9,9),b(10,10),b(11,11),b(12,12)],60,3,900);assert.deepEqual(r.sma.map(x=>x.time),[180,660,720]);assert.equal(r.ema[1].value,10);assert.equal(r.rsi.length,1);assert.equal(r.rsi[0].value,100);});
+test('ATR includes previous close and rejects out-of-order bars',()=>{const r=studies([b(1,1),b(2,4),b(3,4)],60,2,300);assert.equal(r.atr[0].value,1.5);assert.equal(r.atr[1].value,.75);assert.throws(()=>studies([b(2),b(1)],60,2,300));});
+test('history keeps corrected latest observations and bounded recent history',()=>{assert.deepEqual(mergeHistory([b(1),b(2),b(3)],[b(2,9),b(4)],3).map(x=>[x.t,x.c]),[[120,9],[180,5],[240,5]]);});
+test('5500 candle workload is finite and preserves causal timestamps',()=>{const a=Array.from({length:5500},(_,i)=>b(i,10+i/1000)),r=studies(a,60,20,5500*60);assert.equal(r.sma.length,5481);assert.ok(r.ema.every(x=>Number.isFinite(x.value)));assert.equal(r.rsi.at(-1).value,100);});

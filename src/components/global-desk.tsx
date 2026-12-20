@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { LanguageSwitch } from "@/components/language-switch";
-import { EsimDesk } from "@/components/esim-desk";
 import { CCTP_DEST, burnUsdc } from "@/lib/cctp-send";
 import { useLang } from "@/lib/i18n";
 import {
@@ -168,7 +168,14 @@ export function GlobalDesk() {
         </ul>
       </section>
 
-      <EsimDesk />
+      <Link to="/esim" className="flex items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-[#101210] p-4">
+        <span>
+          <span className="text-[11px] tracking-[0.16em] text-[#c6a36a] uppercase">eSIM</span>
+          <span className="mt-1 block text-lg font-semibold">Travel data is its own tab</span>
+          <span className="mt-1 block text-sm text-white/50">Install a line, refresh it, add data. Not mixed in with the rails.</span>
+        </span>
+        <span className="text-[#d6ff4a]">→</span>
+      </Link>
 
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
         <div className="flex items-center justify-between gap-2">

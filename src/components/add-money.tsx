@@ -14,25 +14,31 @@ import {
 } from "lucide-react";
 import { formatMoney, formatPan, sendaDeposit, type FundSource, type PayMethod } from "@/lib/wallet";
 import { sealFunding } from "@/lib/card-mask";
+import { liveSolAddress } from "@/lib/phantom";
+import { robinhoodBuyingPowerUrl } from "@/lib/robinhood";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
-type Step = "list" | "card" | "bank" | "amount" | "ach" | "cash" | "mask" | "app";
+type Step = "list" | "card" | "bank" | "amount" | "ach" | "cash" | "mask" | "app" | "receive";
 type AppRail = "cashapp" | "chime" | "venmo";
 
-const WAYS: { id: Step | "apple" | "usdc" | "sol"; title: string; blurb: string; icon: typeof CreditCard; app?: AppRail }[] = [
-  { id: "mask", title: "One-time encrypted card", blurb: "We keep the last four. The number is sealed and dropped.", icon: CreditCard },
-  { id: "app", app: "cashapp", title: "Cash App", blurb: "Your $cashtag only. Send to your Senda tag.", icon: Smartphone },
-  { id: "app", app: "chime", title: "Chime", blurb: "Email or $Cashtag only. Send to your Senda tag.", icon: Smartphone },
-  { id: "app", app: "venmo", title: "Venmo", blurb: "Your @handle only. Pay your Senda tag.", icon: Smartphone },
-  { id: "apple", title: "Apple Pay", blurb: "Usually arrives instantly", icon: Smartphone },
-  { id: "card", title: "Debit card", blurb: "Saved for later. Not one-time.", icon: CreditCard },
-  { id: "cash", title: "Deposit cash", blurb: "At a deposit point near you", icon: Banknote },
-  { id: "ach", title: "Regular bank transfer", blurb: "Send to your Senda account", icon: ArrowLeftRight },
-  { id: "ach", title: "Direct deposit", blurb: "Give payroll these details", icon: ClipboardList },
-  { id: "bank", title: "Connect a bank account", blurb: "Routing and account you type in", icon: Landmark },
-  { id: "usdc", title: "USDC on Solana", blurb: "From Phantom", icon: Wallet },
-  { id: "sol", title: "SOL", blurb: "Sell SOL into USD cash", icon: Wallet },
+const INTO: { id: Step | "apple" | "robinhood"; title: string; blurb: string; icon: typeof CreditCard; asset?: "USDC" | "SOL" }[] = [
+  { id: "receive", asset: "USDC", title: "USDC on Solana", blurb: "The address that signs. Copy it. Send on Solana only.", icon: Wallet },
+  { id: "receive", asset: "SOL", title: "SOL", blurb: "Same address. Native SOL, not a token from another chain.", icon: Wallet },
+  { id: "apple", title: "Apple Pay", blurb: "Opens card checkout. The charge is not USDC until it arrives.", icon: Smartphone },
+  { id: "card", title: "Debit card", blurb: "Opens card checkout. Saved for later is the pocket, not this.", icon: CreditCard },
+  { id: "robinhood", title: "Robinhood", blurb: "Buys USDC on Solana into the address that signs.", icon: Wallet },
+];
+
+const PHONE: { id: Step | "apple" | "usdc" | "sol"; title: string; blurb: string; icon: typeof CreditCard; app?: AppRail }[] = [
+  { id: "mask", title: "One-time encrypted card", blurb: "Phone pocket. Last four kept. The number is dropped.", icon: CreditCard },
+  { id: "app", app: "cashapp", title: "Cash App", blurb: "Your $cashtag only. This does not fill the trading wallet.", icon: Smartphone },
+  { id: "app", app: "chime", title: "Chime", blurb: "Email or $Cashtag only. Phone pocket.", icon: Smartphone },
+  { id: "app", app: "venmo", title: "Venmo", blurb: "Your @handle only. Phone pocket.", icon: Smartphone },
+  { id: "cash", title: "Deposit cash", blurb: "A note for a cash drop. Not a deposit point yet.", icon: Banknote },
+  { id: "ach", title: "Regular bank transfer", blurb: "Senda details on this phone. Not your bank.", icon: ArrowLeftRight },
+  { id: "ach", title: "Direct deposit", blurb: "Same details, for payroll. Not a live account.", icon: ClipboardList },
+  { id: "bank", title: "Connect a bank account", blurb: "Routing and account you type in. Stored here only.", icon: Landmark },
 ];
 
 export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
@@ -41,6 +47,7 @@ export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
   const [source, setSource] = useState<FundSource>("card");
   const [app, setApp] = useState<AppRail>("cashapp");
   const [maskedToken, setMaskedToken] = useState<string | null>(null);
+  const [asset, setAsset] = useState<"USDC" | "SOL">("USDC");
   const [raw, setRaw] = useState("250");
   const amount = Number(raw) || 0;
 
@@ -93,6 +100,8 @@ export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
                         ? "Your Senda account"
                         : step === "cash"
                           ? "Cash deposit"
+                        : step === "receive"
+                          ? asset
                           : "Amount"}
           </h1>
           <span className="size-11" />
@@ -126,21 +135,43 @@ export function AddMoneyScreen({ onClose }: { onClose: () => void }) {
                             : "card";
                 toAmount(src);
               }}
-              onWay={(id, rail) => {
-                if (id === "apple") {
-                  w.addApple();
-                  toAmount("apple");
-                } else if (id === "usdc") {
-                  w.addUsdc();
-                  toAmount("usdc");
-                } else if (id === "sol") toAmount("sol");
-                else if (id === "app" && rail) {
+              onWay={(id, rail, nextAsset) => {
+                const owner = liveSolAddress() || w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
+                if (id === "receive" && nextAsset) {
+                  setAsset(nextAsset);
+                  setStep("receive");
+                  return;
+                }
+                if (id === "robinhood") {
+                  if (!owner) {
+                    toast.error("Connect the wallet that should receive the USDC.");
+                    return;
+                  }
+                  window.location.assign(robinhoodBuyingPowerUrl({ wallet: owner, usd: Math.max(1, amount || 25), origin: window.location.origin }));
+                  return;
+                }
+                if (id === "apple" || id === "card") {
+                  void fetch("/api/fund-checkout", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ usd: Math.max(1, amount || 25), method: id === "apple" ? "apple" : "debit", receive: "USDC", wallet: owner }),
+                  })
+                    .then(async (res) => {
+                      const json = (await res.json()) as { url?: string; error?: string };
+                      if (!res.ok || !json.url) throw new Error(json.error || "The card page did not open.");
+                      window.location.assign(json.url);
+                    })
+                    .catch((error) => toast.error(error instanceof Error ? error.message : "The card page did not open."));
+                  return;
+                }
+                if (id === "app" && rail) {
                   setApp(rail);
                   setStep("app");
                 } else if (id === "card" || id === "bank" || id === "ach" || id === "cash" || id === "mask") setStep(id);
               }}
             />
           ) : null}
+          {step === "receive" ? <Receive asset={asset} /> : null}
           {step === "mask" ? (
             <MaskForm
               onSave={async (pan, exp, cvv, name) => {
@@ -219,7 +250,7 @@ function List({
 }: {
   methods: PayMethod[];
   onSaved: (m: PayMethod) => void;
-  onWay: (id: (typeof WAYS)[number]["id"], app?: AppRail) => void;
+  onWay: (id: string, app?: AppRail, asset?: "USDC" | "SOL") => void;
   onPaper: () => void;
 }) {
   return (
@@ -227,15 +258,15 @@ function List({
       <button
         type="button"
         onClick={onPaper}
-        className="min-h-16 rounded-2xl bg-accent px-4 py-3 text-left text-accent-fg"
+        className="gloss-yellow min-h-16 rounded-full px-4 py-3 text-left"
       >
         <span className="block text-sm font-semibold">Paper $250</span>
-        <span className="block text-xs opacity-80">One tap. Not a bank. Use the book now.</span>
+        <span className="block text-xs opacity-80">Phone pocket only. It does not move the trading wallet.</span>
       </button>
       {methods.length > 0 ? (
         <div>
           <p className="mb-2 px-1 text-xs font-medium tracking-wide text-subtle uppercase">Yours</p>
-          <ul className="overflow-hidden rounded-2xl bg-elevated">
+          <ul className="glass-dark overflow-hidden rounded-[22px]">
             {methods.map((m, i) => (
               <li key={m.id} className={cn(i > 0 && "border-t border-border")}>
                 <button
@@ -266,17 +297,13 @@ function List({
       ) : null}
 
       <div>
-        <p className="mb-2 px-1 text-xs font-medium tracking-wide text-subtle uppercase">Ways to add</p>
-        <ul className="overflow-hidden rounded-2xl bg-elevated">
-          {WAYS.map((m, i) => {
+        <p className="mb-2 px-1 text-xs font-medium tracking-wide text-subtle uppercase">Into this wallet</p>
+        <ul className="glass-dark overflow-hidden rounded-[22px]">
+          {INTO.map((m, i) => {
             const Icon = m.icon;
             return (
               <li key={`${m.title}-${i}`} className={cn(i > 0 && "border-t border-border")}>
-                <button
-                  type="button"
-                  onClick={() => onWay(m.id, m.app)}
-                  className="flex min-h-16 w-full items-center gap-3 px-4 text-left"
-                >
+                <button type="button" onClick={() => onWay(m.id, undefined, m.asset)} className="flex min-h-16 w-full items-center gap-3 px-4 text-left">
                   <span className="grid size-10 place-items-center rounded-full bg-bg">
                     <Icon className="size-4" strokeWidth={1.75} />
                   </span>
@@ -290,6 +317,61 @@ function List({
           })}
         </ul>
       </div>
+
+      <div>
+        <p className="mb-2 px-1 text-xs font-medium tracking-wide text-subtle uppercase">On this phone</p>
+        <ul className="glass-dark overflow-hidden rounded-[22px]">
+          {PHONE.map((m, i) => {
+            const Icon = m.icon;
+            return (
+              <li key={`${m.title}-${i}`} className={cn(i > 0 && "border-t border-border")}>
+                <button type="button" onClick={() => onWay(m.id, m.app)} className="flex min-h-16 w-full items-center gap-3 px-4 text-left">
+                  <span className="grid size-10 place-items-center rounded-full bg-bg">
+                    <Icon className="size-4" strokeWidth={1.75} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{m.title}</span>
+                    <span className="block text-xs text-muted">{m.blurb}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function Receive({ asset }: { asset: "USDC" | "SOL" }) {
+  const w = useWallet();
+  const owner = liveSolAddress() || w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted">
+        {asset === "USDC"
+          ? "Send USDC on Solana to the account that signs. Senda does not take the key. It shows when the chain sees it."
+          : "Send native SOL to the same account. A token from another chain will not arrive here."}
+      </p>
+      {owner ? (
+        <>
+          <p className="break-all rounded-2xl bg-elevated px-4 py-4 text-center font-mono text-sm">{owner}</p>
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard.writeText(owner).then(
+                () => toast.success("Address copied. Solana only."),
+                () => toast.error("Could not copy. Select the address."),
+              );
+            }}
+            className="min-h-12 rounded-full bg-fg text-base font-semibold text-bg"
+          >
+            Copy address
+          </button>
+        </>
+      ) : (
+        <p className="text-sm text-muted">Connect the wallet that should receive it. Until then there is no address to copy.</p>
+      )}
     </div>
   );
 }

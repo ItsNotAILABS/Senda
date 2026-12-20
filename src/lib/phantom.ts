@@ -1,14 +1,15 @@
-import { activeSolProvider } from "@/lib/wallets";
+import { activeSolProvider, chosenAccount, injectedSeat, leadMobile, leadName, leadWallet, liveSeats } from "@/lib/wallets";
 import { insideWalletApp, isPhoneBrowser, mobileSession, startMobileConnect, startMobileSign, type SignJob } from "@/lib/mobile-wallet";
 import { sealOpen, unlockSeal } from "@/lib/seal";
+import { askNode, nodeHost } from "@/lib/solana-nodes";
 import { PublicKey } from "@solana/web3.js";
-import { firstSignatureFromWire } from "@/lib/spl-instructions.mjs";
-import { markNotBroadcast, type PreparedSignature } from "@/lib/journaled-send.mjs";
 
 type Pub = { toString: () => string };
 
 export type PhantomProvider = {
   isPhantom?: boolean;
+  isSolflare?: boolean;
+  isBackpack?: boolean;
   publicKey?: Pub;
   connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey?: Pub }>;
   signAndSendTransaction?: (
@@ -20,15 +21,24 @@ export type PhantomProvider = {
 
 export function phantomProvider(): PhantomProvider | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { phantom?: { solana?: PhantomProvider }; solana?: PhantomProvider };
-  const p = w.phantom?.solana ?? w.solana;
-  if (!p?.connect) return null;
-  return p;
+  const w = window as unknown as {
+    phantom?: { solana?: PhantomProvider };
+    solflare?: { connect?: unknown };
+    solana?: PhantomProvider;
+  };
+  const branded = w.phantom?.solana;
+  if (branded?.connect && !branded.isSolflare) return branded;
+  const sol = w.solana;
+  if (!sol?.connect || sol.isSolflare) return null;
+  if (typeof navigator !== "undefined" && /Solflare/i.test(navigator.userAgent)) return null;
+  if (sol.isPhantom === false) return null;
+  return sol;
 }
 
-/** Phantom injects late inside its own browser. Wait for it instead of opening another link. */
+/** Phantom injects late inside its own browser. Wait for the lead. Do not open the next wallet. */
 export function waitForInjected(ms = 2500): Promise<PhantomProvider | null> {
-  const now = (activeSolProvider() as PhantomProvider | null) ?? phantomProvider();
+  const fallback = () => (leadWallet() === "phantom" ? phantomProvider() : null);
+  const now = (activeSolProvider() as PhantomProvider | null) ?? fallback();
   if (now?.connect) return Promise.resolve(now);
   if (typeof window === "undefined") return Promise.resolve(null);
   return new Promise((resolve) => {
@@ -39,11 +49,11 @@ export function waitForInjected(ms = 2500): Promise<PhantomProvider | null> {
       window.removeEventListener("phantom#initialized", onReady);
       resolve(p);
     };
-    const onReady = () => finish((activeSolProvider() as PhantomProvider | null) ?? phantomProvider());
+    const onReady = () => finish((activeSolProvider() as PhantomProvider | null) ?? fallback());
     window.addEventListener("phantom#initialized", onReady);
     const started = Date.now();
     const tick = () => {
-      const p = (activeSolProvider() as PhantomProvider | null) ?? phantomProvider();
+      const p = (activeSolProvider() as PhantomProvider | null) ?? fallback();
       if (p?.connect) {
         finish(p);
         return;
@@ -58,28 +68,38 @@ export function waitForInjected(ms = 2500): Promise<PhantomProvider | null> {
   });
 }
 
-export async function connectPhantom(): Promise<string> {
-  const injected = await waitForInjected(insideWalletApp() ? 4000 : 400);
+export async function connectPhantom(opts?: { onlyIfTrusted?: boolean }): Promise<string> {
+  const lead = leadWallet();
+  const mobile = leadMobile();
+  const live = (activeSolProvider() as PhantomProvider | null) ?? (lead === "phantom" ? phantomProvider() : null);
+  if (!live?.connect && isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) {
+    if (!mobile) throw new Error(`${lead} is not in this browser. Nothing else was opened.`);
+    startMobileConnect(mobile);
+    return new Promise(() => {});
+  }
+  const injected = live?.connect ? live : await waitForInjected(insideWalletApp() ? 4000 : 400);
   if (injected?.connect) {
-    const res = await injected.connect();
+    const res = await injected.connect(opts?.onlyIfTrusted ? { onlyIfTrusted: true } : undefined);
     const addr = res?.publicKey?.toString() || injected.publicKey?.toString();
     if (!addr) throw new Error("The wallet returned no account.");
-    if (!sealOpen()) await unlockSeal(addr);
+    rememberPhantom(addr);
+    if (!sealOpen()) void unlockSeal(addr).catch(() => undefined);
     return addr;
   }
   const known = mobileSession();
   if (known && !insideWalletApp()) {
-    if (!sealOpen()) await unlockSeal(known.publicKey);
+    if (!sealOpen()) void unlockSeal(known.publicKey).catch(() => undefined);
     return known.publicKey;
   }
   if (isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) {
-    startMobileConnect("phantom");
+    if (!mobile) throw new Error(`${lead} is not in this browser. Nothing else was opened.`);
+    startMobileConnect(mobile);
     return new Promise(() => {});
   }
   throw new Error(
     insideWalletApp()
       ? "Phantom is open, but this page cannot see the wallet yet. Tap Connect Phantom."
-      : "No Solana wallet in this browser. On a phone, Phantom or Solflare opens to approve.",
+      : "No Solana wallet in this browser. On a phone, Phantom opens to approve.",
   );
 }
 
@@ -103,25 +123,79 @@ async function providerOrThrow(): Promise<PhantomProvider | null> {
   if (isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) return null;
   throw new Error(
     insideWalletApp()
-      ? "Phantom is open. Tap Connect Phantom, then buy again. This page signs here."
-      : "Connect a Solana wallet. On a phone, Phantom or Solflare opens to sign.",
+      ? "Phantom is open. Tap again. This page signs here."
+      : "Connect a Solana wallet. On a phone, Phantom opens to sign.",
   );
 }
 
 export function liveSolAddress(): string {
   try {
-    return phantomProvider()?.publicKey?.toString() || "";
+    const seated = injectedSeat();
+    if (seated?.address) return seated.address;
+    return activeSolProvider()?.publicKey?.toString() || phantomProvider()?.publicKey?.toString() || "";
   } catch {
     return "";
   }
 }
 
-export function pickOwner(links: Array<{ kind?: string; address?: string }>): string {
+const ACCOUNT = "senda.phantom.account";
+const BOOK = "senda.phantom.book.v1";
+
+export function phantomAccounts(): string[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOOK) || "[]") as unknown;
+    const rows = Array.isArray(raw) ? raw.filter((row): row is string => typeof row === "string" && row.length >= 32).slice(0, 24) : [];
+    if (rows.length) return rows;
+    const one = localStorage.getItem(ACCOUNT) || "";
+    return one.length >= 32 ? [one] : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberedPhantom(): string {
+  if (typeof localStorage === "undefined") return "";
+  try {
+    return localStorage.getItem(ACCOUNT) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function rememberPhantom(addr: string) {
+  if (!addr || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(ACCOUNT, addr);
+    const book = phantomAccounts();
+    if (!book.includes(addr)) localStorage.setItem(BOOK, JSON.stringify([...book, addr].slice(0, 24)));
+  } catch {
+    /* the address still shows for this visit */
+  }
+}
+
+export function pickOwner(links: Array<{ kind?: string; label?: string; address?: string }>): string {
+  const seated = injectedSeat();
+  if (seated?.address) return seated.address;
+  if (seated && seated.id !== "phantom") {
+    return links.find((l) => l.label === seated.name && l.address)?.address || "";
+  }
+  const known = new Set<string>();
+  for (const row of links) if (row.address) known.add(row.address);
   const live = liveSolAddress();
+  if (live) known.add(live);
+  for (const row of liveSeats()) known.add(row.address);
+  const remembered = rememberedPhantom();
+  if (remembered) known.add(remembered);
+  const chosen = chosenAccount();
+  if (chosen && known.has(chosen)) return chosen;
   if (live) return live;
+  const named = links.find((l) => l.label === leadName() && l.address);
+  if (named?.address) return named.address;
   return (
     links.find((l) => l.kind === "phantom" && l.address)?.address ||
     links.find((l) => l.kind === "solana" && l.address)?.address ||
+    remembered ||
     ""
   );
 }
@@ -167,59 +241,32 @@ export async function sendPartial(tx: { serialize: () => Uint8Array }): Promise<
   return broadcastSigned(signed);
 }
 
-/** Legacy USDC transfer. The phone opens the wallet app when there is no extension. */
-export async function signAndBroadcast(tx: { serialize: (...args: never[]) => Uint8Array }): Promise<string> {
+/** A send cover already signed as fee payer. The wallet adds the USDC signature and does not pay SOL. */
+export async function signCovered(b64: string): Promise<string> {
+  const { Buffer } = await import("buffer");
+  if (!globalThis.Buffer) globalThis.Buffer = Buffer;
+  const { Transaction } = await import("@solana/web3.js");
+  const tx = Transaction.from(Buffer.from(b64, "base64"));
   const p = await providerOrThrow();
   if (!p) return phoneSign(tx, { kind: "broadcast", note: "USDC" });
-  if (p.signTransaction) {
-    const signed = await p.signTransaction(tx);
-    return broadcastSigned(signed);
-  }
-  const out = await p.signAndSendTransaction!(tx);
-  const sig = out.signature;
-  if (typeof sig === "string") return sig;
-  return bytesToBase58(sig);
+  if (!p.signTransaction) throw new Error("This wallet cannot add a signature. Nothing was sent.");
+  const signed = await p.signTransaction(tx);
+  return broadcastSigned(signed);
 }
 
-/**
- * Sign without broadcasting when the wallet allows it, so the caller can journal the exact
- * transaction signature before it reaches the network. Wallets that only expose
- * signAndSendTransaction (and the phone deep link) broadcast themselves: mode "sent".
- * Errors raised before anything was sent carry notBroadcast=true.
- */
-export async function signForJournal(tx: { serialize: (...args: never[]) => Uint8Array }): Promise<PreparedSignature> {
-  let p: PhantomProvider | null;
-  try {
-    p = await providerOrThrow();
-  } catch (e) {
-    throw markNotBroadcast(e);
+/** USDC leaves the connected wallet. A laptop pops Phantom's confirm. A phone opens the Phantom app. The order stays on Senda. */
+export async function signAndBroadcast(tx: { serialize: (...args: never[]) => Uint8Array }, note = "USDC"): Promise<string> {
+  const p = await providerOrThrow();
+  if (!p) return phoneSign(tx, { kind: "broadcast", note });
+  if (p.signAndSendTransaction) {
+    const out = await p.signAndSendTransaction(tx);
+    const sig = out.signature;
+    if (typeof sig === "string") return sig;
+    return bytesToBase58(sig);
   }
-  if (!p) return { mode: "sent", signature: await phoneSign(tx, { kind: "broadcast", note: "USDC" }) };
-  if (p.signTransaction) {
-    let raw: Uint8Array;
-    try {
-      const signed = await p.signTransaction(tx);
-      raw = signed.serialize();
-    } catch (e) {
-      throw markNotBroadcast(e);
-    }
-    return { mode: "signed", raw, signature: firstSignatureFromWire(raw) };
-  }
-  const out = await p.signAndSendTransaction!(tx);
-  const sig = out.signature;
-  return { mode: "sent", signature: typeof sig === "string" ? sig : bytesToBase58(sig) };
-}
-
-/** Simulate already-signed wire bytes. Throws when the chain would reject them. */
-export async function simulateSignedRaw(raw: Uint8Array): Promise<void> {
-  await simulateFirst({ serialize: () => raw });
-}
-
-/** Broadcast already-signed wire bytes once. Returns the RPC's signature. */
-export async function sendSignedRaw(raw: Uint8Array): Promise<string> {
-  const body = await rpc("sendTransaction", [bytesToBase64(raw), { encoding: "base64", skipPreflight: true, maxRetries: 5 }]);
-  if (typeof body !== "string") throw new Error("RPC did not return a signature.");
-  return body;
+  if (!p.signTransaction) throw new Error("This wallet cannot send a transaction.");
+  const signed = await p.signTransaction(tx);
+  return broadcastSigned(signed);
 }
 
 /** Simulate and submit a transaction that is already signed. Does not ask the wallet again. */
@@ -231,15 +278,32 @@ export async function broadcastSigned(tx: { serialize: () => Uint8Array }): Prom
   return body;
 }
 
-async function simulateFirst(tx: { serialize: () => Uint8Array }): Promise<void> {
-  const raw = bytesToBase64(tx.serialize());
-  const result = (await rpc("simulateTransaction", [
-    raw,
-    { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" },
-  ])) as { value?: { err?: unknown; logs?: string[] } };
-  if (result?.value?.err) {
-    const logs = (result.value.logs ?? []).filter((l) => /error|failed|insufficient/i.test(l)).slice(-2).join(" ");
-    throw new Error(logs || "The chain rejected this before your wallet was asked to sign.");
+async function simulateFirst(tx: { serialize: (...args: never[]) => Uint8Array }): Promise<void> {
+  let raw = "";
+  try {
+    const serialize = tx.serialize as (config?: { requireAllSignatures?: boolean; verifySignatures?: boolean }) => Uint8Array;
+    let bytes: Uint8Array;
+    try {
+      bytes = serialize({ requireAllSignatures: false, verifySignatures: false });
+    } catch {
+      bytes = tx.serialize();
+    }
+    raw = bytesToBase64(bytes);
+  } catch {
+    return;
+  }
+  try {
+    const result = (await rpc("simulateTransaction", [
+      raw,
+      { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" },
+    ])) as { value?: { err?: unknown; logs?: string[] } };
+    if (result?.value?.err) {
+      const logs = (result.value.logs ?? []).slice(-3).join(" ");
+      const why = logs || JSON.stringify(result.value.err);
+      throw new Error(why.slice(0, 240) || "The chain rejected this before it was sent.");
+    }
+  } catch (err) {
+    if (err instanceof Error && /rejected|error|failed|insufficient/i.test(err.message)) throw err;
   }
 }
 
@@ -272,28 +336,47 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
+let via = "not asked yet";
 
-export async function rpc(method: string, params: unknown[]): Promise<unknown> {
-  let last = "RPC failed";
-  for (const url of RPCS) {
-    try {
-      const r = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
-      if (j.error) {
-        last = j.error.message || last;
-        continue;
+/** The node that answered the last read. The next direct call starts there. */
+export function rpcVia(): string {
+  return via;
+}
+
+function asLamports(result: unknown): number {
+  if (typeof result === "number" && Number.isFinite(result)) return result;
+  if (typeof result === "string" && Number.isFinite(Number(result))) return Number(result);
+  if (result && typeof result === "object" && "value" in result) return asLamports((result as { value: unknown }).value);
+  return 0;
+}
+
+export async function rpc(method: string, params: unknown[], full = false): Promise<unknown> {
+  try {
+    const same = await fetch("/api/chain", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(full ? { "x-senda-full": "1" } : {}),
+      },
+      body: JSON.stringify({ method, params }),
+    });
+    if (same.ok) {
+      const body = (await same.json()) as { result?: unknown; error?: string; via?: string };
+      if (!body.error) {
+        if (body.via) via = body.via;
+        return body.result ?? null;
       }
-      return j.result;
-    } catch (e) {
-      last = e instanceof Error ? e.message : last;
     }
+  } catch {
+    /* The phone often cannot see a public RPC. The desk route is the first try. */
   }
-  throw new Error(last);
+  try {
+    const row = await askNode(method, params);
+    via = row.via || nodeHost();
+    return row.result;
+  } catch (e) {
+    throw new Error(e instanceof Error ? e.message : "RPC failed");
+  }
 }
 
 export type ChainToken = {
@@ -386,6 +469,15 @@ export async function splHolding(owner: string, mint: string): Promise<{ ui: num
   return { ui, raw: raw.toString(), decimals };
 }
 
+function tokenUi(amount: { uiAmount?: number | null; uiAmountString?: string; amount?: string; decimals?: number } | undefined): number {
+  if (!amount) return 0;
+  if (typeof amount.uiAmount === "number" && amount.uiAmount > 0) return amount.uiAmount;
+  const fromString = Number(amount.uiAmountString || "");
+  if (fromString > 0) return fromString;
+  if (amount.amount && typeof amount.decimals === "number") return Number(amount.amount) / 10 ** amount.decimals;
+  return 0;
+}
+
 async function tokenAccounts(owner: string, programId: string): Promise<ChainToken[]> {
   const result = (await rpc("getTokenAccountsByOwner", [owner, { programId }, { encoding: "jsonParsed" }])) as {
     value?: Array<{ account?: { data?: { parsed?: { info?: { mint?: string; tokenAmount?: { uiAmount?: number; decimals?: number } } } } } }>;
@@ -394,13 +486,14 @@ async function tokenAccounts(owner: string, programId: string): Promise<ChainTok
   for (const row of result?.value ?? []) {
     const info = row.account?.data?.parsed?.info;
     const mint = info?.mint ?? "";
-    const ui = info?.tokenAmount?.uiAmount || 0;
+    const amount = info?.tokenAmount;
+    const ui = tokenUi(amount);
     if (!mint || !(ui > 0)) continue;
     out.push({
       mint,
       symbol: NAMES[mint] || `${mint.slice(0, 4)}…${mint.slice(-4)}`,
       ui,
-      decimals: info?.tokenAmount?.decimals ?? 0,
+      decimals: amount?.decimals ?? 0,
     });
   }
   return out;
@@ -419,7 +512,7 @@ export async function readChain(owner: string): Promise<ChainWallet> {
   const tokens = [...merged.values()].sort((a, b) => Number(b.symbol === "USDC") - Number(a.symbol === "USDC") || b.ui - a.ui);
   const list = Array.isArray(sigs) ? (sigs as Array<{ signature?: string; err?: unknown; blockTime?: number | null }>) : [];
   return {
-    sol: (Number(lamports) || 0) / 1e9,
+    sol: asLamports(lamports) / 1e9,
     tokens,
     txs: list.map((s) => ({
       signature: String(s.signature || ""),
@@ -429,9 +522,9 @@ export async function readChain(owner: string): Promise<ChainWallet> {
   };
 }
 
-/** The same chain read the desks already use. */
-export function chainRpc(method: string, params: unknown[]): Promise<unknown> {
-  return rpc(method, params);
+/** The same chain read the desks already use. Pass full when empty token accounts and rent must not be stripped. */
+export function chainRpc(method: string, params: unknown[], full = false): Promise<unknown> {
+  return rpc(method, params, full);
 }
 
 /** Wait until the chain has seen this signature. Do not send it again while this is running. */
@@ -457,8 +550,15 @@ export async function confirmSig(signature: string): Promise<void> {
 }
 
 export async function requirePhantom(): Promise<PhantomProvider & { signTransaction: (tx: unknown) => Promise<{ serialize: () => Uint8Array }> }> {
-  const signer = phantomProvider() ?? (await waitForInjected(800));
-  if (!signer?.signTransaction) throw new Error("Connect Phantom in this window. It has to sign.");
+  const signer = (activeSolProvider() as PhantomProvider | null) ?? phantomProvider() ?? (await waitForInjected(800));
+  if (!signer?.signTransaction && !signer?.signAndSendTransaction) {
+    const saved = typeof window !== "undefined" && window.matchMedia("(display-mode: standalone)").matches;
+    throw new Error(
+      saved
+        ? "This installed window cannot see the wallet extension. Open Senda in the browser tab, connect there, and sign."
+        : "Connect a Solana wallet in this window. It has to sign.",
+    );
+  }
   return signer as PhantomProvider & { signTransaction: (tx: unknown) => Promise<{ serialize: () => Uint8Array }> };
 }
 

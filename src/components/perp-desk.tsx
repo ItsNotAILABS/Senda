@@ -15,6 +15,7 @@ import {
   type PerpStats,
 } from "@/lib/jup-perps";
 import { spendCap } from "@/lib/spend-cap";
+import { liqRoom } from "@/lib/venue-risk";
 import { cn } from "@/lib/utils";
 
 const LEVS = [2, 5, 10, 20] as const;
@@ -257,10 +258,42 @@ export function PerpDesk() {
 
       <section className="mt-6">
         <h2 className="text-sm font-semibold">Open on Jupiter</h2>
+        <p className="mt-1 text-xs text-muted">Senda watches the liquidation Jupiter already quoted. It does not close the position. You sign the close.</p>
+        {positions.some((p) => {
+          const room = liqRoom(p.mark, p.liq, p.side);
+          return room != null && room < 8;
+        }) ? (
+          <p className="mt-2 rounded-xl border border-[#f23645]/40 bg-[#3a1d22] px-3 py-2 text-sm text-[#ffb4bc]">
+            {positions.filter((p) => {
+              const room = liqRoom(p.mark, p.liq, p.side);
+              return room != null && room < 8;
+            }).map((p) => {
+              const room = liqRoom(p.mark, p.liq, p.side) ?? 0;
+              return `${p.asset} ${p.side} is ${room.toFixed(1)}% from liquidation.`;
+            }).join(" ")} Sign the close if you want it shut. Their keeper fills a signed close. Senda cannot send it.
+          </p>
+        ) : null}
         {positions.length === 0 ? (
           <p className="mt-2 text-sm text-subtle">{owner ? "No open perp on this wallet." : "Connect a wallet to read positions."}</p>
         ) : (
-          <div className="mt-2 overflow-x-auto rounded-2xl border border-white/10">
+          <>
+            <ul className="mt-2 space-y-2 sm:hidden">
+              {positions.map((p) => {
+                const room = liqRoom(p.mark, p.liq, p.side);
+                const near = room != null && room < 8;
+                return (
+                  <li key={p.pubkey} className={cn("rounded-2xl border p-3", near ? "border-[#f23645]/50 bg-[#3a1d22]" : "border-white/10")}>
+                    <p className="font-mono text-sm font-semibold">{p.asset}-PERP · {p.side} {p.leverage.toFixed(1)}×</p>
+                    <p className="mt-1 font-mono text-xs text-subtle">Mark {money(p.mark)} · liq {money(p.liq)} · {room == null ? "—" : `${room.toFixed(1)}% room`}</p>
+                    <p className={cn("font-mono text-xs", p.pnl < 0 ? "text-[#ff8fa0]" : "text-[#3dd68c]")}>{p.pnl >= 0 ? "+" : ""}{p.pnl.toFixed(2)} after fees</p>
+                    <button type="button" disabled={!!busy} onClick={() => void close(p)} className="mt-2 min-h-11 text-sm font-semibold disabled:opacity-40">
+                      {busy === p.pubkey ? "Waiting for the wallet…" : near ? "Sign the close" : "Close"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-2 hidden overflow-x-auto rounded-2xl border border-white/10 sm:block">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="text-[11px] text-subtle uppercase">
                 <tr>
@@ -270,33 +303,40 @@ export function PerpDesk() {
                   <th className="px-2 py-2 text-right font-medium">Entry</th>
                   <th className="px-2 py-2 text-right font-medium">Mark</th>
                   <th className="px-2 py-2 text-right font-medium">Liq</th>
+                  <th className="px-2 py-2 text-right font-medium">Room</th>
                   <th className="px-2 py-2 text-right font-medium">PnL</th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody>
-                {positions.map((p) => (
-                  <tr key={p.pubkey} className="border-t border-white/10">
+                {positions.map((p) => {
+                  const room = liqRoom(p.mark, p.liq, p.side);
+                  const near = room != null && room < 8;
+                  return (
+                  <tr key={p.pubkey} className={cn("border-t border-white/10", near && "bg-[#3a1d22]")}>
                     <td className="px-3 py-2 font-mono text-xs font-semibold">{p.asset}-PERP</td>
                     <td className="px-2 py-2 text-xs">{p.side} {p.leverage.toFixed(1)}×</td>
                     <td className="px-2 py-2 text-right font-mono text-xs">{money(p.sizeUsd)}</td>
                     <td className="px-2 py-2 text-right font-mono text-xs">{money(p.entry)}</td>
                     <td className="px-2 py-2 text-right font-mono text-xs">{money(p.mark)}</td>
                     <td className="px-2 py-2 text-right font-mono text-xs">{money(p.liq)}</td>
+                    <td className={cn("px-2 py-2 text-right font-mono text-xs", near ? "text-[#ffb4bc]" : "text-subtle")}>{room == null ? "—" : `${room.toFixed(1)}%`}</td>
                     <td className={cn("px-2 py-2 text-right font-mono text-xs", p.pnl < 0 ? "text-[#ff8fa0]" : "text-[#3dd68c]")}>
                       {p.pnl >= 0 ? "+" : ""}
                       {p.pnl.toFixed(2)}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <button type="button" disabled={!!busy} onClick={() => void close(p)} className="text-xs text-muted disabled:opacity-40">
-                        {busy === p.pubkey ? "…" : "Close"}
+                        {busy === p.pubkey ? "…" : near ? "Sign the close" : "Close"}
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </section>
     </div>

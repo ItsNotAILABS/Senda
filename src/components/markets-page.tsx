@@ -208,13 +208,13 @@ export function MarketsPage({ initial }: { initial?: string }) {
       </div>
       <NetworkSheet open={sheet} current={net.id} onClose={() => setSheet(false)} onPick={setNetId} />
       {net.id !== "solana" ? <NetBrief net={net} /> : null}
-      <div className="mt-3 flex gap-3 overflow-x-auto">
+      <div className="mt-3 space-y-3">
         {tabGroups.map((group) => (
-          <div key={group.label} className="shrink-0">
+          <div key={group.label}>
             <p className="mb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">{group.label}</p>
-            <div className="flex gap-1">
+            <div className="flex gap-1 overflow-x-auto">
               {group.ids.map((id) => (
-                <button key={id} type="button" onClick={() => setTab(id)} className={tab === id ? "min-h-9 shrink-0 rounded-full bg-white px-3 text-sm font-semibold text-black" : "min-h-9 shrink-0 rounded-full px-3 text-sm text-white/60"}>
+                <button key={id} type="button" onClick={() => setTab(id)} className={tab === id ? "min-h-9 shrink-0 rounded-full bg-white px-3 text-sm font-semibold text-black" : "min-h-9 shrink-0 rounded-full bg-white/10 px-3 text-sm text-white/70"}>
                   {TITLES[id]}
                 </button>
               ))}
@@ -392,6 +392,10 @@ export function MarketsPage({ initial }: { initial?: string }) {
         <section className="mt-2 rounded-[22px] border border-white/10 bg-[#10131c] p-4">
           <p className="text-sm font-semibold">{open.symbol}</p>
           <p className="mt-1 break-all font-mono text-[11px] text-muted">{open.name} · {open.id}</p>
+          <p className="mt-1 font-mono text-xs text-white/45">
+            {open.volume ? `${open.volume.toLocaleString("en-US", { maximumFractionDigits: 0 })} traded 24h` : "24h volume was not on this print"}
+            {open.liquidity ? ` · pool $${Math.round(open.liquidity).toLocaleString("en-US")}` : ""}
+          </p>
           <div className="mt-3 overflow-hidden rounded-2xl bg-black/30">
             <LiveChart compact mint={open.id} symbol={open.symbol} live={open.price ?? 0} />
           </div>

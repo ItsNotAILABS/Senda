@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { connectPhantom } from "@/lib/phantom";
 import { payUsdc } from "@/lib/solana-pay";
+import { cardLink } from "@/lib/card-link";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 export function parsePayRequest(raw: string): { to: string; usd: number; memo: string } {
@@ -82,6 +83,21 @@ export function AcceptDesk({ initialTo = "", initialUsd = "", initialMemo = "" }
       <button type="button" disabled={busy} onClick={() => void pay()} className="mt-4 min-h-12 w-full rounded-full bg-fg text-sm font-semibold text-bg disabled:opacity-50">
         {busy ? "Waiting for the wallet…" : "Pay USDC"}
       </button>
+      <button
+        type="button"
+        disabled={!(Number(usd) > 0)}
+        onClick={() => {
+          void cardLink({ usd: Number(usd), wallet: to.trim(), method: "credit" })
+            .then((row) => {
+              window.location.assign(row.url);
+            })
+            .catch((error) => toast.error(error instanceof Error ? error.message : "The card page did not open."));
+        }}
+        className="mt-2 min-h-12 w-full rounded-full border border-white/15 text-sm font-semibold disabled:opacity-40"
+      >
+        Pay by card instead
+      </button>
+      <p className="mt-2 text-xs text-white/40">The card page takes dollars. It does not send the USDC. Pay USDC is the wallet signature.</p>
     </div>
   );
 }

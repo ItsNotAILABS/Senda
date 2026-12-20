@@ -157,7 +157,7 @@ export function ListedView({ view }: { view: "market" | "borrow" }) {
 
 export function PortfolioView({ view }: { view: "holdings" | "sleeve" | "all" }) {
   const names = useHouse();
-  return <VaultDesk names={names} />;
+  return <VaultDesk names={names} view={view === "sleeve" ? "sleeve" : "holdings"} />;
 }
 
 export function ConvertView({ view }: { view: "swap" | "sell" }) {

@@ -7,7 +7,6 @@ import { chainRpc } from "@/lib/phantom";
 const ATA = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 const TOKEN = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const USDC = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
-const RENT = 0.00203928;
 
 export type SendPreview = {
   cut: string;
@@ -32,12 +31,14 @@ export async function previewSend(to: string, kind: "sol" | "usdc" | "token", us
   const ata = PublicKey.findProgramAddressSync([new PublicKey(to).toBytes(), TOKEN.toBytes(), tokenMint.toBytes()], ATA)[0];
   const info = (await chainRpc("getAccountInfo", [ata.toBase58(), { encoding: "base64" }]).catch(() => null)) as { value?: unknown } | null;
   const exists = Boolean(info?.value);
+  const floor = Number(await chainRpc("getMinimumBalanceForRentExemption", [165]).catch(() => 0)) || 0;
+  const rent = floor > 0 ? `${(floor / 1_000_000_000).toFixed(6)} SOL` : "the floor the chain quotes";
   return {
     cut,
     network,
     account: exists
       ? "They already hold this token. No account rent."
-      : `One-time. Opening their token account is about ${RENT} SOL. The next send of this token skips it.`,
+      : `One-time. Opening their token account is ${rent} at the floor the chain quotes now. The next send of this token skips it.`,
     oneTime: !exists,
   };
 }

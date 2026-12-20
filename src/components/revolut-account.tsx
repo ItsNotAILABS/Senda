@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { PersonSend } from "@/components/person-send";
+import { RevolutLane } from "@/components/wallet-lanes";
+import { revolutPayUrl, type SleeveCcy } from "@/lib/revolut-link";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 const CCY = ["USD", "EUR", "GBP", "MXN"] as const;
@@ -35,26 +38,15 @@ export function RevolutAccount() {
     toast.success(`@${kept} is the Revolut tag on this account.`);
   }
 
-  function open() {
-    if (!kept || !(n > 0)) return toast.error("A valid tag and an amount open Revolut.");
-    window.open(`https://revolut.me/${kept}`, "_blank", "noopener,noreferrer");
-  }
+  const payHref = kept && n > 0 ? revolutPayUrl(kept, ccy as SleeveCcy, n, "senda") : "";
 
   return (
     <div className="space-y-3 px-3 py-3 lg:px-4">
       <header>
         <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Revolut</p>
-        <h1 className="mt-1 text-3xl tracking-tight">Their account. This desk opens it.</h1>
-        <p className="mt-2 max-w-xl text-sm text-muted">Senda does not hold a Revolut balance and cannot see one.</p>
+        <h1 className="mt-1 text-3xl tracking-tight">Revolut, from this wallet.</h1>
+        <p className="mt-2 max-w-xl text-sm text-muted">Senda does not hold their balance. It does the steps: open their app with the amount, build a transfer to the tag, or sign USDC from the Solana wallet into the address they show.</p>
       </header>
-      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
-        <h2 className="font-semibold">1 · Pay a tag</h2>
-        <p className="mt-1 text-sm text-muted">Opens Revolut with the amount. Their app moves the money. This page does not.</p>
-        <h2 className="mt-4 font-semibold">2 · Crypto back here</h2>
-        <p className="mt-1 text-sm text-muted">In Revolut: Crypto, Send, paste the Phantom address. USDC or SOL lands on that wallet.</p>
-        <h2 className="mt-4 font-semibold">3 · Their card</h2>
-        <p className="mt-1 text-sm text-muted">A virtual card spends money already in Revolut. This desk cannot see that charge.</p>
-      </section>
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
         <h2 className="font-semibold">Revtag</h2>
         <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="@tag" className="mt-3 min-h-11 w-full rounded-full bg-black/40 px-4 outline-none" />
@@ -69,14 +61,21 @@ export function RevolutAccount() {
           ))}
         </div>
         <input aria-label="Amount" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="mt-3 min-h-11 w-full rounded-full bg-black/40 px-4 font-mono outline-none" />
-        {kept && n > 0 ? (
-          <button type="button" onClick={open} className="mt-3 min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg">
+        {payHref ? (
+          <a href={payHref} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg">
             Open Revolut · {n} {ccy}
-          </button>
+          </a>
         ) : (
           <p className="mt-3 text-sm text-muted">A valid tag and an amount open Revolut.</p>
         )}
       </section>
+      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
+        <h2 className="font-semibold">Pay the tag from USDC</h2>
+        <p className="mt-1 text-sm text-muted">Same path as Chime. We build the transfer to the Revtag. An Ethereum wallet on Base signs it. Phantom on Solana cannot sign this one. If the wallet is holding SOL, swap it to USDC first.</p>
+        <Link to="/wallet" className="mt-2 inline-flex text-sm font-semibold text-accent">Swap to USDC, then come back</Link>
+        <PersonSend startPlatform="revolut" startPayee={kept ? `@${kept}` : ""} />
+      </section>
+      <RevolutLane />
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
         <h2 className="font-semibold">Crypto out of Revolut</h2>
         <p className="mt-1 font-mono text-sm text-muted">{owner || "Connect Phantom first."}</p>

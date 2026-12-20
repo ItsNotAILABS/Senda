@@ -3,6 +3,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { cachedJson } from "@/lib/net-cache";
+import { geckoGet, geckoMintPrices } from "@/lib/gecko";
 import { PRESTOCK_MINTS } from "@/lib/phantom";
 
 export type BoardGroup = "company" | "crypto" | "listed" | "stake";
@@ -67,31 +68,45 @@ export type TapeRow = BoardName & { price: number; change: number };
 
 /** One Jupiter price call for every name on the ladder. */
 export const loadTape = createServerFn({ method: "GET" }).handler(async (): Promise<TapeRow[]> => {
-  const ids = UNIVERSE.map((n) => n.mint).join(",");
-  const r = await cachedJson(`https://lite-api.jup.ag/price/v3?ids=${ids}`, 15_000);
-  if (!r.ok) throw new Error("Prices did not come back.");
-  const body = r.body as Record<string, { usdPrice?: number; priceChange24h?: number }>;
-  return UNIVERSE.map((n) => {
+  const body = await priced(UNIVERSE.map((n) => n.mint));
+  const rows = UNIVERSE.map((n) => {
     const row = body[n.mint] || {};
     return { ...n, price: Number(row.usdPrice) || 0, change: Number(row.priceChange24h) || 0 };
   }).filter((n) => n.price > 0);
+  if (!rows.length) throw new Error("Prices did not come back.");
+  return rows;
 });
 
 export type Pulse = { rows: TapeRow[]; slot: number; ms: number };
 
-/** Prices and the latest processed slot, timed as one round trip. */
+let lastPulse: Pulse | null = null;
+
+async function priced(ids: string[]): Promise<Record<string, { usdPrice?: number; priceChange24h?: number }>> {
+  const out: Record<string, { usdPrice?: number; priceChange24h?: number }> = {};
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 20) chunks.push(ids.slice(i, i + 20));
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const r = await cachedJson(`https://lite-api.jup.ag/price/v3?ids=${chunk.join(",")}`, 15_000);
+        if (!r.ok || !r.body || typeof r.body !== "object") return;
+        Object.assign(out, r.body);
+      } catch {
+        /* this batch missed. the others still count. */
+      }
+    }),
+  );
+  return out;
+}
 export const loadPulse = createServerFn({ method: "GET" }).handler(async (): Promise<Pulse> => {
   const t0 = Date.now();
-  const ids = UNIVERSE.map((n) => n.mint).join(",");
   const [price, slot] = await Promise.all([
-    cachedJson(`https://lite-api.jup.ag/price/v3?ids=${ids}`, 15_000).then((r) => {
-      if (!r.ok) throw new Error("Prices did not come back.");
-      return r.body as Record<string, { usdPrice?: number; priceChange24h?: number }>;
-    }),
+    priced(UNIVERSE.map((n) => n.mint)),
     fetch("https://solana-rpc.publicnode.com", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot", params: [{ commitment: "processed" }] }),
+      signal: AbortSignal.timeout(4_000),
     })
       .then(async (r) => {
         const j = (await r.json()) as { result?: number };
@@ -99,11 +114,17 @@ export const loadPulse = createServerFn({ method: "GET" }).handler(async (): Pro
       })
       .catch(() => 0),
   ]);
-  const rows = UNIVERSE.map((n) => {
+  const fresh = UNIVERSE.map((n) => {
     const row = price[n.mint] || {};
     return { ...n, price: Number(row.usdPrice) || 0, change: Number(row.priceChange24h) || 0 };
   }).filter((n) => n.price > 0);
-  return { rows, slot, ms: Date.now() - t0 };
+  const prior = new Map((lastPulse?.rows || []).map((row) => [row.mint, row]));
+  for (const row of fresh) prior.set(row.mint, row);
+  const rows = [...prior.values()];
+  if (!rows.length && lastPulse) return lastPulse;
+  const next = { rows, slot, ms: Date.now() - t0 };
+  if (rows.length) lastPulse = next;
+  return next;
 });
 
 const SPOT: Record<string, string> = {
@@ -119,7 +140,7 @@ async function spotFallback(ids: string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   const names = [...new Set(ids.map((id) => SPOT[id]).filter(Boolean))];
   if (names.length) {
-    const r = await cachedJson(`https://api.coingecko.com/api/v3/simple/price?ids=${names.join(",")}&vs_currencies=usd`, 20_000);
+    const r = await geckoGet(`/simple/price?ids=${names.join(",")}&vs_currencies=usd`, 20_000);
     if (r.ok) {
       const body = r.body as Record<string, { usd?: number }>;
       for (const id of ids) {
@@ -147,7 +168,9 @@ export const priceMints = createServerFn({ method: "POST" })
     const r = await cachedJson(`https://lite-api.jup.ag/price/v3?ids=${data.ids.join(",")}`, 15_000);
     const body = r.ok ? (r.body as Record<string, { usdPrice?: number }>) : {};
     const missing = data.ids.filter((mint) => !(Number(body[mint]?.usdPrice) > 0));
-    const fallback = missing.length ? await spotFallback(missing) : new Map<string, number>();
-    return data.ids.map((mint) => ({ mint, price: Number(body[mint]?.usdPrice) || fallback.get(mint) || 0 }));
+    const byMint = missing.length ? await geckoMintPrices(missing) : new Map<string, number>();
+    const still = missing.filter((mint) => !(byMint.get(mint) && (byMint.get(mint) || 0) > 0));
+    const fallback = still.length ? await spotFallback(still) : new Map<string, number>();
+    return data.ids.map((mint) => ({ mint, price: Number(body[mint]?.usdPrice) || byMint.get(mint) || fallback.get(mint) || 0 }));
   });
 

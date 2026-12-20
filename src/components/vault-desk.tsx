@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { PasskeyCard } from "@/components/passkey-card";
 import { FilmBand } from "@/components/film-band";
+import { passkeyBlocks } from "@/lib/passkey";
 import { LiveChart } from "@/components/price-chart";
-import { MoneyBar } from "@/components/money-bar";
 import { TabLead } from "@/components/tab-lead";
-import { WalletPicker } from "@/components/wallet-picker";
-import { readChain, type ChainWallet } from "@/lib/phantom";
+import { liveSolAddress, readChain, type ChainWallet } from "@/lib/phantom";
 import { markHolds, SOL_MINT, type HoldMark } from "@/lib/hold-marks";
 import { listFills } from "@/lib/account-book";
+import { MarkFace } from "@/components/holding-cards";
 import { MarginBook } from "@/components/fdv-desk";
 import { setSpendCap, spendCap } from "@/lib/spend-cap";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
-import { unwrapUsdc, wrapUsdc, wrappedUsdc } from "@/lib/vault-wrap";
 import { CCYS, formatMoney, type Ccy } from "@/lib/wallet";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
-
-const LOGO_SYMBOLS = new Set(["SPACEX", "OPENAI", "ANTHROPIC", "ANDURIL", "NEURALINK", "FIGUREAI", "KALSHI", "POLYMARKET"]);
+import { liveSeats, watchAccount, armAccount, chosenAccount, type LiveSeat } from "@/lib/wallets";
+import { loadPro, savePro, PRO_TERMS, type ProState } from "@/lib/pro-desk";
+import { VaultWallet } from "@/components/vault-wallet";
+import { VaultParkPanel } from "@/components/vault-park-panel";
+import { SpendLimit } from "@/components/spend-limit";
 
 type Position = {
   mint: string;
@@ -31,15 +34,11 @@ type Position = {
   icon: string;
 };
 
-function logoSrc(symbol: string): string | null {
-  const s = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!LOGO_SYMBOLS.has(s)) return null;
-  return `/logos/${s.toLowerCase()}.png`;
-}
-
 function bookUsd(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
+
+const BAR = ["#d7e36a", "#7d9a22", "#e7e2d6", "#c6a36a", "#3d6b4f", "#8fb89a"];
 
 function tokenQty(n: number): string {
   if (n >= 1000) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -100,28 +99,40 @@ function positionsOf(names: HouseListing[], chain: ChainWallet | null, marks: Re
   return rows;
 }
 
-export function VaultDesk({ names }: { names: HouseListing[] }) {
+export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[]; view?: "holdings" | "sleeve" }) {
   const wallet = useWallet();
   const link = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana");
-  const owner = link?.address ?? "";
   const [snap, setSnap] = useState<{ owner: string; chain: ChainWallet } | null>(null);
   const [reading, setReading] = useState(false);
   const [tick, setTick] = useState(0);
-  const [raw, setRaw] = useState("25");
   const [cap, setCap] = useState(100);
   const [name, setName] = useState("");
   const [ccy, setCcy] = useState<Ccy>("USD");
   const [marks, setMarks] = useState<Record<string, HoldMark>>({});
+  const [seats, setSeats] = useState<LiveSeat[]>([]);
+  const [chosen, setChosen] = useState("");
+  const [pro, setPro] = useState<ProState | null>(null);
+  const owner = chosen || link?.address || seats[0]?.address || "";
   const [openMint, setOpenMint] = useState("");
+  const [pocket, setPocket] = useState("10");
   const chain = snap && snap.owner === owner ? snap.chain : null;
   const usdc = chain?.tokens.find((t) => t.symbol === "USDC")?.ui ?? 0;
-  const wrapped = owner ? wrappedUsdc(owner) : 0;
   const rows = useMemo(() => positionsOf(names, chain, marks), [names, chain, marks]);
   const total = rows.reduce((sum, row) => sum + row.value, 0);
   const day = rows.reduce((sum, row) => sum + (row.change == null ? 0 : row.value * (asPct(row.change) / 100)), 0);
-  const waiting = !wallet.ready || (Boolean(owner) && reading && !chain);
+  const waiting = Boolean(owner) && reading && !chain;
+  const sleeve = view === "sleeve";
 
   useEffect(() => setCap(spendCap()), []);
+  useEffect(() => {
+    setPro(loadPro());
+    const pull = () => {
+      setSeats(liveSeats());
+      setChosen(chosenAccount());
+    };
+    pull();
+    return watchAccount(pull);
+  }, []);
   useEffect(() => {
     const timers: number[] = [];
     const on = () => {
@@ -161,7 +172,7 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
 
   useEffect(() => {
     if (!chain) return;
-    const ids = [SOL_MINT, ...chain.tokens.map((t) => t.mint)].slice(0, 24);
+    const ids = [SOL_MINT, ...chain.tokens.map((t) => t.mint)].slice(0, 48);
     let live = true;
     markHolds({ data: ids })
       .then((got) => live && setMarks(got))
@@ -171,69 +182,89 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
     };
   }, [chain]);
 
-  function wrap(amount?: number) {
-    if (!owner) return;
-    const n = amount ?? Number(raw);
-    if (!(n > 0)) return toast.error("Enter an amount.");
-    try {
-      wrapUsdc(owner, link?.label || "Wallet", n, usdc);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not wrap.");
-      return;
-    }
-    const r = wallet.add(n, "USD", "usdc");
-    if (!r.ok) {
-      unwrapUsdc(owner, n);
-      toast.error(r.error);
-      return;
-    }
-    setTick((t) => t + 1);
-    toast.success(`Wrapped $${n.toFixed(2)}. It is still in the wallet.`);
+  function needPasskey(): boolean {
+    if (!passkeyBlocks()) return false;
+    toast.error("Unlock with the passkey first. It approves this visit. It does not sign.");
+    return true;
   }
 
-  function push(amount?: number) {
-    if (!owner) return;
-    const n = amount ?? Number(raw);
-    if (!(n > 0)) return toast.error("Enter an amount.");
-    if (n - wrapped > 0.001) return toast.error("Only wrapped USDC can be pushed back.");
-    const r = wallet.release(n, link?.label || "Phantom");
-    if (!r.ok) return toast.error(r.error);
-    unwrapUsdc(owner, n);
-    setTick((t) => t + 1);
-    toast.success(`Pushed $${n.toFixed(2)} back to the wallet.`);
+  function intoVault(id: string) {
+    if (needPasskey()) return;
+    const r = wallet.vaultIn(id, Number(pocket));
+    if (!r.ok) toast.error(r.error || "That did not move in.");
+    else toast.success("Moved into the cash pocket.");
   }
 
-  function wrapHeld() {
-    if (!owner) return toast.error("Connect Phantom first.");
-    const open = Math.round((usdc - wrapped) * 100) / 100;
-    if (!(open > 0)) return toast.error("Nothing left in Phantom to wrap.");
-    setRaw(open.toFixed(2));
-    wrap(open);
-  }
-
-  function sendBack() {
-    if (!owner) return toast.error("Connect Phantom first.");
-    const n = Math.round(wrapped * 100) / 100;
-    if (!(n > 0)) return toast.error("Nothing wrapped to send back.");
-    setRaw(n.toFixed(2));
-    push(n);
+  function outOfVault(id: string) {
+    if (needPasskey()) return;
+    const r = wallet.vaultOut(id, Number(pocket));
+    if (!r.ok) toast.error(r.error || "That did not move out.");
+    else toast.success("Moved back to cash.");
   }
 
   return (
     <main className="space-y-3 px-3 py-3 lg:px-4">
-      <TabLead
-        kicker="Portfolio"
-        title="PreStocks you hold,"
-        accent="marked live."
-        line="The total is tokens in this wallet times the last print. Nothing on the book is a paper share."
-        live={["Chain balance", "Value at the live last", "Wrap USDC and send it back"]}
-        coming={["A broker account", "A custodian"]}
-      />
-      <MoneyBar />
+      <section className="glass-dark rounded-[28px] border border-white/10 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[11px] tracking-[0.18em] text-white/40 uppercase">{sleeve ? "Park" : "Portfolio"}</p>
+          <p className="font-mono text-[11px] text-white/35">{owner ? `${owner.slice(0, 4)}…${owner.slice(-4)}` : "No wallet"}</p>
+        </div>
+        {seats.length ? (
+          <div className="mt-3 flex gap-2 overflow-x-auto">
+            {seats.map((row) => (
+              <button
+                key={row.address}
+                type="button"
+                onClick={() => {
+                  armAccount(row.address);
+                  setChosen(row.address);
+                }}
+                className={cn("shrink-0 rounded-2xl border px-3 py-2 text-left", owner === row.address ? "border-white/30 bg-white/15" : "border-white/10")}
+              >
+                <span className="block text-xs font-semibold">{row.name}</span>
+                <span className="block font-mono text-[10px] text-white/40">{row.address.slice(0, 4)}…{row.address.slice(-4)}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-white/45">Connect a wallet. The book reads that address.</p>
+        )}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link to="/cards" className="inline-flex min-h-9 items-center rounded-full bg-white px-3 text-xs font-semibold text-black">Debit card</Link>
+          <Link to="/agents" hash="trade" className="inline-flex min-h-9 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">
+            {pro?.armed ? "Pro is on" : "Upgrade to Pro"}
+          </Link>
+        </div>
+        {pro?.armed ? null : (
+          <button
+            type="button"
+            onClick={() => {
+              const next: ProState = { version: PRO_TERMS, acceptedAt: new Date().toISOString(), armed: true, maxTradeUsd: 5, maxImpact: 1 };
+              savePro(next);
+              setPro(next);
+              toast.success("Pro is on. One Phantom signature still opens the grant. The agent then trades inside $5.");
+            }}
+            className="mt-3 text-left text-xs leading-relaxed text-white/45"
+          >
+            Pro does not hold the key. You sign the grant once. After that, the agent wallet can trade inside $5. The trading desk is under Agents.
+          </button>
+        )}
+      </section>
+      {sleeve ? <TabLead kicker="Park" title="A second address." accent="" line="Swaps and agents will not spend this address." live={["Phantom signs the park"]} coming={[]} /> : null}
+      {sleeve ? null : (
+      <>
+      <Link to="/vault/lens" className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 px-4 py-3">
+        <span>
+          <span className="block text-sm font-semibold">Position</span>
+          <span className="block text-xs text-muted">Bought, sold, and a 100% sell. Cost stays blank when this browser has no fill.</span>
+        </span>
+        <span className="text-accent">→</span>
+      </Link>
 
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5 lg:p-8">
         <p className="font-mono text-5xl tabular-nums tracking-tight lg:text-6xl">{waiting ? "—" : bookUsd(total)}</p>
-        <p className="mt-2 font-mono text-[11px] tracking-[0.16em] text-subtle uppercase">Tokens × last print</p>
+        <p className="mt-2 font-mono text-[11px] tracking-[0.16em] text-subtle uppercase">This account · tokens × last print</p>
+        <p className="mt-1 text-xs text-white/45">{owner && owner === liveSolAddress() ? "This account signs." : owner ? "Viewing. Switch that wallet to this account before it can trade." : "Connect a wallet."}</p>
         <p className="mt-2 font-mono text-xs text-subtle">
           {waiting
             ? "Reading the wallet…"
@@ -244,9 +275,21 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Stat k="Day move" v={waiting ? "—" : `${day >= 0 ? "+" : "−"}$${Math.abs(day).toFixed(2)}`} />
           <Stat k="Cash" v={waiting ? "—" : formatUsd(usdc)} />
-          <Stat k="Staked SOL" v={chain ? `${chain.sol.toFixed(4)} SOL` : "—"} />
-          <Stat k="Savings" v={waiting ? "—" : formatUsd(wrapped)} />
+          <Stat k="SOL" v={chain ? `${chain.sol.toFixed(4)} SOL` : "—"} />
+          <Stat k="Names" v={waiting ? "—" : String(rows.length)} />
         </div>
+        {!waiting && total > 0 ? (
+          <div className="mt-4">
+            <div className="book-bar" aria-hidden>
+              {rows.filter((row) => row.value > 0).slice(0, 6).map((row, i) => (
+                <i key={row.mint} style={{ width: `${Math.max(4, (row.value / total) * 100)}%`, background: BAR[i % BAR.length] }} />
+              ))}
+            </div>
+            <p className="mt-2 truncate font-mono text-[11px] text-white/40">
+              {rows.filter((row) => row.value > 0).slice(0, 4).map((row) => `${row.symbol} ${Math.round((row.value / total) * 100)}%`).join(" · ")}
+            </p>
+          </div>
+        ) : null}
         <Activity />
         <div className="mt-4">
           <MarginBook />
@@ -254,7 +297,7 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
 
         {!waiting && rows.length === 0 ? (
           <div className="mt-6">
-            <p className="text-sm text-muted">{owner ? "This wallet holds no PreStocks." : "Connect a wallet. The book stays empty until it does."}</p>
+            <p className="text-sm text-muted">{owner ? "This wallet is empty on this read." : "Connect a wallet. The book stays empty until it does."}</p>
             <Link to="/pre" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-sm font-semibold text-accent-fg">
               Open PreStocks
             </Link>
@@ -272,26 +315,22 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
                 </div>
               ) : null;
             })()}
-            <ul className="divide-y divide-white/[0.06]">
-              {rows.map((row) => {
-                const logo = logoSrc(row.symbol);
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {rows.map((row, index) => {
                 const on = (openMint || rows[0]?.mint) === row.mint;
+                const weight = total > 0 ? Math.round((row.value / total) * 100) : 0;
                 return (
-                  <li key={row.mint}>
-                    <button type="button" onClick={() => setOpenMint(row.mint)} className={cn("flex w-full items-center gap-3 py-3 text-left", on && "opacity-100")}>
-                      {logo ? (
-                        <img src={logo} alt="" className="size-9 rounded-full bg-white object-contain p-1" />
-                      ) : (
-                        <span className="grid size-9 place-items-center rounded-full bg-black/40 font-mono text-[10px]">{row.symbol.slice(0, 2)}</span>
-                      )}
+                  <li key={row.mint} className="hold-card" style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}>
+                    <button type="button" onClick={() => setOpenMint(row.mint)} className={cn("glass-dark flex w-full items-center gap-3 rounded-[22px] px-3 py-3 text-left", on && "ring-1 ring-[#d7e36a]/50")}>
+                      <MarkFace icon={row.icon} symbol={row.symbol} mint={row.mint} size={40} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">{row.symbol}</span>
-                        <span className="block truncate text-[11px] text-subtle">{tokenQty(row.tokens)} · {row.name}</span>
+                        <span className="block truncate text-[11px] text-subtle">{tokenQty(row.tokens)} · {weight}% of the book</span>
                       </span>
                       <span className="text-right">
                         <span className="block font-mono text-sm tabular-nums">{row.value > 0 ? formatUsd(row.value) : "$0.00"}</span>
-                        <span className={cn("block font-mono text-[11px]", row.premium == null ? "text-muted" : row.premium < 0 ? "text-up" : "text-down")}>
-                          {formatPremium(row.premium)}
+                        <span className={cn("block font-mono text-[11px]", row.change == null ? "text-muted" : row.change >= 0 ? "text-up" : "text-down")}>
+                          {row.change == null ? formatPremium(row.premium) : `${row.change >= 0 ? "+" : ""}${asPct(row.change).toFixed(1)}%`}
                         </span>
                       </span>
                     </button>
@@ -302,99 +341,44 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
           </div>
         ) : null}
       </section>
+      </>
+      )}
 
+      <PasskeyCard />
+      <VaultParkPanel />
+      <SpendLimit />
+      <VaultWallet />
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-        <h2 className="text-2xl tracking-tight">Cash sleeve</h2>
-        <p className="mt-2 max-w-xl text-sm text-muted">
-          A wrap is a claim on USDC that never leaves Phantom. Push sends the claim back. Agents can only send inside the cap.
-        </p>
-
-        <div className="mt-4 grid gap-3 lg:grid-cols-3">
-          <div className="rounded-2xl bg-black/30 px-4 py-4">
-            <p className="text-xs text-subtle">On-chain USDC</p>
-            <p className="mt-1 font-mono text-3xl">{owner ? `$${usdc.toFixed(2)}` : "—"}</p>
-            <p className="mt-2 text-xs text-muted">{owner ? `${owner.slice(0, 4)}…${owner.slice(-4)}` : "No wallet connected."}</p>
+        <h2 className="text-2xl tracking-tight">Send cap</h2>
+        <p className="mt-2 max-w-xl text-sm text-muted">Agents can only send inside the cap. The park is not this wallet.</p>
+        <div className="mt-4 max-w-xs rounded-2xl bg-black/30 px-4 py-4">
+          <p className="text-xs text-subtle">Send cap</p>
+          <p className="mt-1 font-mono text-3xl">${cap}</p>
+          <div className="mt-3 flex gap-1">
+            {[25, 100, 500].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setCap(setSpendCap(n))}
+                className={cn("min-h-9 rounded-full px-3 font-mono text-xs", cap === n ? "bg-accent text-accent-fg" : "bg-black/40 text-muted")}
+              >
+                ${n}
+              </button>
+            ))}
           </div>
-          <div className="rounded-2xl bg-black/30 px-4 py-4">
-            <p className="text-xs text-subtle">Wrapped</p>
-            <p className="mt-1 font-mono text-3xl text-accent">${wrapped.toFixed(2)}</p>
-            <p className="mt-2 text-xs text-muted">Still sitting in the wallet. Counted once.</p>
-          </div>
-          <div className="rounded-2xl bg-black/30 px-4 py-4">
-            <p className="text-xs text-subtle">Send cap</p>
-            <p className="mt-1 font-mono text-3xl">${cap}</p>
-            <div className="mt-3 flex gap-1">
-              {[25, 100, 500].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setCap(setSpendCap(n))}
-                  className={cn("min-h-9 rounded-full px-3 font-mono text-xs", cap === n ? "bg-accent text-accent-fg" : "bg-black/40 text-muted")}
-                >
-                  ${n}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-white/[0.06] pt-4">
-          <div>
-            <p className="text-xs text-subtle">Wrapped in Phantom</p>
-            <p className="mt-1 font-mono text-4xl text-accent">${wrapped.toFixed(2)}</p>
-            <p className="mt-2 text-sm text-muted">
-              {owner ? `Phantom holds $${usdc.toFixed(2)} USDC. The wrap stays in that wallet.` : "Connect Phantom. The wrap never leaves it."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={wrapHeld} className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg">
-              Wrap what Phantom holds
-            </button>
-            <button type="button" onClick={sendBack} className="min-h-11 rounded-full border border-white/10 px-4 text-sm font-semibold">
-              Send back to Phantom
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-4 max-w-xl">
-          {owner ? (
-            <>
-              <input
-                value={raw}
-                onChange={(e) => setRaw(e.target.value)}
-                inputMode="decimal"
-                className="min-h-12 w-full rounded-full border border-white/10 bg-black/40 px-4 font-mono text-lg outline-none"
-                aria-label="Amount"
-              />
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" onClick={() => wrap()} className="min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg">
-                  Wrap
-                </button>
-                <button type="button" onClick={() => push()} className="min-h-11 rounded-full bg-white/10 px-4 text-sm font-semibold">
-                  Push back
-                </button>
-                <Link to="/agents" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-sm font-semibold">
-                  Fund an agent inside the cap
-                </Link>
-              </div>
-            </>
-          ) : (
-            <WalletPicker />
-          )}
         </div>
       </section>
 
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-        <h2 className="text-2xl tracking-tight">Around the wrap</h2>
-        <p className="mt-2 max-w-xl text-sm text-muted">
-          This wrap is the claim on USDC in the wallet. Stake receipts and Kamino vault shares sit beside it, in the same wallet. The wrap does not hold them, and it is not a second balance.
-        </p>
+        <h2 className="text-2xl tracking-tight">Next to the park</h2>
+        <p className="mt-2 max-w-xl text-sm text-muted">Stake receipts and Kamino shares stay in the trading wallet. The park does not hold them.</p>
         <Link to="/wire" hash="vaults" className="mt-3 inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg">
           Vaults on Markets
         </Link>
       </section>
 
-      <section className="grid gap-3 lg:grid-cols-2">
+      <section className={sleeve ? "space-y-3" : "grid gap-3 lg:grid-cols-2"}>
+        {sleeve ? null : (
         <div className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
           <h2 className="text-lg">How a PreStock swap is signed</h2>
           <ul className="mt-3 space-y-2 text-sm text-muted">
@@ -405,19 +389,34 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
             <li>You sign. The key never comes here.</li>
           </ul>
         </div>
+        )}
         <div className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-          <h2 className="text-lg">Cash vaults</h2>
-          <p className="mt-1 text-sm text-muted">A named pocket of Senda cash. It is not a second wallet and it does not mint USDC.</p>
+          <h2 className="text-lg">Cash pockets</h2>
+          <p className="mt-1 text-sm text-muted">A named pocket of Senda cash on this phone. Not the park. It does not mint USDC.</p>
+          <p className="mt-2 font-mono text-xs text-subtle">Cash on hand {formatMoney(wallet.w.balances[ccy] || 0, ccy)}</p>
           <ul className="mt-3 space-y-2">
             {wallet.w.vaults.length === 0 ? <li className="rounded-[22px] bg-black/40 px-3 py-3 text-sm text-subtle">None yet.</li> : null}
             {wallet.w.vaults.map((v) => (
-              <li key={v.id} className="flex items-baseline justify-between rounded-[22px] bg-black/40 px-3 py-3 text-sm">
-                <span>{v.name}</span>
-                <span className="font-mono tabular-nums">{formatMoney(v.balance, v.ccy)}</span>
+              <li key={v.id} className="rounded-[22px] bg-black/40 px-3 py-3 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span>{v.name}</span>
+                  <span className="font-mono tabular-nums">{formatMoney(v.balance, v.ccy)}</span>
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={() => intoVault(v.id)} className="min-h-11 flex-1 rounded-full bg-accent text-sm font-semibold text-accent-fg">In</button>
+                  <button type="button" onClick={() => outOfVault(v.id)} className="min-h-11 flex-1 rounded-full bg-white/10 text-sm font-semibold">Out</button>
+                </div>
               </li>
             ))}
           </ul>
           <div className="mt-3 flex flex-wrap gap-2">
+            <input
+              value={pocket}
+              onChange={(e) => setPocket(e.target.value)}
+              inputMode="decimal"
+              aria-label="Amount to move"
+              className="min-h-11 w-24 rounded-full border border-white/10 bg-black/40 px-4 font-mono text-sm outline-none"
+            />
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -444,10 +443,11 @@ export function VaultDesk({ names }: { names: HouseListing[] }) {
               Open
             </button>
           </div>
+          <Link to="/payments" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-accent">Add cash first if the vault says there is not enough.</Link>
         </div>
       </section>
 
-      <FilmBand poster="/images/orbit.jpg" label="The wallet stays the wallet." />
+      {sleeve ? null : <FilmBand poster="/images/orbit.jpg" label="The wallet stays the wallet." />}
     </main>
   );
 }

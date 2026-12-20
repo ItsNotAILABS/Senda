@@ -4,6 +4,7 @@ import { SOL, signRoute } from "@/lib/jup-sign";
 import { payUsdc } from "@/lib/solana-pay";
 import { openJupPerp } from "@/lib/jup-perps";
 import { addMeteora } from "@/lib/meteora-add";
+import { meteoraPool, type MeteoraPool } from "@/lib/meteora-liq";
 import { connectPhantom } from "@/lib/phantom";
 import { rememberTrade } from "@/lib/trade-log";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -29,6 +30,7 @@ export function ProgramDesk() {
   const [px, setPx] = useState<Record<string, number>>({});
   const [market, setMarket] = useState<(typeof MARKETS)[number]["symbol"]>("SOL");
   const [poolId, setPoolId] = useState<(typeof POOLS)[number]["id"]>("sol-usdc");
+  const [poolLive, setPoolLive] = useState<MeteoraPool | null>(null);
   const [stake, setStake] = useState("0.05");
   const [side, setSide] = useState<"long" | "short">("short");
   const [lev, setLev] = useState(2);
@@ -56,6 +58,22 @@ export function ProgramDesk() {
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    const pool = POOLS.find((row) => row.id === poolId);
+    if (!pool) return;
+    let live = true;
+    meteoraPool({ data: { address: pool.pool } })
+      .then((row) => {
+        if (live) setPoolLive(row.ok ? row : null);
+      })
+      .catch(() => {
+        if (live) setPoolLive(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [poolId]);
 
   async function who() {
     const addr = owner || (await connectPhantom());
@@ -221,6 +239,11 @@ export function ProgramDesk() {
           ))}
         </div>
         <p className="mt-2 text-xs text-muted">{POOLS.find((row) => row.id === poolId)?.line}</p>
+        {poolLive ? (
+          <p className="mt-1 font-mono text-xs text-white/55">
+            In this pool ${Math.round(poolLive.tvl).toLocaleString("en-US")} · ${Math.round(poolLive.volume24h).toLocaleString("en-US")} traded today
+          </p>
+        ) : null}
         <input value={lp} onChange={(e) => setLp(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" aria-label="Dollars of each side" className="mt-3 w-full bg-transparent font-mono text-4xl outline-none" />
         <button type="button" disabled={busy !== ""} onClick={() => void pool()} className="mt-3 min-h-11 w-full rounded-full bg-white text-sm font-semibold text-black disabled:opacity-40">{busy === "lp" ? "Waiting on Phantom" : `Add $${lp || "0"} each side`}</button>
       </section>

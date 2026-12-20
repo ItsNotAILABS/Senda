@@ -2,7 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 
-export type Headline = { title: string; link: string; source: string };
+export type Headline = { title: string; link: string; source: string; blurb: string };
 
 const FEEDS: { source: string; url: string }[] = [
   { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
@@ -25,8 +25,9 @@ export const loadHeadlines = createServerFn({ method: "GET" }).handler(async ():
         for (const item of items) {
           const title = text(item, "title");
           const link = text(item, "link");
+          const blurb = text(item, "description").slice(0, 420);
           if (!title || !link.startsWith("https://")) continue;
-          rows.push({ title, link, source: feed.source });
+          rows.push({ title, link, source: feed.source, blurb });
           if (rows.length >= 12) break;
         }
         return rows;
@@ -39,13 +40,19 @@ export const loadHeadlines = createServerFn({ method: "GET" }).handler(async ():
 });
 
 function text(block: string, tag: string): string {
-  const raw = block.match(new RegExp(`<${tag}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/${tag}>`))?.[1] || "";
+  const raw = block.match(new RegExp(`<${tag}[^>]*>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/${tag}>`))?.[1] || "";
   return raw
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
     .replace(/&/g, "&")
     .replace(/</g, "<")
     .replace(/>/g, ">")
-    .replace(/&#39;/g, "'")
     .replace(/"/g, '"')
-    .replace(/<[^>]+>/g, "")
+    .replace(/&#39;|'/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => {
+      const code = Number(n);
+      return Number.isFinite(code) ? String.fromCharCode(code) : "";
+    })
+    .replace(/\s+/g, " ")
     .trim();
 }

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { IcpMoneyDesk } from "@/components/icp-money-desk";
 import type { fetchClearing } from "@/lib/clearing-status";
 
 export function ClearingDesk({ book }: { book: Awaited<ReturnType<typeof fetchClearing>> }) {
@@ -23,11 +24,12 @@ export function ClearingDesk({ book }: { book: Awaited<ReturnType<typeof fetchCl
       </section>
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
         <h2 className="text-lg">PARALLAX</h2>
-        <p className="mt-2 text-sm text-muted">{book.parallax.note}</p>
+        <p className="mt-2 text-sm text-muted">{book.parallax.note} The ICP money is the ledgers below, not this repo.</p>
         <a href={book.parallax.repo} className="mt-3 inline-flex text-sm text-accent">
           {book.parallax.contract}
         </a>
       </section>
+      <IcpMoneyDesk />
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
         <h2 className="text-lg">Stocklana</h2>
         <p className="mt-2 text-sm text-muted">{book.stocklana.note}</p>

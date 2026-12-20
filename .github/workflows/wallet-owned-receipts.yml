@@ -1,0 +1,49 @@
+name: Wallet ownership and receipt isolation
+on:
+  pull_request:
+    paths:
+      - 'src/lib/wallet-ownership*'
+      - 'src/components/wallet-receipt-sync.tsx'
+      - 'src/routes/payments/activity.tsx'
+      - 'scripts/wallet-ownership*.test.mjs'
+      - 'migrations/0023_wallet_owned_receipts.sql'
+      - '.github/workflows/wallet-owned-receipts.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit-and-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: senda_test
+          POSTGRES_PASSWORD: senda_test
+          POSTGRES_DB: senda_wallet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U senda_test -d senda_wallet_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SENDA_WALLET_TEST_DATABASE_URL: postgres://senda_test:senda_test@127.0.0.1:5432/senda_wallet_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Generated Ed25519 signatures and authorization regression tests
+        run: node --test scripts/wallet-ownership.test.mjs
+      - name: Real isolated PostgreSQL concurrency and receipt tests
+        run: node --test scripts/wallet-ownership-postgres.test.mjs
+      - name: Typecheck
+        run: npm run typecheck
+      - name: App build without production migration
+        run: npm run build:dev

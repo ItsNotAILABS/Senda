@@ -83,10 +83,12 @@ export function runInstruction(
   book: HouseListing[],
   opts: { side: "buy" | "sell"; maxUsd: number; symbols: string[]; trade?: boolean },
 ): AgentPass {
-  const live = book.filter((n) => n.venue === "prestocks" && n.last > 0);
+  const live = book.filter((n) => n.last > 0 && n.mint);
   const text = purpose.trim();
-  const picked = opts.symbols.length ? live.filter((n) => opts.symbols.includes(n.symbol)) : mentioned(text, live);
-  const scope = picked.length ? picked : live;
+  const fromText = mentioned(text, book.filter((n) => n.mint.length >= 32));
+  const fromWorker = opts.symbols.length ? book.filter((n) => n.mint && opts.symbols.includes(n.symbol)) : [];
+  const named = fromText.length ? fromText : fromWorker;
+  const scope = named.length ? named : live;
   const cheap = [...scope].sort((a, b) => (a.premium ?? 0) - (b.premium ?? 0))[0];
   const rich = [...scope].sort((a, b) => (b.premium ?? 0) - (a.premium ?? 0))[0];
   const lower = text.toLowerCase();
@@ -150,5 +152,5 @@ export function runInstruction(
     if (rich && rich.symbol !== cheap.symbol) lines.push(`Rich end of the book is ${rich.symbol} at ${formatPremium(rich.premium)}.`);
   }
   const title = (text.split(/[.\n]/)[0] || "Agent").trim().slice(0, 42) || "Agent";
-  return { title, symbols: picked.map((n) => n.symbol), tools, lines, queue };
+  return { title, symbols: named.map((n) => n.symbol), tools, lines, queue };
 }

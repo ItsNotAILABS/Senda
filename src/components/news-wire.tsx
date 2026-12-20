@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
+import { openArticle } from "@/components/article-sheet";
 import { loadHeadlines, type Headline, type NewsDesk } from "@/lib/headlines";
 import { cn } from "@/lib/utils";
 
 const FACES: Array<[NewsDesk | "all", string]> = [
   ["all", "All"],
   ["crypto", "Crypto"],
+  ["finance", "Finance"],
+  ["ai", "AI"],
   ["commodities", "Commodities"],
   ["names", "PreStocks"],
   ["macro", "Macro"],
 ];
 
-const TAGS = ["BTC", "ETH", "SOL", "GOLD", "OIL", "FED", "OPENAI", "SPACEX", "SEC"];
+const TAGS = ["BTC", "ETH", "SOL", "NVIDIA", "OPENAI", "GOLD", "OIL", "FED", "SPACEX"];
 
 let last: { rows: Headline[]; at: number } = { rows: [], at: 0 };
 let inflight: Promise<Headline[]> | null = null;
@@ -114,7 +117,7 @@ export function NewsWire({
   let lastBand = "";
 
   return (
-    <section className={cn("rounded-[22px] bg-[#10131c]", bare ? "p-0" : "p-4")}>
+    <section className={cn("rounded-[28px]", bare ? "" : "glass-dark p-3")}>
       <div className={cn("flex items-center gap-2", bare ? "pb-2" : "")}>
         <span className={cn("size-1.5 rounded-full", fresh ? "bg-[#c6f56a]" : "bg-white/30")} />
         <p className="text-[11px] tracking-[0.14em] text-white/45 uppercase">
@@ -127,7 +130,7 @@ export function NewsWire({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search the wire"
-            className="mt-3 min-h-11 w-full rounded-full bg-black/40 px-4 text-sm outline-none placeholder:text-white/35"
+            className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-black/30 px-4 text-sm outline-none placeholder:text-white/35"
           />
           <div className="mt-3 flex gap-2 overflow-x-auto">
             {FACES.map(([id, label]) => (
@@ -166,22 +169,28 @@ export function NewsWire({
         </>
       )}
       {needle && hit.length === 0 && sourced.length > 0 ? <p className="mt-3 text-xs text-white/45">Nothing on that search. The rest of the wire is below.</p> : null}
-      <ul className={cn(bare ? "" : "mt-3")}>
+      <ul className={cn(bare ? "" : "mt-3 lg:grid lg:grid-cols-2 lg:gap-3")}>
         {shown.map((h) => {
           const group = band(h.at, now);
           const head = group !== lastBand;
           lastBand = group;
           return (
             <li key={`${h.desk}-${h.source}-${h.title}`}>
-              {bare || !head ? null : <p className="pt-3 text-[11px] tracking-[0.16em] text-[#c6f56a] uppercase">{group}</p>}
-              <a href={h.url || undefined} target="_blank" rel="noreferrer" className="block border-t border-white/10 py-3">
-                <span className="block text-[15px] leading-snug">{h.title}</span>
-                {h.blurb && h.blurb.toLowerCase() !== h.title.toLowerCase() ? <span className="mt-1 block text-xs leading-snug text-white/45">{h.blurb}</span> : null}
-                <span className="mt-1 block text-[11px] tracking-[0.14em] text-white/40 uppercase">
-                  {h.source}
-                  {h.at ? ` · ${ago(h.at, now)}` : ""} · {h.desk === "names" ? "PreStocks" : h.desk}
+              {bare || !head ? null : <p className="px-1 pt-2 pb-1 text-[11px] tracking-[0.16em] text-[#c6f56a] uppercase lg:col-span-2">{group}</p>}
+              <button
+                type="button"
+                onClick={() => h.url && openArticle({ title: h.title, source: h.source, url: h.url, blurb: h.copy || h.blurb, image: h.image })}
+                className="glass-ink mb-2 flex w-full items-center gap-3 rounded-2xl p-2.5 text-left lg:mb-0"
+              >
+                {h.image ? <img src={h.image} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : null}
+                <span className="block min-w-0">
+                  <span className="block text-[15px] leading-snug">{h.title}</span>
+                  <span className="mt-1.5 block text-[11px] tracking-[0.14em] text-white/40 uppercase">
+                    {h.source}
+                    {h.at ? ` · ${ago(h.at, now)}` : ""} · {h.desk === "names" ? "PreStocks" : h.desk}
+                  </span>
                 </span>
-              </a>
+              </button>
             </li>
           );
         })}

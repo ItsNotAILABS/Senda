@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Binoculars, CalendarClock, Eye, FileText, Lock, Shield, TrendingDown, TrendingUp } from "lucide-react";
 import { AgentComputer } from "@/components/agent-computer";
@@ -22,6 +23,8 @@ import { parseIntent } from "@/lib/intent";
 import { VAULT_RECEIPTS } from "@/lib/vault-book";
 import { runPrestock } from "@/lib/prestock";
 import { jupTape, type TapeRow } from "@/lib/world-book";
+import { listVows } from "@/lib/conviction";
+import { loadAlerts } from "@/lib/price-alerts";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { readUsing } from "@/lib/using";
@@ -130,6 +133,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
   const [draftName, setDraftName] = useState("");
   const [draftSay, setDraftSay] = useState("");
   const [said, setSaid] = useState("");
+  const [thread, setThread] = useState<{ who: "you" | "desk"; text: string }[]>([]);
   const [draftJob, setDraftJob] = useState<Job>("scout");
   const [draftSide, setDraftSide] = useState<"buy" | "sell">("buy");
   const [bring, setBring] = useState("");
@@ -425,24 +429,45 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
 
   runRef.current = runMade;
 
+  function toolReply(text: string): string | null {
+    const t = text.toLowerCase();
+    if (/\balert\b/.test(t)) {
+      const n = loadAlerts().length;
+      return n ? `${n} alerts on this phone. A price, a percent, or a quantity. They fire while that tab is open.` : "No alert is armed. Set a price, a percent, or a quantity on the ticket.";
+    }
+    if (t.includes("vault") || t.includes("park")) return "The vault is a second address. A swap from that address is refused. Park sends USDC or SOL there. You sign.";
+    if (t.includes("peso") || t.includes("mexico") || t.includes("bitso")) return "USDC to the Solana address Bitso shows is quoted in pesos. SPEI stays in Bitso. I do not send it.";
+    if (t.includes("rent") || t.includes("empty account")) return "Empty token accounts are on the wallet card. Close empty returns that SOL to this wallet. You sign. An account that still holds tokens stays.";
+    if (t.includes("nigeria") || t.includes("naira")) return "USDC can be sent on Solana. A naira bank payout is not connected.";
+    return null;
+  }
+
   function sayTrade() {
+    const text = said.trim();
+    if (!text) return;
+    setThread((cur) => [...cur, { who: "you", text }].slice(-40));
     const bookPlus = [
       ...VAULT_RECEIPTS.map((r) => ({ symbol: r.symbol, name: r.name, mint: r.mint })),
       ...book.map((n) => ({ symbol: n.symbol, name: n.name, mint: n.mint })),
     ];
-    const parsed = parseIntent(said, bookPlus);
+    const parsed = parseIntent(text, bookPlus);
+    const tool = toolReply(text);
     if (!parsed.ok) {
-      toast.error(parsed.error);
+      setThread((cur) => [...cur, { who: "desk", text: tool || parsed.error }].slice(-40));
+      setSaid("");
+      if (!tool) toast.error(parsed.error);
       return;
     }
     const onHouse = book.some((n) => n.symbol === parsed.symbol);
+    const answer = parsed.refused ? `${parsed.line} ${parsed.refused}` : `${parsed.line} Confirm it in Phantom.`;
+    setThread((cur) => [...cur, { who: "desk", text: answer }].slice(-40));
     if (parsed.kind === "send" || !onHouse) {
       void speak(parsed);
       return;
     }
     const row = createEnvelope({
       name: `${parsed.side} ${parsed.symbol}`.slice(0, 40),
-      mandate: said.trim(),
+      mandate: text,
       symbols: [parsed.symbol],
       maxUsd: parsed.usd,
       side: parsed.side,
@@ -458,7 +483,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
     setEnvs(next);
     setMade(row.id);
     setSaid("");
-    toast.success(parsed.refused ? `${parsed.line} ${parsed.refused}` : `${parsed.line} Confirm it in Phantom.`);
+    toast.success(answer);
     void runRef.current(next.find((e) => e.id === row.id));
   }
 
@@ -685,6 +710,20 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
         coming={["An agent you host off this browser", "A key of its own"]}
       />
       <MoneyBar />
+      <Link to="/ideas" className="glass flex items-center justify-between rounded-[22px] px-4 py-3">
+        <span>
+          <span className="block text-sm font-semibold">Ideas on this phone</span>
+          <span className="mt-0.5 block text-xs text-white/50">{listVows().length ? `${listVows().length} stamped. The agent reads the same list. It does not sign them.` : "Nothing stamped yet. The mark is made on the idea desk."}</span>
+        </span>
+        <span className="text-sm text-white/60">Open</span>
+      </Link>
+      <Link to="/payments/mexico" className="glass flex items-center justify-between rounded-[22px] px-4 py-3">
+        <span>
+          <span className="block text-sm font-semibold">Peso book and alerts</span>
+          <span className="mt-0.5 block text-xs text-white/50">{loadAlerts().length ? `${loadAlerts().length} armed. Same list as the ticket. The agent does not send the peso.` : "No alert armed. A percent, a price, or a quantity. The card form is the publishable key. The agent cannot charge it."}</span>
+        </span>
+        <span className="text-sm text-white/60">Open</span>
+      </Link>
       <BundleDesk mode="sign" />
 
       <form
@@ -692,19 +731,42 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
           e.preventDefault();
           sayTrade();
         }}
-        className="rounded-[22px] border border-white/[0.08] bg-[#10131c] p-5"
+        className="overflow-hidden rounded-[28px] border border-[#1a3d2a] bg-[#07140e]"
       >
-        <p className="text-sm font-semibold">Say the trade</p>
-        <p className="mt-1 text-xs text-muted">It reads the size, the name on this book, and a slippage ceiling. Phantom still signs. It does not rotate onto another chain.</p>
-        <textarea
-          value={said}
-          onChange={(e) => setSaid(e.target.value)}
-          placeholder="Buy $25 OpenAI. Refuse it if slippage crosses 1.5%."
-          className={cn(field, "mt-3 min-h-20 py-3")}
-        />
-        <button type="submit" className="mt-3 min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">
-          Read it
-        </button>
+        <div className="flex items-center justify-between px-4 pt-4">
+          <p className="text-sm font-semibold text-[#d7f5c4]">Desk</p>
+          <p className="text-[11px] text-[#8fb89a]">You sign</p>
+        </div>
+        <div className="mt-3 flex max-h-80 flex-col gap-2 overflow-y-auto px-3 pb-2">
+          {thread.length === 0 ? (
+            <p className="rounded-2xl bg-[#0e2418] px-3 py-2 text-sm leading-relaxed text-[#d7f5c4]">
+              Say a size and a name on this book. I can also read the alerts, the vault, the peso desk, and the empty accounts. I do not sign.
+            </p>
+          ) : null}
+          {thread.map((line, i) => (
+            <p
+              key={`${i}-${line.who}`}
+              className={cn(
+                "max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                line.who === "you" ? "ml-auto bg-[#1d4a32] text-[#f3fff0]" : "bg-[#0e2418] text-[#d7f5c4]",
+              )}
+            >
+              {line.text}
+            </p>
+          ))}
+        </div>
+        <div className="flex items-end gap-2 border-t border-[#1a3d2a] p-2">
+          <textarea
+            value={said}
+            onChange={(e) => setSaid(e.target.value)}
+            placeholder="Buy $25 of a name on the book"
+            rows={1}
+            className="min-h-11 flex-1 resize-none rounded-full bg-[#0e2418] px-4 py-3 text-sm text-[#f3fff0] outline-none placeholder:text-[#6f947c]"
+          />
+          <button type="submit" className="h-11 shrink-0 rounded-full bg-[#c6f56a] px-4 text-sm font-semibold text-[#10210c]">
+            Send
+          </button>
+        </div>
       </form>
 
       <section className="grid gap-3 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -740,7 +802,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                   key={side}
                   type="button"
                   onClick={() => setDraftSide(side)}
-                  className={cn("min-h-9 rounded-full px-3 text-xs font-semibold", draftSide === side ? "bg-accent text-accent-fg" : "bg-white/[0.06] text-muted")}
+                  className={cn("min-h-9 rounded-full px-3 text-xs font-semibold", draftSide === side ? "bg-accent text-accent-fg" : "glass text-muted")}
                 >
                   {side}
                 </button>
@@ -749,7 +811,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
             <label className="mt-3 block text-[11px] tracking-[0.14em] text-subtle uppercase">Action</label>
             <div className="mt-1 flex flex-wrap gap-1">
               {ACTIONS.map((a) => (
-                <button key={a.id} type="button" onClick={() => setDraftAction(a.id)} className={cn("min-h-8 rounded-full px-3 text-xs font-semibold", draftAction === a.id ? "bg-white text-black" : "bg-white/[0.06] text-muted")}>
+                <button key={a.id} type="button" onClick={() => setDraftAction(a.id)} className={cn("min-h-8 rounded-full px-3 text-xs font-semibold", draftAction === a.id ? "bg-white text-black" : "glass text-muted")}>
                   {a.title}
                 </button>
               ))}
@@ -758,7 +820,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
             <label className="mt-3 block text-[11px] tracking-[0.14em] text-subtle uppercase">Order</label>
             <div className="mt-1 flex flex-wrap gap-1">
               {ORDER_TYPES.map((o) => (
-                <button key={o.id} type="button" onClick={() => setDraftOrder(o.id)} className={cn("min-h-8 rounded-full px-3 text-xs font-semibold", draftOrder === o.id ? "bg-white text-black" : "bg-white/[0.06] text-muted")}>
+                <button key={o.id} type="button" onClick={() => setDraftOrder(o.id)} className={cn("min-h-8 rounded-full px-3 text-xs font-semibold", draftOrder === o.id ? "bg-white text-black" : "glass text-muted")}>
                   {o.title}
                 </button>
               ))}
@@ -787,7 +849,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                   key={n.id}
                   type="button"
                   onClick={() => setWatch((cur) => (cur.includes(n.symbol) ? cur.filter((s) => s !== n.symbol) : [...cur, n.symbol]))}
-                  className={cn("min-h-8 rounded-full px-2 font-mono text-[11px]", watch.includes(n.symbol) ? "bg-accent text-accent-fg" : "bg-white/[0.06] text-muted")}
+                  className={cn("min-h-8 rounded-full px-2 font-mono text-[11px]", watch.includes(n.symbol) ? "bg-accent text-accent-fg" : "glass text-muted")}
                 >
                   {n.symbol}
                 </button>
@@ -841,9 +903,9 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                 const on = made === e.id;
                 const last = e.log[0]?.text;
                 return (
-                  <li key={e.id} className={cn("mt-2 rounded-2xl border border-white/[0.06] px-2 py-2", on && "bg-white/[0.05]")}>
+                  <li key={e.id} className={cn("mt-2 rounded-2xl border border-white/[0.06] px-2 py-2", on && "glass")}>
                     <button type="button" onClick={() => setMade(on ? null : e.id)} className="flex w-full items-center gap-3 py-1 text-left">
-                      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", e.queue ? "bg-accent text-accent-fg" : "bg-white/[0.06]")}>
+                      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", e.queue ? "bg-accent text-accent-fg" : "glass")}>
                         <Icon className="size-4" strokeWidth={1.75} />
                       </span>
                       <span className="min-w-0 flex-1">
@@ -913,15 +975,15 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                   </div>
                 </div>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                  <div className="rounded-2xl bg-white/[0.04] px-3 py-2">
+                  <div className="rounded-2xl glass px-3 py-2">
                     <dt className="text-[11px] text-subtle">Max</dt>
                     <dd className="font-mono">${env.maxUsd}</dd>
                   </div>
-                  <div className="rounded-2xl bg-white/[0.04] px-3 py-2">
+                  <div className="rounded-2xl glass px-3 py-2">
                     <dt className="text-[11px] text-subtle">Side</dt>
                     <dd className="font-mono">{env.side}</dd>
                   </div>
-                  <div className="rounded-2xl bg-white/[0.04] px-3 py-2">
+                  <div className="rounded-2xl glass px-3 py-2">
                     <dt className="text-[11px] text-subtle">Names</dt>
                     <dd className="truncate font-mono">{env.symbols.length ? env.symbols.join(" ") : "All"}</dd>
                   </div>
@@ -963,7 +1025,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
               key={desk.id}
               className={cn("rounded-[22px] border border-white/10 bg-[#10131c] p-4", on && "ring-1 ring-accent")}
             >
-              <span className={cn("grid size-9 place-items-center rounded-full", row ? "bg-accent text-accent-fg" : "bg-white/[0.06]")}>
+              <span className={cn("grid size-9 place-items-center rounded-full", row ? "bg-accent text-accent-fg" : "glass")}>
                 <Icon className="size-4" strokeWidth={1.75} />
               </span>
               <p className="mt-3 text-sm font-semibold">{desk.title}</p>
@@ -1044,7 +1106,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                 on && "ring-1 ring-accent",
               )}
             >
-              <span className={cn("grid size-9 place-items-center rounded-full", on ? "bg-accent text-accent-fg" : "bg-white/[0.06]")}>
+              <span className={cn("grid size-9 place-items-center rounded-full", on ? "bg-accent text-accent-fg" : "glass")}>
                 <Icon className="size-4" strokeWidth={1.75} />
               </span>
               <span className="mt-3 block text-sm font-semibold">{j.title}</span>
@@ -1071,7 +1133,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                 on && "ring-1 ring-accent",
               )}
             >
-              <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", on ? "bg-accent text-accent-fg" : "bg-white/[0.06]")}>
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", on ? "bg-accent text-accent-fg" : "glass")}>
                 <Icon className="size-4" strokeWidth={1.75} />
               </span>
               <span className="min-w-0">
@@ -1107,7 +1169,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
               key={n}
               type="button"
               onClick={() => setUsd(n)}
-              className={cn("min-h-9 rounded-full px-3 font-mono text-xs", usd === n ? "bg-accent text-accent-fg" : "bg-white/[0.06] text-muted")}
+              className={cn("min-h-9 rounded-full px-3 font-mono text-xs", usd === n ? "bg-accent text-accent-fg" : "glass text-muted")}
             >
               ${n}
             </button>
@@ -1140,7 +1202,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                 key={pay}
                 type="button"
                 onClick={() => setPayWith(pay)}
-                className={cn("min-h-9 rounded-full px-3 text-xs font-semibold", payWith === pay ? "bg-accent text-accent-fg" : "bg-white/[0.06] text-muted")}
+                className={cn("min-h-9 rounded-full px-3 text-xs font-semibold", payWith === pay ? "bg-accent text-accent-fg" : "glass text-muted")}
               >
                 Pay with {pay}
               </button>

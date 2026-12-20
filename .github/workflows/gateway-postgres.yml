@@ -1,0 +1,76 @@
+name: Gateway PostgreSQL integration
+on:
+  pull_request:
+    paths:
+      - 'services/senda-gateway/**'
+      - 'migrations/0012_senda_service_gateway.sql'
+      - 'scripts/senda-services.postgres.integration.mjs'
+      - '.github/workflows/gateway-postgres.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SENDA_GATEWAY_PG_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install only the gateway's PostgreSQL driver
+        run: |
+          npm install --prefix "$RUNNER_TEMP/gateway-deps" --ignore-scripts --no-audit --no-fund pg@8.16.3
+          ln -s "$RUNNER_TEMP/gateway-deps/node_modules" node_modules
+      - name: Start disposable PostgreSQL
+        run: |
+          docker run -d --name senda-gateway-it -p 127.0.0.1:55432:5432 \
+            -e POSTGRES_PASSWORD=integration-only-admin \
+            -e POSTGRES_DB=senda_gateway_integration postgres:16
+          for i in $(seq 1 30); do
+            if docker exec senda-gateway-it pg_isready -U postgres -d senda_gateway_integration && \
+              docker exec -e PGPASSWORD=integration-only-admin senda-gateway-it psql -h 127.0.0.1 -U postgres -d senda_gateway_integration -Atc 'SELECT 1'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Run real database integration and unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gateway-evidence"
+          node --test scripts/senda-services.postgres.integration.mjs | tee "$RUNNER_TEMP/gateway-evidence/integration.tap"
+          node --test scripts/senda-services.test.mjs | tee "$RUNNER_TEMP/gateway-evidence/unit.tap"
+      - name: Restart PostgreSQL and verify persisted audit and quota
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker restart senda-gateway-it
+          for i in $(seq 1 30); do
+            if docker exec -e PGPASSWORD=integration-only-admin senda-gateway-it psql -h 127.0.0.1 -U postgres -d senda_gateway_integration -Atc 'SELECT 1'; then break; fi
+            sleep 1
+          done
+          request_id=$(cat "$RUNNER_TEMP/senda-gateway-audit-id")
+          [[ "$request_id" =~ ^[0-9a-f-]{36}$ ]]
+          result=$(docker exec -e PGPASSWORD=integration-only-admin senda-gateway-it psql -h 127.0.0.1 -U postgres -d senda_gateway_integration -Atc "SELECT count(*) FROM senda_service_audit WHERE tenant_id='tenant-recovery' AND request_id='$request_id' AND result_code='OK'")
+          test "$result" = 1
+          quota=$(docker exec -e PGPASSWORD=integration-only-admin senda-gateway-it psql -h 127.0.0.1 -U postgres -d senda_gateway_integration -Atc "SELECT sum(q.request_count) FROM senda_service_quota q JOIN senda_service_credentials c USING (key_sha256) WHERE c.tenant_id='tenant-recovery'")
+          test "$quota" = 2
+          printf 'PostgreSQL restart: committed audit rows=%s; retained quota=%s\n' "$result" "$quota" | tee "$RUNNER_TEMP/gateway-evidence/restart.txt"
+      - name: Record revision and database image
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/gateway-evidence"
+          git rev-parse HEAD > "$RUNNER_TEMP/gateway-evidence/revision.txt"
+          docker inspect --format '{{.Image}}' senda-gateway-it > "$RUNNER_TEMP/gateway-evidence/image.txt" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-postgres-evidence
+          path: ${{ runner.temp }}/gateway-evidence
+      - name: Destroy disposable database
+        if: always()
+        run: docker rm -f -v senda-gateway-it || true

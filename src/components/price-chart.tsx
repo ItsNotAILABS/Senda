@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { getPrint, type PrintBar, type PrintTf } from "@/lib/print";
+import { CHART_SOURCES, tradingViewSrc, type ChartSource } from "@/lib/chart-sources";
 import { cn } from "@/lib/utils";
 
 const TFS: PrintTf[] = ["1m", "3m", "5m", "15m", "30m", "1H", "2H", "4H", "8H", "12H"];
-const BOOKS = [
-  ["desk", "Desk"],
-  ["price", "Price"],
-  ["mark", "Mark"],
-] as const;
-type Book = (typeof BOOKS)[number][0];
+type Book = ChartSource;
 const SPANS: { id: string; tf: PrintTf; ms: number }[] = [
   { id: "1D", tf: "15m", ms: 86_400_000 },
   { id: "1W", tf: "1H", ms: 7 * 86_400_000 },
@@ -245,9 +241,9 @@ export function LiveChart({
           onChange={(e) => setBook(e.target.value as Book)}
           className="h-11 min-w-0 flex-1 rounded-lg border border-white/10 bg-black px-2 text-[14px] text-white"
         >
-          <option value="desk">Senda candles — we draw the pool</option>
-          <option value="price">Senda line — the same pool</option>
-          <option value="mark">DefiLlama mark — a second price</option>
+          {CHART_SOURCES.map((row) => (
+            <option key={row.id} value={row.id}>{row.label}</option>
+          ))}
         </select>
         <button type="button" onClick={() => setScreen(true)} className="h-11 shrink-0 rounded-lg bg-[#d7e36a] px-3 text-[13px] font-semibold text-black">
           Big
@@ -308,9 +304,15 @@ export function LiveChart({
     <div>
       {controls}
       <p className="mb-1 px-1 text-[11px] text-white/40">
-        {book === "desk" ? "Desk is this pool, with the studies." : book === "price" ? "Price is the same pool, as a line. Phantom draws its own chart inside its app. This is not that chart." : "Mark is DefiLlama. It is a second price, not the pool and not Phantom."}
+        {book === "desk" ? "Desk is this pool, with the studies." : book === "price" ? "Price is the same pool, as a line." : book === "tv" ? "TradingView is their chart. Senda candles stay in the list." : "Mark is DefiLlama. It is a second price, not the pool."}
       </p>
-      {board}
+      {book === "tv" ? (
+        tradingViewSrc(symbol) ? (
+          <iframe title={`${symbol} on TradingView`} src={tradingViewSrc(symbol) || ""} className="h-[420px] w-full rounded-2xl border-0" />
+        ) : (
+          <p className="rounded-2xl border border-white/10 px-3 py-4 text-sm text-white/55">{symbol} is not listed on TradingView here. Senda candles are the other choice in the same menu.</p>
+        )
+      ) : board}
       {read.length ? <p className="px-1 pt-1 font-mono text-[10px] text-white/45">{read.join("  ·  ")}</p> : null}
       {screen ? (
         <div className="fixed inset-0 z-[80] flex flex-col bg-black">

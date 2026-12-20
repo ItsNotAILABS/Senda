@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { LiveChart } from "@/components/price-chart";
-import { jupTape, searchTape, type TapeRow } from "@/lib/world-book";
+import { searchTape, type TapeRow } from "@/lib/world-book";
+import { tapeNow, watchTape } from "@/lib/live-tape";
 import { quoteRoute, signRoute } from "@/lib/jup-sign";
 import { useHouse } from "@/lib/use-house";
 import { connectPhantom, mintDecimals } from "@/lib/phantom";
@@ -13,10 +14,23 @@ const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SIZES = [0.01, 0.1, 1, 5, 25];
 type Lens = "all" | "movers" | "spot" | "pre" | "x";
 
+function vol(n: number | undefined) {
+  if (!(n && n > 0)) return "";
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B 24h`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M 24h`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(0)}K 24h`;
+  return `$${n.toFixed(0)} 24h`;
+}
+
 function pct(change: number | null) {
-  if (change == null) return null;
-  const n = Math.abs(change) <= 2 ? change * 100 : change;
-  return n;
+  if (change == null || !Number.isFinite(change)) return null;
+  return change;
+}
+
+function kindOf(row: TapeRow): BookRow["kind"] {
+  if (row.id.startsWith("Pre")) return "pre";
+  if (/^[A-Z0-9]{1,8}x$/.test(row.symbol)) return "x";
+  return "coin";
 }
 
 type BookRow = TapeRow & { kind: "coin" | "pre" | "x" };
@@ -33,13 +47,13 @@ function bookOf(
       symbol: h.symbol,
       name: h.name,
       price: h.last,
-      change: h.change24h,
+      change: h.change24h == null ? null : Math.abs(h.change24h) <= 2 ? h.change24h * 100 : h.change24h,
       icon: h.image || undefined,
       kind: h.venue === "prestocks" ? "pre" : "x",
     }));
   return [
     ...extra,
-    ...rows.map((r): BookRow => ({ ...r, kind: /x$/i.test(r.symbol) ? "x" : "coin" })),
+    ...rows.map((r): BookRow => ({ ...r, kind: kindOf(r) })),
   ];
 }
 
@@ -47,13 +61,16 @@ export function CoinBoard({ start = "all" }: { start?: Lens }) {
   const house = useHouse();
   const wallet = useWallet();
   const owner = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
-  const [rows, setRows] = useState<TapeRow[]>([]);
+  const [rows, setRows] = useState<TapeRow[]>(() => tapeNow());
   const [hits, setHits] = useState<TapeRow[]>([]);
   const [pick, setPick] = useState<string>("");
   const [usd, setUsd] = useState(25);
   const [out, setOut] = useState<string>("");
+  const [quoting, setQuoting] = useState(false);
+  const [quoteErr, setQuoteErr] = useState("");
   const [busy, setBusy] = useState("");
   const [cap, setCap] = useState(24);
+  const [note, setNote] = useState("");
   const [lens, setLens] = useState<Lens>(start);
   const [q, setQ] = useState("");
   const book = useMemo(() => {
@@ -71,17 +88,11 @@ export function CoinBoard({ start = "all" }: { start?: Lens }) {
   const coin = book.find((r) => r.id === pick) ?? book[0] ?? null;
 
   useEffect(() => {
-    let live = true;
-    jupTape()
-      .then((list) => {
-        if (!live) return;
-        setRows(list);
-        if (list[0]) setPick((id) => id || list[0].id);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
+    return watchTape((list) => {
+      setNote("");
+      setRows((cur) => (list.length >= cur.length ? list : cur));
+      if (list[0]) setPick((id) => id || list[0].id);
+    });
   }, []);
 
   useEffect(() => {
@@ -106,10 +117,21 @@ export function CoinBoard({ start = "all" }: { start?: Lens }) {
     if (!coin || !(usd > 0)) return;
     let live = true;
     setOut("");
+    setQuoteErr("");
+    setQuoting(true);
     mintDecimals(coin.id)
       .then((dec) => quoteRoute({ inputMint: USDC, outputMint: coin.id, amountRaw: Math.round(usd * 1_000_000), outDecimals: dec }))
-      .then((q) => live && setOut(q.outUi.toLocaleString("en-US", { maximumFractionDigits: 4 })))
-      .catch(() => live && setOut(""));
+      .then((q) => {
+        if (!live) return;
+        setOut(q.outUi.toLocaleString("en-US", { maximumFractionDigits: 6 }));
+        setQuoting(false);
+      })
+      .catch((error: unknown) => {
+        if (!live) return;
+        setOut("");
+        setQuoting(false);
+        setQuoteErr(error instanceof Error ? error.message : "Jupiter did not quote.");
+      });
     return () => {
       live = false;
     };
@@ -158,11 +180,12 @@ export function CoinBoard({ start = "all" }: { start?: Lens }) {
             ) : null}
           </div>
           <p className="mt-2 font-mono text-4xl">{coin.price == null ? "—" : coin.price >= 1 ? `$${coin.price.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : `$${coin.price.toPrecision(3)}`}</p>
+          {coin.volume ? <p className="mt-1 font-mono text-xs text-white/45">{vol(coin.volume)}{coin.liquidity ? ` · $${Math.round(coin.liquidity).toLocaleString("en-US")} pool` : ""}</p> : null}
           <div className="mt-3 overflow-hidden rounded-2xl bg-black/40">
             <LiveChart compact mint={coin.id} symbol={coin.symbol} live={coin.price ?? 0} />
           </div>
           <p className="font-mono text-3xl">{usd}</p>
-          {out ? <p className="text-sm text-[#d7e36a]">About {out} {coin.symbol}</p> : <p className="text-sm text-[#d7e36a]">No quote at this size.</p>}
+          {out ? <p className="text-sm text-[#d7e36a]">About {out} {coin.symbol}</p> : <p className="text-sm text-[#d7e36a]">{quoting ? "Asking Jupiter…" : quoteErr || "No quote at this size."}</p>}
           <div className="mt-3 flex gap-2 overflow-x-auto">
             {SIZES.map((n) => (
               <button key={n} type="button" onClick={() => setUsd(n)} className={cn("min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold", usd === n ? "bg-white text-black" : "bg-[#2a2a2e] text-white")}>
@@ -180,7 +203,7 @@ export function CoinBoard({ start = "all" }: { start?: Lens }) {
           </div>
         </section>
       ) : (
-        <p className="text-sm text-white/45">Waiting on Jupiter.</p>
+        <p className="text-sm text-white/45">{note || "Waiting on Jupiter."}</p>
       )}
       <div className="flex gap-1 overflow-x-auto">
         {(
@@ -223,7 +246,7 @@ export function CoinBoard({ start = "all" }: { start?: Lens }) {
                 <MarkFace icon={r.icon} symbol={r.symbol} mint={r.id} size={44} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{r.symbol}</span>
-                  <span className="block truncate text-xs text-white/45">{r.kind === "pre" ? "PreStock" : r.kind === "x" ? "xStock" : "Spot"} · {r.name}</span>
+                  <span className="block truncate text-xs text-white/45">{r.kind === "pre" ? "PreStock" : r.kind === "x" ? "xStock" : "Spot"} · {r.name}{vol(r.volume) ? ` · ${vol(r.volume)}` : ""}</span>
                 </span>
                 <span className="text-right">
                   <span className="block font-mono text-sm">{r.price == null ? "—" : r.price >= 1 ? `$${r.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : `$${r.price.toPrecision(3)}`}</span>

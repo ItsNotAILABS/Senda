@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { FillButton } from "@/components/fill-button";
 import { CctpLane } from "@/components/cctp-lane";
+import { BridgeMechanics } from "@/components/bridge-mechanics";
 import { NetBrief, NetworkSheet } from "@/components/network-sheet";
 import { addMonad, addRobinhood, CHAIN_LANES, KEPT_DESKS, PHANTOM_NETS } from "@/lib/chain-book";
 import { PAIR_MARKETS } from "@/lib/market-catalog";
@@ -77,6 +78,7 @@ export function ChainDesk() {
         ))}
       </ul>
       <CctpLane />
+      <BridgeMechanics />
       <h3 className="mt-5 text-sm font-semibold">Majors you can buy</h3>
       <ul className="mt-2 divide-y divide-white/10 rounded-[22px] bg-[#101114] px-3">
         {tradable.map((row) => (

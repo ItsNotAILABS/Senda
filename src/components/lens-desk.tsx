@@ -175,7 +175,7 @@ export function LensDesk() {
 
   useEffect(() => {
     if (!owner) return;
-    const ids = [SOL, ...tokens.map((token) => token.mint)].slice(0, 24);
+    const ids = [SOL, ...tokens.map((token) => token.mint)].slice(0, 48);
     let on = true;
     markHolds({ data: ids })
       .then((got) => {
@@ -397,7 +397,7 @@ export function LensDesk() {
                 const value = row.price > 0 ? row.ui * row.price : 0;
                 const on = mint === row.mint;
                 return (
-                  <tr key={row.mint} className={cn("border-b border-white/[0.06]", on && "bg-white/[0.04]")}>
+                  <tr key={row.mint} className={cn("border-b border-white/[0.06]", on && "glass")}>
                     <td className="px-3 py-2">
                       <button type="button" onClick={() => pick(row.mint)} className="text-left">
                         <span className="block font-semibold">{row.symbol}</span>

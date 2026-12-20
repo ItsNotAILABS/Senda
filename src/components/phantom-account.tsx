@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { AccountPlate } from "@/components/wallet-chat";
 import { connectPhantom, readChain, type ChainWallet } from "@/lib/phantom";
 import { paySol, payUsdc } from "@/lib/solana-pay";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -114,6 +115,11 @@ export function PhantomAccount() {
           </Link>
         </div>
       </section>
+      {owner ? <AccountPlate owner={owner} /> : null}
+      <Link to="/chat" className="flex min-h-12 items-center justify-between rounded-[22px] border border-white/10 bg-[#10131c] px-4 text-sm font-semibold">
+        Message a wallet
+        <span className="text-white/40">Chat</span>
+      </Link>
       {chain && chain.tokens.length ? (
         <ul className="divide-y divide-white/10 rounded-[22px] border border-white/10 bg-[#10131c] px-4">
           {chain.tokens.map((t) => (

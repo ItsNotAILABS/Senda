@@ -25,6 +25,12 @@ export const CARD_BOOK: Record<string, { name: string; assets: CardAsset[]; addr
   fuse: { name: "Fuse", address: true, assets: [USDC] },
   rain: { name: "Rain", address: true, assets: [USDC] },
   bridge: { name: "Bridge", address: true, assets: [USDC] },
+  mpay: { name: "MPay", address: true, assets: [{ symbol: "SOL", mint: "", decimals: 9, native: true, cap: 20 }] },
+  solcard: {
+    name: "SolCard",
+    address: true,
+    assets: [{ ...USDC, cap: 10_000 }, { symbol: "SOL", mint: "", decimals: 9, native: true, cap: 20 }],
+  },
 };
 
 export type CardDoor = "send" | "handoff" | "swap" | "one-way";
@@ -71,6 +77,20 @@ export const CARD_TERMS: Record<string, { name: string; stack: string; door: Car
     door: "one-way",
     href: "https://fusewallet.com",
     holds: "Same Lead Bank and Bridge stack. Fuse does not open a signer to other apps. USDC sent to the vault address they show does not come back from this desk.",
+  },
+  mpay: {
+    name: "MPay",
+    stack: "Visa",
+    door: "send",
+    href: "",
+    holds: "SOL on Solana. USDC on Ethereum, Base, and BNB. Not Solana USDC. The Visa is theirs. The fee was not on the sheet.",
+  },
+  solcard: {
+    name: "SolCard",
+    stack: "Visa",
+    door: "send",
+    href: "",
+    holds: "Solana USDC or SOL, to the address their app shows. They may keep 5% plus $10. Idle balances on their sheet can fall after 90 days. This desk cannot reverse it.",
   },
 };
 

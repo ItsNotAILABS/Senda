@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { PublicKey } from "@solana/web3.js";
 import { toast } from "sonner";
 import { rememberClear } from "@/lib/clearing";
@@ -6,6 +7,7 @@ import { USDC } from "@/lib/jup-exec";
 import { quoteRoute, signRoute, SOL } from "@/lib/jup-sign";
 import { getMxnDesk, type MxnDesk } from "@/lib/mxn-rate";
 import { connectPhantom, readChain, type ChainWallet } from "@/lib/phantom";
+import { armAlert, loadAlerts, priceFromPct, type PriceAlert } from "@/lib/price-alerts";
 import { paySol, payUsdc } from "@/lib/solana-pay";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +39,9 @@ export function BitsoDesk({ owner }: { owner: string }) {
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState("");
   const [review, setReview] = useState(false);
-  const [age, setAge] = useState(0);
+  const [alerts, setAlerts] = useState<PriceAlert[]>(loadAlerts);
+  const [pct, setPct] = useState("3");
+  const [marks, setMarks] = useState<Record<string, number>>({});
 
   useEffect(() => {
     try {
@@ -61,6 +65,27 @@ export function BitsoDesk({ owner }: { owner: string }) {
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    const mints = (chain?.tokens || []).map((row) => row.mint).filter(Boolean).slice(0, 30);
+    if (!mints.length) return;
+    let live = true;
+    void fetch(`https://lite-api.jup.ag/price/v3?ids=${mints.join(",")}`, { headers: { accept: "application/json" } })
+      .then((r) => r.json() as Promise<Record<string, { usdPrice?: number }>>)
+      .then((body) => {
+        if (!live) return;
+        const next: Record<string, number> = {};
+        for (const mint of mints) {
+          const px = Number(body[mint]?.usdPrice);
+          if (px > 0) next[mint] = px;
+        }
+        setMarks(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [chain]);
 
   useEffect(() => {
     const id = window.setInterval(() => setAge((n) => n + 1), 1000);
@@ -172,7 +197,9 @@ export function BitsoDesk({ owner }: { owner: string }) {
     <div id="bitso-rail" className="space-y-3 rounded-[22px] border border-white/10 bg-black p-4">
       <p className="font-mono text-[10px] tracking-[0.16em] text-accent uppercase">Liquify</p>
       <h2 className="text-2xl font-semibold tracking-tight">Cash-out planner</h2>
-      <p className="text-sm text-white/55">Move from Solana to Bitso. You sign the first step. The sale and the bank transfer happen in Bitso.</p>
+      <p className="text-sm text-white/55">Move from Solana to Bitso. You sign the first step. The sale and the bank transfer happen in Bitso. The same send works from outside Mexico. Senda does not issue the debit card.</p>
+      <DualBook chain={chain} marks={marks} rate={rate} />
+      <AlertRow pct={pct} setPct={setPct} alerts={alerts} onArm={(next) => setAlerts(next)} solPx={solPx} />
       <ol className="grid gap-2 sm:grid-cols-3">
         {[
           [step1, asset === "SOL" ? "Solana" : "Solana"],
@@ -211,16 +238,16 @@ export function BitsoDesk({ owner }: { owner: string }) {
       </div>
       <input id="bitso-addr" value={addr} onChange={(e) => keep(e.target.value.trim())} placeholder={asset === "SOL" ? "Bitso Solana address" : "Bitso Solana USDC address"} spellCheck={false} aria-label="Bitso deposit address" className="min-h-12 w-full rounded-2xl border border-white/10 bg-black px-3 font-mono text-xs outline-none" />
       <div className="grid gap-2 sm:grid-cols-3">
-        <p className="rounded-2xl bg-white/[0.04] px-3 py-2 text-xs text-white/55"><span className="block font-semibold text-white">Solana transfer</span>Seconds to minutes after the signature.</p>
-        <p className="rounded-2xl bg-white/[0.04] px-3 py-2 text-xs text-white/55"><span className="block font-semibold text-white">Bitso conversion</span>Their quote. This estimate refreshes every 30 seconds. It is not their fill.</p>
-        <p className="rounded-2xl bg-white/[0.04] px-3 py-2 text-xs text-white/55"><span className="block font-semibold text-white">SPEI</span>A business day, inside Bitso, after you sell. This desk does not send the peso.</p>
+        <p className="rounded-2xl glass px-3 py-2 text-xs text-white/55"><span className="block font-semibold text-white">Solana transfer</span>Seconds to minutes after the signature.</p>
+        <p className="rounded-2xl glass px-3 py-2 text-xs text-white/55"><span className="block font-semibold text-white">Bitso conversion</span>Their quote. This estimate refreshes every 30 seconds. It is not their fill.</p>
+        <p className="rounded-2xl glass px-3 py-2 text-xs text-white/55"><span className="block font-semibold text-white">SPEI</span>A business day, inside Bitso, after you sell. This desk does not send the peso.</p>
       </div>
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 px-3 py-3">
         <p className="text-sm"><span className="font-semibold">Bitso</span> <span className={dest ? "text-accent" : "text-[#e23b4a]"}>{dest ? "Deposit address saved" : "Not connected"}</span></p>
         <button type="button" onClick={() => document.getElementById("bitso-addr")?.focus()} className="h-10 shrink-0 rounded-full border border-white/15 px-3 text-xs font-semibold">Connect Bitso</button>
       </div>
       {review ? (
-        <div className="rounded-2xl bg-white/[0.04] px-3 py-3 text-sm leading-relaxed">
+        <div className="rounded-2xl glass px-3 py-3 text-sm leading-relaxed">
           {asset === "MXNe"
             ? `Two signatures. Sell ${n || 0} pesos for USDC, then send that USDC to the address you pasted. Bitso credits the dollars. You sell for pesos there.`
             : `One signature. Send ${n || 0} ${asset} on Solana to the address you pasted. About ${mxn > 0 ? pesos(mxn) : "an unknown peso amount"} if Bitso’s book is still there. Not a SPEI.`}
@@ -245,7 +272,71 @@ export function BitsoDesk({ owner }: { owner: string }) {
         {busy ? "Waiting on the wallet" : review ? (asset === "MXNe" ? "Sign the sale and the send" : `Sign the ${asset} send`) : "Review route"}
       </button>
       {line ? <p className="font-mono text-xs text-white/55">{line}</p> : null}
-      <p className="text-xs text-white/40">Bitso credits USDC and SOL on Solana. It does not credit MXNe, so pesos are sold first. MXNB is a different token, on Arbitrum. The ID check, the CURP, and the CLABE stay in Bitso.</p>
+      <p className="text-xs text-white/40">
+        Bitso credits USDC and SOL on Solana. It does not credit MXNe, so pesos are sold first.{" "}
+        <Link to="/payments/mexico" className="text-white/70 underline">MXNB</Link> is Juno’s peso token. The Solana mint is live and empty, so this desk will not swap it. SPEI, the ID check, and the CLABE stay in Bitso.{" "}
+        <Link to="/cards" className="text-white/70 underline">The card form</Link> uses the Stripe publishable key. It does not issue a Bitso card.{" "}
+        <Link to="/chat" className="text-white/70 underline">Chat</Link> is the desk.{" "}
+        <a href="/api/chain?limit=20" className="text-white/70 underline">The book</a> is the same list a Python script can read.
+      </p>
     </div>
+  );
+}
+
+function DualBook({ chain, marks, rate }: { chain: ChainWallet | null; marks: Record<string, number>; rate: number }) {
+  const rows = (chain?.tokens || []).filter((row) => row.ui > 0).slice(0, 8);
+  return (
+    <section className="rounded-2xl border border-white/10 px-3 py-3">
+      <p className="text-sm font-semibold">The same book, in dollars and pesos</p>
+      <p className="mt-1 text-xs text-white/45">{rate > 0 ? `USD and MXN at ${rate.toFixed(2)}. One holding, both numbers.` : "Waiting on the peso."}</p>
+      {rows.length === 0 ? <p className="mt-2 text-xs text-white/40">Connect the wallet. The rows are what it holds.</p> : null}
+      <ul className="mt-2">
+        {rows.map((row) => {
+          const usd = (marks[row.mint] || 0) * row.ui;
+          return (
+            <li key={row.mint} className="flex items-baseline justify-between gap-3 border-t border-white/10 py-2 first:border-t-0">
+              <span className="text-sm font-semibold">{row.symbol}</span>
+              <span className="font-mono text-xs text-white/70">{usd > 0 ? `$${usd.toFixed(2)}` : "—"} · {usd > 0 && rate > 0 ? pesos(usd * rate) : "—"}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function AlertRow({
+  pct,
+  setPct,
+  alerts,
+  onArm,
+  solPx,
+}: {
+  pct: string;
+  setPct: (n: string) => void;
+  alerts: PriceAlert[];
+  onArm: (rows: PriceAlert[]) => void;
+  solPx: number;
+}) {
+  function arm() {
+    const n = Number(pct);
+    const price = priceFromPct(solPx, "below", n);
+    if (!(price > 0)) {
+      toast.error("SOL does not have a mark yet.");
+      return;
+    }
+    onArm(armAlert({ mint: SOL, symbol: "SOL", side: "below", price, kind: "pct" }));
+    toast.success(`SOL ${n}% under the mark.`);
+  }
+  return (
+    <section className="rounded-2xl border border-white/10 px-3 py-3">
+      <p className="text-sm font-semibold">Alert by percent</p>
+      <p className="mt-1 text-xs text-white/45">Quantity and a price sit on the ticket. This one is a percent under SOL. It fires while this tab is open. An agent reads the same list.</p>
+      <div className="mt-2 flex gap-2">
+        <input value={pct} onChange={(e) => setPct(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="h-10 w-20 rounded-full border border-white/10 bg-black px-3 font-mono text-sm outline-none" />
+        <button type="button" onClick={arm} className="h-10 rounded-full bg-white px-3 text-xs font-semibold text-black">Arm SOL</button>
+      </div>
+      {alerts.length ? <p className="mt-2 font-mono text-[11px] text-white/40">{alerts.slice(0, 4).map((row) => `${row.symbol} ${row.kind || "price"} ${row.side} ${row.kind === "qty" ? row.qty : row.price}`).join(" · ")}</p> : null}
+    </section>
   );
 }

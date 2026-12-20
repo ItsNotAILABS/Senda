@@ -85,7 +85,7 @@ export function TradeTerminal({
         setBids(nextBids);
         setBookNote(
           nextAsks.length + nextBids.length
-            ? "Jupiter quotes. Not a central book."
+            ? "Jupiter quotes. Not this ladder. Senda’s own book is a devnet program, and it is not these rows."
             : "Jupiter is busy. Rows are steps around the last print, not resting orders.",
         );
       })

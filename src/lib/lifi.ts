@@ -222,3 +222,40 @@ export const readEvmBalance = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }) => fetchEvmBalance(data.chainId, data.token, data.owner));
+
+/** What that 0x holds. The token contract stores the balance. Native gas is separate. */
+export async function fetchEvmWallet(owner: string): Promise<{
+  rows: { tape: string; raw: string; decimals: number; chain: string; chainId: number }[];
+  gas: { chain: string; symbol: string; raw: string }[];
+}> {
+  const rows = await Promise.all(
+    EVM_MARKETS.map(async (market) => {
+      const bag = await fetchEvmBalance(market.chainId, market.token, owner).catch(() => ({ raw: "0" }));
+      return { tape: market.tape, raw: bag.raw, decimals: market.decimals, chain: market.chain, chainId: market.chainId };
+    }),
+  );
+  const seen = new Set<number>();
+  const gas = await Promise.all(
+    EVM_MARKETS.filter((market) => (seen.has(market.chainId) ? false : (seen.add(market.chainId), true))).map(async (market) => {
+      const chain = EVM_CHAINS[market.chainId];
+      if (!chain) return { chain: market.chain, symbol: "ETH", raw: "0" };
+      try {
+        const res = await fetch(chain.rpc, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getBalance", params: [owner, "latest"] }),
+          signal: AbortSignal.timeout(6000),
+        });
+        const body = (await res.json()) as { result?: string };
+        return { chain: market.chain, symbol: chain.symbol, raw: decodeBalance(body.result).toString() };
+      } catch {
+        return { chain: market.chain, symbol: chain.symbol, raw: "" };
+      }
+    }),
+  );
+  return { rows, gas };
+}
+
+export const readEvmWallet = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ owner: z.string().regex(/^0x[a-fA-F0-9]{40}$/) }).parse(input))
+  .handler(async ({ data }) => fetchEvmWallet(data.owner));

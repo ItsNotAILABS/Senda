@@ -73,10 +73,19 @@ export async function hlAccount(): Promise<string> {
 }
 
 export async function hlFund(amount: number): Promise<void> {
+  await moveUsd(amount, true);
+}
+
+/** Spot cash back out of the perp account. The Ethereum account signs. */
+export async function hlToSpot(amount: number): Promise<void> {
+  await moveUsd(amount, false);
+}
+
+async function moveUsd(amount: number, toPerp: boolean): Promise<void> {
   if (!(amount > 0)) throw new Error("Enter an amount.");
   const hl = await import("@nktkas/hyperliquid");
   const client = new hl.ExchangeClient({ transport: new hl.HttpTransport(), wallet: phantomWallet() });
-  await client.usdClassTransfer({ amount: amount.toFixed(2), toPerp: true });
+  await client.usdClassTransfer({ amount: amount.toFixed(2), toPerp });
 }
 
 export async function hlUnify(user: string): Promise<void> {

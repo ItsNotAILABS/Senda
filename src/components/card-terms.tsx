@@ -16,9 +16,11 @@ export function CardTerms({ id }: { id: string }) {
         {row.holds}
       </p>
       <div className="flex flex-wrap gap-2">
+        {row.href ? (
         <a href={row.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-xs font-semibold text-white">
           {row.name}
         </a>
+        ) : null}
         {id === "phantom" ? (
           <>
             <a href={phantomBrowse(DESK)} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-xs font-semibold text-white">

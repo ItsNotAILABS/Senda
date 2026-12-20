@@ -213,7 +213,7 @@ function Ticket({
       {card ? (
         <div className="mt-4 grid grid-cols-3 gap-1.5">
           {stats.map((item) => (
-            <div key={item.k} className="rounded-xl bg-white/[0.04] px-2.5 py-2">
+            <div key={item.k} className="rounded-xl glass px-2.5 py-2">
               <p className="text-[10px] tracking-wide text-white/35 uppercase">{item.k}</p>
               <p className="mt-0.5 truncate font-mono text-xs tabular-nums">{item.v}</p>
             </div>
@@ -224,8 +224,8 @@ function Ticket({
       )}
       {card ? (
         <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
-          <p className="truncate rounded-xl bg-white/[0.04] px-2.5 py-2 text-white/50">Mint authority <span className="mt-0.5 block truncate font-mono text-white/80">{card.mintAuthority}</span></p>
-          <p className="truncate rounded-xl bg-white/[0.04] px-2.5 py-2 text-white/50">Freeze authority <span className="mt-0.5 block truncate font-mono text-white/80">{card.freezeAuthority}</span></p>
+          <p className="truncate rounded-xl glass px-2.5 py-2 text-white/50">Mint authority <span className="mt-0.5 block truncate font-mono text-white/80">{card.mintAuthority}</span></p>
+          <p className="truncate rounded-xl glass px-2.5 py-2 text-white/50">Freeze authority <span className="mt-0.5 block truncate font-mono text-white/80">{card.freezeAuthority}</span></p>
         </div>
       ) : null}
       <p className="mt-2 break-all font-mono text-[10px] leading-relaxed text-white/30">{row.mint}</p>

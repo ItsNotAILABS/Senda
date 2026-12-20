@@ -81,11 +81,42 @@ export const CandleChart = forwardRef<ChartHandle, {
       return { x, y };
     },
     read: (x: number, y: number) => {
-      const time = chart.current?.timeScale().coordinateToTime(x);
+      const api = chart.current;
       const scale = series.current as { coordinateToPrice?: (n: number) => number | null } | null;
-      const price = scale?.coordinateToPrice?.(y);
-      if (time == null || price == null) return null;
-      return { time: Number(time), price };
+      const boxEl = box.current;
+      if (!api || !scale?.coordinateToPrice || !boxEl) return null;
+      const width = boxEl.clientWidth;
+      const height = boxEl.clientHeight;
+      const clampedX = Math.max(0, Math.min(x, Math.max(0, width - 1)));
+      const clampedY = Math.max(0, Math.min(y, Math.max(0, height - 1)));
+      let price = scale.coordinateToPrice(clampedY);
+      if (price == null) {
+        for (let step = 4; step < 120 && price == null; step += 4) {
+          price = scale.coordinateToPrice(Math.max(0, clampedY - step));
+        }
+      }
+      const rawTime = api.timeScale().coordinateToTime(clampedX);
+      let time = typeof rawTime === "number" ? rawTime : null;
+      if (time == null) {
+        const logical = api.timeScale().coordinateToLogical(clampedX);
+        const ordered = [...barsRef.current].filter((row) => row.time > 0 && row.close > 0).sort((a, b) => a.time - b.time);
+        if (logical != null && ordered.length) {
+          const lastBar = ordered[ordered.length - 1];
+          const prevBar = ordered[Math.max(0, ordered.length - 2)];
+          const lastSec = lastBar.time > 1e12 ? Math.floor(lastBar.time / 1000) : lastBar.time;
+          const prevSec = prevBar.time > 1e12 ? Math.floor(prevBar.time / 1000) : prevBar.time;
+          const step = Math.max(60, lastSec - prevSec);
+          const idx = Math.round(logical);
+          if (idx >= 0 && idx < ordered.length) {
+            const bar = ordered[idx];
+            time = bar.time > 1e12 ? Math.floor(bar.time / 1000) : bar.time;
+          } else {
+            time = lastSec + (idx - (ordered.length - 1)) * step;
+          }
+        }
+      }
+      if (time == null || !(price != null && price > 0)) return null;
+      return { time, price };
     },
   }), []);
 
@@ -230,7 +261,7 @@ export const CandleChart = forwardRef<ChartHandle, {
       }
     }
     const chartApi = chart.current;
-    if (chartApi && !grown) {
+    if (chartApi) {
       const keep = new Set(overlays.map((row) => row.id));
       for (const [id, study] of studies.current) {
         if (!keep.has(id)) {
@@ -243,6 +274,8 @@ export const CandleChart = forwardRef<ChartHandle, {
         if (!study) {
           study = chartApi.addLineSeries({ color: row.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
           studies.current.set(row.id, study);
+        } else {
+          study.applyOptions({ color: row.color });
         }
         study.setData(row.points.filter((p) => p.value > 0 && p.time > 1e8).map((p) => ({ time: (p.time > 1e12 ? Math.floor(p.time / 1000) : p.time) as UTCTimestamp, value: p.value })));
       }

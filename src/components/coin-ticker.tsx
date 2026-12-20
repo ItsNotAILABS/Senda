@@ -1,12 +1,39 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { loadCoins, type LiveCoin } from "@/lib/coin-tape";
+import { tapeNow, watchTape } from "@/lib/live-tape";
+import type { TapeRow } from "@/lib/world-book";
 import { cn } from "@/lib/utils";
 
-const URL = "https://lite-api.jup.ag/tokens/v2/toptraded/24h?limit=100";
+const URL = "https://lite-api.jup.ag/tokens/v2/toptraded/24h?limit=40";
 
 let cache: LiveCoin[] = [];
 const listeners = new Set<(rows: LiveCoin[]) => void>();
 let timer = 0;
+
+function sane(row: LiveCoin): boolean {
+  if (!row.id || !row.symbol || !(row.price > 0)) return false;
+  if (row.symbol.length < 2 || row.symbol.length > 10) return false;
+  if (Math.abs(row.change) > 80) return false;
+  return true;
+}
+
+function fromTape(rows: TapeRow[]): LiveCoin[] {
+  return rows
+    .map((row) => ({
+      id: row.id,
+      symbol: row.symbol,
+      name: row.name,
+      price: row.price || 0,
+      change: row.change || 0,
+      icon: row.icon || "",
+      decimals: 6,
+      liq: row.volume || 0,
+    }))
+    .filter(sane)
+    .sort((a, b) => (b.liq || 0) - (a.liq || 0))
+    .slice(0, 20);
+}
 
 async function pullCoins() {
   try {
@@ -19,30 +46,37 @@ async function pullCoins() {
       icon?: string;
       usdPrice?: number;
       decimals?: number;
-      stats24h?: { priceChange?: number };
+      liquidity?: number;
+      stats24h?: { priceChange?: number; buyVolume?: number; sellVolume?: number };
     }>;
     const rows: LiveCoin[] = [];
     for (const row of body) {
       const price = Number(row.usdPrice) || 0;
-      if (!row.id || !row.symbol || !(price > 0)) continue;
-      rows.push({
-        id: row.id,
-        symbol: row.symbol,
-        name: row.name || row.symbol,
+      const buy = Number(row.stats24h?.buyVolume) || 0;
+      const sell = Number(row.stats24h?.sellVolume) || 0;
+      const next: LiveCoin = {
+        id: row.id || "",
+        symbol: row.symbol || "",
+        name: row.name || row.symbol || "",
         price,
         change: Number(row.stats24h?.priceChange) || 0,
         icon: row.icon || "",
         decimals: Number.isFinite(Number(row.decimals)) ? Number(row.decimals) : 6,
-      });
+        liq: buy + sell || Number(row.liquidity) || 0,
+      };
+      if (sane(next)) rows.push(next);
     }
+    rows.sort((a, b) => (b.liq || 0) - (a.liq || 0));
     if (!rows.length) throw new Error("Empty tape.");
-    cache = rows;
-    listeners.forEach((fn) => fn(rows));
+    cache = rows.slice(0, 20);
+    listeners.forEach((fn) => fn(cache));
   } catch {
-    const rows = await loadCoins().catch(() => [] as LiveCoin[]);
-    if (!rows.length) return;
-    cache = rows;
-    listeners.forEach((fn) => fn(rows));
+    const book = fromTape(tapeNow());
+    const rows = book.length ? book : await loadCoins().catch(() => [] as LiveCoin[]);
+    const next = rows.filter(sane).slice(0, 20);
+    if (!next.length) return;
+    cache = next;
+    listeners.forEach((fn) => fn(cache));
   }
 }
 
@@ -71,25 +105,33 @@ export function useCoins(): LiveCoin[] {
 }
 
 export function CoinTicker() {
-  const rows = useCoins();
-  const loop = rows.length ? [...rows, ...rows] : [];
+  const navigate = useNavigate();
+  const coins = useCoins();
+  const [tape, setTape] = useState<TapeRow[]>(() => tapeNow());
+  useEffect(() => watchTape(setTape), []);
+  const rows = coins.length ? coins : fromTape(tape);
   return (
     <div className="flex h-10 items-center gap-3 overflow-hidden border-y border-white/10 bg-black px-3">
       <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 font-mono text-[10px] tracking-[0.16em] text-accent-fg uppercase">Live</span>
-      <div className="min-w-0 flex-1 overflow-hidden">
-        {loop.length === 0 ? (
-          <p className="font-mono text-[11px] text-subtle">Pulling every coin…</p>
+      <div className="min-w-0 flex-1 overflow-x-auto">
+        {rows.length === 0 ? (
+          <p className="font-mono text-[11px] text-subtle">Pulling the tape…</p>
         ) : (
-          <div className="coin-tape flex w-max gap-5 whitespace-nowrap">
-            {loop.map((c, i) => (
-              <span key={`${c.id}-${i}`} className="inline-flex items-baseline gap-1.5 font-mono text-[11px]">
+          <div className="flex w-max gap-2">
+            {rows.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => void navigate({ to: "/invest", search: { desk: "tape", find: c.id } })}
+                className="inline-flex items-baseline gap-1.5 rounded-full px-1 font-mono text-[11px]"
+              >
                 <span className="text-fg">{c.symbol}</span>
                 <span className="tabular-nums text-white/80">{coinPx(c.price)}</span>
                 <span className={cn("tabular-nums", c.change < 0 ? "text-down" : "text-up")}>
                   {c.change >= 0 ? "+" : ""}
                   {c.change.toFixed(1)}%
                 </span>
-              </span>
+              </button>
             ))}
           </div>
         )}

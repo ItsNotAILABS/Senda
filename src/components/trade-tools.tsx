@@ -3,28 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { signStockSwap } from "@/lib/jup-sign";
 import { connectPhantom } from "@/lib/phantom";
+import { armAlert, dropAlert, loadAlerts, priceFromPct, priceHit, qtyHit, saveAlerts, type PriceAlert } from "@/lib/price-alerts";
 import { rememberTrade } from "@/lib/trade-log";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
-type Alert = { id: string; mint: string; symbol: string; side: "above" | "below"; price: number };
-
-const KEY = "senda.alerts.v1";
-
-function loadAlerts(): Alert[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const rows = JSON.parse(localStorage.getItem(KEY) || "[]") as Alert[];
-    return Array.isArray(rows) ? rows.filter((row) => row.mint && row.price > 0) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveAlerts(rows: Alert[]) {
-  localStorage.setItem(KEY, JSON.stringify(rows));
-}
-
-/** The numbers on the ticket, a price alert, and a one-dollar buy of the token. The alert only fires while this tab is open. */
+/** The numbers on the ticket, a price or percent alert, and a one-dollar buy. The alert only fires while this tab is open. */
 export function TradeTools({
   symbol,
   mint,
@@ -32,6 +15,7 @@ export function TradeTools({
   change,
   liquidity,
   premium,
+  held,
 }: {
   symbol: string;
   mint: string;
@@ -39,9 +23,11 @@ export function TradeTools({
   change?: number | null;
   liquidity?: number;
   premium?: number | null;
+  held?: number;
 }) {
   const wallet = useWallet();
-  const [alerts, setAlerts] = useState<Alert[]>(loadAlerts);
+  const [alerts, setAlerts] = useState<PriceAlert[]>(loadAlerts);
+  const [kind, setKind] = useState<"price" | "pct" | "qty">("price");
   const [side, setSide] = useState<"above" | "below">("below");
   const [at, setAt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,23 +38,32 @@ export function TradeTools({
     if (!alerts.length) return;
     let on = true;
     const pull = () => {
-      const ids = [...new Set(alerts.map((row) => row.mint))].slice(0, 40).join(",");
+      const ids = [...new Set(alerts.filter((row) => row.kind !== "qty").map((row) => row.mint))].slice(0, 40).join(",");
+      const apply = (body: Record<string, { usdPrice?: number }>) => {
+        if (!on) return;
+        const left: PriceAlert[] = [];
+        for (const row of alerts) {
+          if (row.kind === "qty") {
+            if (row.mint === mint && qtyHit(row, held || 0)) toast.message(`${row.symbol} quantity is ${row.side} ${row.qty}. Held ${held || 0}.`);
+            else left.push(row);
+            continue;
+          }
+          const px = Number(body?.[row.mint]?.usdPrice) || 0;
+          if (priceHit(row, px)) toast.message(`${row.symbol} is ${row.side} ${row.price}. The print is ${px}.`);
+          else left.push(row);
+        }
+        if (left.length !== alerts.length) {
+          saveAlerts(left);
+          setAlerts(left);
+        }
+      };
+      if (!ids) {
+        apply({});
+        return;
+      }
       void fetch(`https://lite-api.jup.ag/price/v3?ids=${ids}`, { headers: { accept: "application/json" } })
         .then((res) => res.json())
-        .then((body: Record<string, { usdPrice?: number }>) => {
-          if (!on) return;
-          const left: Alert[] = [];
-          for (const row of alerts) {
-            const px = Number(body?.[row.mint]?.usdPrice) || 0;
-            const hit = row.side === "above" ? px >= row.price : px > 0 && px <= row.price;
-            if (hit) toast.message(`${row.symbol} is ${row.side} ${row.price}. The print is ${px}.`);
-            else left.push(row);
-          }
-          if (left.length !== alerts.length) {
-            saveAlerts(left);
-            setAlerts(left);
-          }
-        })
+        .then(apply)
         .catch(() => undefined);
     };
     pull();
@@ -77,18 +72,21 @@ export function TradeTools({
       on = false;
       window.clearInterval(id);
     };
-  }, [alerts]);
+  }, [alerts, held, mint]);
 
   function arm() {
-    const priceAt = Number(at);
-    if (!(priceAt > 0) || !mint) {
-      toast.error("Set a price.");
+    const n = Number(at);
+    if (!(n > 0) || !mint) {
+      toast.error(kind === "qty" ? "Set a quantity." : kind === "pct" ? "Set a percent." : "Set a price.");
       return;
     }
-    const next = [{ id: `${mint}:${side}:${priceAt}`, mint, symbol, side, price: priceAt }, ...alerts.filter((row) => row.id !== `${mint}:${side}:${priceAt}`)].slice(0, 20);
-    saveAlerts(next);
-    setAlerts(next);
-    toast.success(`${symbol} ${side} ${priceAt}. This tab has to stay open.`);
+    const trigger = kind === "pct" ? priceFromPct(price, side, n) : kind === "price" ? n : 0;
+    if (kind !== "qty" && !(trigger > 0)) {
+      toast.error("The mark is not in yet.");
+      return;
+    }
+    setAlerts(armAlert({ mint, symbol, side, price: trigger, kind, qty: kind === "qty" ? n : undefined }));
+    toast.success(kind === "pct" ? `${symbol} ${n}% ${side} the mark.` : kind === "qty" ? `${symbol} quantity ${side} ${n}.` : `${symbol} ${side} ${n}.`);
   }
 
   async function buy() {
@@ -116,14 +114,22 @@ export function TradeTools({
         {liquidity != null && liquidity >= 50_000 ? ` Pool about $${Math.round(liquidity).toLocaleString("en-US")}.` : ""}
       </p>
       <div className="flex flex-wrap items-center gap-2">
+        {(["price", "pct", "qty"] as const).map((id) => (
+          <button key={id} type="button" onClick={() => setKind(id)} className={`h-9 rounded-full px-3 text-xs font-semibold ${kind === id ? "bg-white text-black" : "bg-white/10"}`}>{id === "pct" ? "%" : id === "qty" ? "Qty" : "Price"}</button>
+        ))}
         <button type="button" onClick={() => setSide("below")} className={`h-9 rounded-full px-3 text-xs font-semibold ${side === "below" ? "bg-white text-black" : "bg-white/10"}`}>Below</button>
         <button type="button" onClick={() => setSide("above")} className={`h-9 rounded-full px-3 text-xs font-semibold ${side === "above" ? "bg-white text-black" : "bg-white/10"}`}>Above</button>
-        <input value={at} onChange={(e) => setAt(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="Alert price" className="h-9 w-28 rounded-full border border-white/10 bg-black/40 px-3 font-mono text-xs outline-none" />
+        <input value={at} onChange={(e) => setAt(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder={kind === "pct" ? "Percent" : kind === "qty" ? "Quantity" : "Alert price"} className="h-9 w-28 rounded-full border border-white/10 bg-black/40 px-3 font-mono text-xs outline-none" />
         <button type="button" onClick={arm} className="h-9 rounded-full border border-white/15 px-3 text-xs font-semibold">Set alert</button>
         <button type="button" disabled={busy || !mint} onClick={() => void buy()} className="h-9 rounded-full bg-accent px-3 text-xs font-semibold text-accent-fg disabled:opacity-40">{busy ? "Signing" : "Buy $1"}</button>
         <Link to="/orders" className="h-9 rounded-full border border-white/15 px-3 text-xs font-semibold leading-9">Limit</Link>
       </div>
-      {mine.length ? <p className="font-mono text-[11px] text-white/40">{mine.map((row) => `${row.side} ${row.price}`).join(" · ")}</p> : null}
+      {mine.length ? (
+        <p className="font-mono text-[11px] text-white/40">
+          {mine.map((row) => `${row.kind === "qty" ? `qty ${row.side} ${row.qty}` : row.kind === "pct" ? `${row.side} ${row.price}` : `${row.side} ${row.price}`}`).join(" · ")}
+          <button type="button" onClick={() => setAlerts(dropAlert(mine[0].id))} className="ml-2 text-white/50">Drop</button>
+        </p>
+      ) : null}
     </div>
   );
 }

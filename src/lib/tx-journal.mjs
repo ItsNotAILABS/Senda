@@ -5,6 +5,7 @@ const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const STATES = new Set(['pending', 'confirmed', 'finalized', 'failed']);
 const KINDS = new Set(['swap', 'send']);
 const LIMIT = 80;
+const RANK = { pending: 0, confirmed: 1, finalized: 2, failed: 2 };
 
 function records(storage) {
   if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') {
@@ -41,7 +42,6 @@ export function assertNoPendingDuplicate(storage, candidate, now = Date.now()) {
     throw new Error('Recovery journal is full of unresolved transactions. Reconcile before signing.');
   }
   for (const row of rows) {
-    // Never auto-release an unknown submission merely because time passed.
     if (row.status !== 'pending') continue;
     if (row.owner === candidate.owner && row.kind === candidate.kind &&
         row.asset === candidate.asset && row.destination === candidate.destination &&
@@ -66,10 +66,6 @@ export function recordSubmission(storage, candidate, now = Date.now()) {
     return existing;
   }
   const entry = { signature, owner, kind, asset, destination, amountRaw, submittedAt: now, checkedAt: now, status: 'pending' };
-  // Lets recovery prove a never-landed transaction can no longer land (blockhash expired).
-  if (Number.isSafeInteger(candidate.lastValidBlockHeight) && candidate.lastValidBlockHeight > 0) {
-    entry.lastValidBlockHeight = candidate.lastValidBlockHeight;
-  }
   try { persist(storage, [entry, ...rows]); }
   catch { throw new Error('Transaction ' + signature + ' was submitted but could not be saved locally. Verify it on-chain before retrying.'); }
   return entry;
@@ -104,5 +100,31 @@ export async function reconcileTransactions(storage, owner, rpc, now = Date.now(
     const status = values[index];
     if (status && typeof status === 'object') observeTransaction(storage, owner, r.signature, status, now);
   });
+  return listTransactions(storage, owner);
+}
+
+/** Bring this browser's journal up to a file from another screen. A different wallet is refused. Status never moves backward. */
+export function mergeRecovered(storage, owner, incoming) {
+  if (!ADDRESS.test(owner)) throw new Error("That is not the wallet this journal belongs to.");
+  if (!Array.isArray(incoming)) throw new Error("The recovery file has no journal.");
+  const rows = records(storage).filter((row) => row.owner === owner);
+  const others = records(storage).filter((row) => row.owner !== owner);
+  for (const row of incoming) {
+    if (!row || row.owner !== owner) throw new Error("That file is for a different wallet. Nothing was replaced.");
+    if (!SIGNATURE.test(row.signature) || !STATES.has(row.status) || !KINDS.has(row.kind) || !/^\d+$/.test(String(row.amountRaw))) {
+      throw new Error("The recovery file has a receipt this desk will not trust.");
+    }
+    const have = rows.find((item) => item.signature === row.signature);
+    if (!have) {
+      rows.push({ ...row, amountRaw: String(row.amountRaw) });
+      continue;
+    }
+    if (have.status === "finalized" || have.status === "failed") continue;
+    if (RANK[row.status] > RANK[have.status] && row.status !== "failed") {
+      have.status = row.status;
+      have.checkedAt = Math.max(have.checkedAt, row.checkedAt || have.checkedAt);
+    }
+  }
+  persist(storage, [...rows, ...others]);
   return listTransactions(storage, owner);
 }

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 const SPEND = [
   { name: "This desk", line: "Swap the stable to USDC here. Jupiter quotes it. Then it trades or sends like any other USDC.", href: "" },
-  { name: "Bitrefill", line: "Gift cards, phone top-ups, and eSIMs. They take Bitcoin, Ethereum, USDT, USDC, and a few others. The gift card is what the store sees.", href: "https://www.bitrefill.com/pay-with-crypto/" },
+  { name: "Bitrefill", line: "Gift cards and phone credit. Travel data on Senda is the eSIM tab, not this store.", href: "https://www.bitrefill.com/pay-with-crypto/" },
   { name: "Shopify checkout", line: "A shop that turned on Shopify’s built-in crypto checkout takes USDC. It is not every Shopify store. Look for it at that shop’s checkout.", href: "" },
   { name: "Phantom Cash Visa", line: "Online or in a store, the terminal sees Visa. Lead Bank issues it. Bridge runs it. United States except New York. The Cash account is a different Solana address.", href: "https://help.phantom.com/articles/understand-your-cash-account-44799497237395" },
   { name: "Kraken and Coinbase", line: "They accept CASH on Solana. Binance, OKX, Bybit, Robinhood, Fidelity, Schwab, Webull, and eToro do not. Swap to USDC before those.", href: "https://help.phantom.com/articles/use-cash-on-exchanges-and-brokerages-48631671713427" },

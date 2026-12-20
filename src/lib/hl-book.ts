@@ -2,10 +2,11 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { parseDay, privateBook, type DayBar, type PrivateUnit } from "@/lib/hl-private";
 
 const INFO = "https://api.hyperliquid.xyz/info";
 
-export type HlKind = "crypto" | "stock" | "fx" | "commodity" | "index";
+export type HlKind = "crypto" | "stock" | "fx" | "commodity" | "index" | "private";
 
 export type HlMarket = {
   id: string;
@@ -21,6 +22,9 @@ export type HlMarket = {
   funding: number | null;
   oi: number | null;
   volume: number | null;
+  unit: PrivateUnit | "price";
+  unitLine: string;
+  company: string;
 };
 
 export type HlPosition = {
@@ -35,12 +39,15 @@ export type HlPosition = {
   value: number;
 };
 
+const CRYPTO = new Set(["BTC", "ETH", "SOL", "HYPE", "HYPE2", "XRP", "DOGE", "BNB", "SUI", "ZEC", "XMR", "LTC", "LINK", "ADA", "BCH", "ENA", "PUMP", "FARTCOIN", "1000PEPE", "LIGHTER", "LIT", "XPL", "IP", "BASED", "USDE", "BTCD", "TOTAL2", "OTHERS"]);
 const FX = new Set(["EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "DXY", "NZD", "KRW", "CNH", "MXN", "BRL"]);
-const COMMODITY = new Set(["GOLD", "SILVER", "COPPER", "CL", "BRENTOIL", "NATGAS", "CORN", "WHEAT", "ALUMINIUM", "HO", "PLATINUM", "PALLADIUM", "COCOA", "COFFEE", "SUGAR", "COTTON", "SOY", "WTI"]);
-const INDEX = new Set(["XYZ100", "SPX", "SP500", "NDX", "NAS100", "DJI", "VIX", "HSI", "NKY", "DAX", "UK100"]);
+const COMMODITY = new Set(["GOLD", "SILVER", "COPPER", "CL", "BRENTOIL", "OIL", "USOIL", "WTI", "NATGAS", "GAS", "CORN", "WHEAT", "SOY", "ALUMINIUM", "HO", "PLATINUM", "PALLADIUM", "COCOA", "COFFEE", "SUGAR", "COTTON", "GOLDJM", "SILVERJM", "GLDMINE", "USENERGY", "NUCLEAR", "ENERGY", "DRAM"]);
+const INDEX = new Set(["XYZ100", "SPX", "SP500", "NDX", "NAS100", "DJI", "VIX", "HSI", "NKY", "DAX", "UK100", "USA500", "US500", "USTECH", "SMALL2000", "JPN225", "JP225", "KR200", "IBOV", "MAG7", "SEMIS", "SEMI", "KWEB", "EWY", "EWJ", "EWZ", "EWT", "INFOTECH", "ROBOT", "DEFENSE", "BIOTECH", "SMH", "IGV", "USBOND", "10Y", "30Y", "2Y"]);
 
-function kindOf(label: string, dex: string): HlKind {
+function kindOf(id: string, label: string, dex: string): HlKind {
+  if (privateBook(id)) return "private";
   const name = label.toUpperCase();
+  if (CRYPTO.has(name)) return "crypto";
   if (INDEX.has(name)) return "index";
   if (COMMODITY.has(name)) return "commodity";
   if (FX.has(name)) return "fx";
@@ -82,12 +89,13 @@ export async function loadHlMarkets(): Promise<HlMarket[]> {
           const funding = Number(ctx[i]?.funding);
           const oi = Number(ctx[i]?.openInterest);
           const volume = Number(ctx[i]?.dayNtlVlm);
+          const priv = privateBook(full);
           return {
             id: full || `${name}:${i}`,
             label,
             asset: dexIndex === 0 ? i : 100000 + dexIndex * 10000 + i,
             dex: name,
-            kind: kindOf(label, name),
+            kind: kindOf(full, label, name),
             maxLeverage: Number(row.maxLeverage) || 1,
             szDecimals: Number(row.szDecimals) || 0,
             mark: mark > 0 ? mark : 0,
@@ -96,6 +104,9 @@ export async function loadHlMarkets(): Promise<HlMarket[]> {
             funding: Number.isFinite(funding) ? funding : null,
             oi: Number.isFinite(oi) ? oi : null,
             volume: Number.isFinite(volume) ? volume : null,
+            unit: priv?.unit ?? "price",
+            unitLine: priv?.line ?? "",
+            company: priv?.name ?? "",
           } satisfies HlMarket;
         });
       } catch {
@@ -108,22 +119,53 @@ export async function loadHlMarkets(): Promise<HlMarket[]> {
 
 export const hlBook = createServerFn({ method: "GET" }).handler(async () => loadHlMarkets());
 
-export type HlCash = { perp: number; spot: number; abstraction: string };
+export const hlRange = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ coin: z.string().min(1).max(40) }).parse(input))
+  .handler(async ({ data }): Promise<DayBar | null> => {
+    const end = Date.now();
+    const rows = await info({
+      type: "candleSnapshot",
+      req: { coin: data.coin, interval: "1h", startTime: end - 24 * 60 * 60 * 1000, endTime: end },
+    });
+    return parseDay(rows);
+  });
+
+export type HlSpot = { coin: string; total: number; free: number };
+
+export type HlCash = {
+  perp: number;
+  spot: number;
+  abstraction: string;
+  account: number;
+  margin: number;
+  coins: HlSpot[];
+};
 
 export const hlCash = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ user: z.string().regex(/^0x[a-fA-F0-9]{40}$/) }).parse(input))
   .handler(async ({ data }): Promise<HlCash> => {
     const [perp, spot, mode] = await Promise.all([
-      info({ type: "clearinghouseState", user: data.user }) as Promise<{ withdrawable?: string }>,
+      info({ type: "clearinghouseState", user: data.user }) as Promise<{
+        withdrawable?: string;
+        marginSummary?: { accountValue?: string; totalMarginUsed?: string };
+      }>,
       info({ type: "spotClearinghouseState", user: data.user }) as Promise<{ balances?: Array<{ coin?: string; total?: string; hold?: string }> }>,
       info({ type: "userAbstraction", user: data.user }).catch(() => "default"),
     ]);
-    const usdc = (spot.balances ?? []).find((row) => row.coin === "USDC");
-    const free = Math.max(0, Number(usdc?.total || 0) - Number(usdc?.hold || 0));
+    const coins = (spot.balances ?? []).flatMap((row) => {
+      const total = Number(row.total);
+      if (!row.coin || !(total > 0)) return [];
+      const free = Math.max(0, total - Number(row.hold || 0));
+      return [{ coin: row.coin, total, free: Number.isFinite(free) ? free : 0 }];
+    });
+    const usdc = coins.find((row) => row.coin === "USDC");
     return {
       perp: Number(perp.withdrawable) || 0,
-      spot: Number.isFinite(free) ? free : 0,
+      spot: usdc?.free ?? 0,
       abstraction: typeof mode === "string" ? mode : "default",
+      account: Number(perp.marginSummary?.accountValue) || 0,
+      margin: Number(perp.marginSummary?.totalMarginUsed) || 0,
+      coins,
     };
   });
 

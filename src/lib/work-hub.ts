@@ -19,6 +19,8 @@ export type Gig = {
   agent: string;
   status: "open" | "claimed" | "paid";
   signature: string;
+  payer: string;
+  paidAt: number;
   createdAt: number;
 };
 
@@ -45,9 +47,13 @@ async function db() {
       agent text not null default '',
       status text not null,
       signature text not null default '',
+      payer text not null default '',
+      paid_at bigint not null default 0,
       created_at bigint not null
     )
   `;
+  await sql`alter table work_gig add column if not exists payer text not null default ''`;
+  await sql`alter table work_gig add column if not exists paid_at bigint not null default 0`;
   return sql;
 }
 
@@ -63,6 +69,8 @@ function row(r: {
   agent: string;
   status: string;
   signature: string;
+  payer: string;
+  paid_at: number | string;
   created_at: number | string;
 }): Gig {
   return {
@@ -77,6 +85,8 @@ function row(r: {
     agent: r.agent,
     status: r.status === "paid" || r.status === "claimed" ? r.status : "open",
     signature: r.signature,
+    payer: r.payer || "",
+    paidAt: Number(r.paid_at) || 0,
     createdAt: Number(r.created_at),
   };
 }
@@ -84,7 +94,7 @@ function row(r: {
 export const listWork = createServerFn({ method: "GET" }).handler(async () => {
   const sql = await db();
   const rows = await sql<Parameters<typeof row>[0]>`
-    select id, title, detail, usd, kind, role, poster, worker, agent, status, signature, created_at
+    select id, title, detail, usd, kind, role, poster, worker, agent, status, signature, payer, paid_at, created_at
     from work_gig
     order by created_at desc
     limit 80
@@ -175,15 +185,22 @@ export const markPaid = createServerFn({ method: "POST" })
       .object({
         id: z.string().min(4).max(40),
         signature: z.string().min(32).max(120),
+        payer: z.string().min(32).max(64),
       })
       .parse(input),
   )
   .handler(async ({ data }) => {
+    let payer = "";
+    try {
+      payer = addr(data.payer);
+    } catch {
+      throw new Error("The paying wallet is not a Solana address. The job stays unpaid.");
+    }
     const sql = await db();
     await sql`
       update work_gig
-      set status = ${"paid"}, signature = ${data.signature}
-      where id = ${data.id}
+      set status = ${"paid"}, signature = ${data.signature}, payer = ${payer}, paid_at = ${Date.now()}
+      where id = ${data.id} and status <> ${"paid"}
     `;
     return { ok: true as const };
   });

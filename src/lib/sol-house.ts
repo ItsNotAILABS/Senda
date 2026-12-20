@@ -83,7 +83,7 @@ export function logoFor(symbol: string): string {
     XAI: "/logos/xai.png",
     POLYMARKET: "/logos/polymarket.png",
   };
-  return map[s] ?? "/logos/openai.png";
+  return map[s] ?? "";
 }
 
 export function houseVenueLabel(venue: HouseVenue): string {

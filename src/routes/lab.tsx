@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { LabDesk } from "@/components/lab-desk";
+import { LabUniverse } from "@/components/lab-universe";
 import { BrokerBeta } from "@/components/broker-beta";
 import { getHouse, type HouseListing } from "@/lib/sol-house";
 
@@ -25,7 +26,12 @@ function LabPage() {
   }, []);
   return (
     <AppShell>
-      {beta ? <BrokerBeta /> : <LabDesk house={house} />}
+      {beta ? <BrokerBeta /> : (
+        <>
+          <LabUniverse />
+          <LabDesk house={house} />
+        </>
+      )}
     </AppShell>
   );
 }

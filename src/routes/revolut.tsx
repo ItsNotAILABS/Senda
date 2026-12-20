@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { RevolutAccount } from "@/components/revolut-account";
+import { RevolutDesk } from "@/components/revolut-desk";
 
 export const Route = createFileRoute("/revolut")({
   component: Page,
@@ -9,7 +9,7 @@ export const Route = createFileRoute("/revolut")({
 function Page() {
   return (
     <AppShell>
-      <RevolutAccount />
+      <RevolutDesk />
     </AppShell>
   );
 }

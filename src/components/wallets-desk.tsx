@@ -2,7 +2,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { TabLead } from "@/components/tab-lead";
 import { MoneyBar } from "@/components/money-bar";
-import { connectWallet, detectWallets, type WalletChoice, type WalletId } from "@/lib/wallets";
+import { connectWallet, chooseAccount, detectWallets, type WalletChoice, type WalletId } from "@/lib/wallets";
+import { AccountBar } from "@/components/account-bar";
 import { isPhoneBrowser } from "@/lib/mobile-wallet";
 import { robinhoodBuyingPowerUrl } from "@/lib/robinhood";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -11,12 +12,17 @@ import { Link } from "@tanstack/react-router";
 import { ReceiveBook } from "@/components/receive-book";
 import { AndroidInstall } from "@/components/android-install";
 import { EarnDesk } from "@/components/earn-desk";
+import { ProductionWallets } from "@/components/production-wallets";
+import { MoveService } from "@/components/move-service";
+import { SeatLine } from "@/components/multi-seat";
 import { cn } from "@/lib/utils";
 
 const JOB: { id: WalletId; does: string }[] = [
   { id: "phantom", does: "PreStocks, USDC, cover, and work pay. This is the wallet that signs a buy." },
   { id: "solflare", does: "Same Solana book as Phantom, if this is the wallet you already use." },
   { id: "backpack", does: "Same Solana book. Swaps still sign here. Senda does not take the key." },
+  { id: "nightly", does: "Same signature as Phantom, when the Nightly extension is in this browser." },
+  { id: "coin98", does: "Same signature as Phantom, when Coin98 is in this browser." },
   { id: "metamask", does: "Ethereum. Use it when a desk asks for a Base wallet. It does not buy a PreStock." },
   { id: "rabby", does: "Ethereum, same job as MetaMask." },
   { id: "coinbase", does: "Ethereum. Not the Solana buy path." },
@@ -35,7 +41,8 @@ export function WalletsDesk({ view = "all" }: { view?: "all" | "connect" | "powe
       const got = await connectWallet(c.id);
       const kind = got.chain === "evm" ? "evm" : c.id === "phantom" ? "phantom" : "solana";
       const r = w.linkChain(got.address, got.label, kind);
-      if (!r.ok) toast.error(r.error);
+      chooseAccount(got.address);
+      if (!r.ok && r.error !== "Already linked.") toast.error(r.error);
       else {
         if (got.chain === "solana") w.openCurrency("SOL");
         toast.success(`${got.label} is on the desk.`);
@@ -65,11 +72,15 @@ export function WalletsDesk({ view = "all" }: { view?: "all" | "connect" | "powe
         kicker="Wallets"
         title="Each wallet"
         accent="has a job."
-        line="On a phone there is no extension. Phantom or Solflare opens, you approve, and you come back to buy. Solflare and Backpack are enough if you do not use Phantom."
+        line="Each wallet you connect signs its own order. The move service under this only uses the Solana CLI when the house is sending on devnet."
         live={["Phantom, Solflare, Backpack", "MetaMask and other Ethereum wallets", "Robinhood buying power into USDC"]}
         coming={["A wallet Senda custodies"]}
       />
       <MoneyBar />
+      <AccountBar links={w.w.links} />
+      <SeatLine links={w.w.links} usd={25} />
+      <MoveService />
+      <ProductionWallets />
       <ReceiveBook />
       <AndroidInstall />
       <Link to="/listing" className="inline-flex text-sm text-accent">Play listing</Link>
@@ -109,7 +120,7 @@ export function WalletsDesk({ view = "all" }: { view?: "all" | "connect" | "powe
         {choices.map((c) => {
           const job = JOB.find((j) => j.id === c.id);
           const phone = isPhoneBrowser();
-          const opens = phone && !c.installed && (c.id === "phantom" || c.id === "solflare" || c.id === "backpack");
+          const opens = phone && !c.installed && (c.id === "phantom" || c.id === "solflare" || c.id === "backpack" || c.id === "okx" || c.id === "trust" || c.id === "coinbase-sol");
           return (
             <button
               key={c.id}

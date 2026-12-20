@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {addPrint,publicBar} from './candle-rollup.mjs';
+const p=(slot,quoteRaw,side='buy')=>({t:600,slot,index:0,event:0,side,baseRaw:'1000000',quoteRaw,price:Number(quoteRaw)/1000000});
+test('out of order backfill updates open/close and exact totals',()=>{let b=addPrint(null,p(3,'3000000'),300);b=addPrint(b,p(1,'1000000','sell'),300);b=addPrint(b,p(2,'5000000'),300);assert.deepEqual(publicBar(b),{t:600,o:1,h:5,l:1,c:3,v:9,baseRaw:'3000000',quoteRaw:'9000000',buyRaw:'8000000',sellRaw:'1000000',trades:3,firstSlot:1,lastSlot:3});});
+test('raw integer volume survives precision beyond safe number',()=>{const q='9007199254740993';let b=addPrint(null,p(1,q),60);b=addPrint(b,p(2,q),60);assert.equal(b.quoteRaw,'18014398509481986');});
+test('reject missing units and mismatched interval',()=>{assert.throws(()=>addPrint(null,{...p(1,'1'),baseRaw:undefined},60));assert.throws(()=>addPrint(addPrint(null,p(1,'1'),60),{...p(2,'2'),t:660},60));});

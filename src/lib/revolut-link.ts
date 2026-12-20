@@ -44,6 +44,10 @@ export function revolutMe(tag: string): string {
   return `https://revolut.me/${tag}`;
 }
 
+export function revolutReceiveUrl(tag: string): string {
+  return revolutMe(tag);
+}
+
 function pathAmount(n: number): string {
   const r = Math.round(n * 100) / 100;
   if (!(r > 0)) return "0";

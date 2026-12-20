@@ -1,64 +1,221 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Plus, Send, TrendingUp } from "lucide-react";
+import { openArticle } from "@/components/article-sheet";
 import { MarkFace } from "@/components/holding-cards";
-import { toast } from "sonner";
+import { HoldingSheet } from "@/components/holding-sheet";
+import { MarketMap } from "@/components/market-map";
+import { WalletMark } from "@/components/wallet-mark";
+import type { LiveCoin } from "@/lib/coin-tape";
+import { WalletPicker } from "@/components/wallet-picker";
 import { openDeposit } from "@/components/fund-sheet";
+import { PrivateCover, useCover } from "@/components/private-cover";
 import { listFills } from "@/lib/account-book";
 import { loadHoldTape, type HoldMove } from "@/lib/hold-tape";
-import { buildPicture, type Picture } from "@/lib/money-picture";
-import { connectPhantom, readChain, pickOwner } from "@/lib/phantom";
+import { DeskAccounts } from "@/components/desk-accounts";
+import { buildPicture, priceBag, type Picture } from "@/lib/money-picture";
+import { liveSolAddress, phantomAccounts, pickOwner, readChain } from "@/lib/phantom";
+import { chooseAccount, chosenAccount, injectedSeat, liveSeats, liveStamp, watchAccount } from "@/lib/wallets";
+import { keepPrivateHolds } from "@/lib/privacy";
 import { loadMarks, type TokenMark } from "@/lib/token-mark";
-import { loadPulse, type TapeRow } from "@/lib/universe";
-import { loadHeadlines, type Headline } from "@/lib/wire";
+import { loadPulse, UNIVERSE, type TapeRow } from "@/lib/universe";
+import { geckoMajors } from "@/lib/gecko";
+import { loadHeadlines, type Headline } from "@/lib/headlines";
+import { readEvmWallet } from "@/lib/lifi";
+import { EVM_MARKETS } from "@/lib/trade-book.mjs";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
-type Book = "watch" | "crypto" | "stocks" | "pre" | "yours";
+type Book = "watch" | "crypto" | "stocks" | "pre" | "yours" | "evm";
 
+const WATCH = ["SOL", "BTC", "ETH", "JUP", "AAPLx", "NVDAx", "TSLAx", "SPYx", "QQQx", "SPACEX", "OPENAI", "ANTHROPIC", "XAI"];
+const PINNED = UNIVERSE.filter((name) => WATCH.includes(name.symbol));
 const BOOKS: { id: Book; label: string }[] = [
   { id: "watch", label: "Watchlist" },
   { id: "crypto", label: "Crypto" },
   { id: "stocks", label: "Stocks" },
   { id: "pre", label: "Pre-IPO" },
   { id: "yours", label: "Positions" },
+  { id: "evm", label: "EVM" },
 ];
+
+const TAPE_KEY = "senda.home.tape";
+let keptTape: TapeRow[] = [];
+
+const MAJOR_CG = [
+  { symbol: "SOL", id: "solana" },
+  { symbol: "BTC", id: "bitcoin" },
+  { symbol: "ETH", id: "ethereum" },
+] as const;
+
+const EVM_CG: Record<string, string> = {
+  ETH: "ethereum",
+  BTC: "bitcoin",
+  LINK: "chainlink",
+  UNI: "uniswap",
+  AAVE: "aave",
+  ARB: "arbitrum",
+  OP: "optimism",
+  BNB: "binancecoin",
+  AVAX: "avalanche-2",
+  PEPE: "pepe",
+  SHIB: "shiba-inu",
+  LDO: "lido-dao",
+  ONDO: "ondo-finance",
+  ENA: "ethena",
+  CRV: "curve-dao-token",
+  AERO: "aerodrome-finance",
+  DEGEN: "degen-base",
+  cbBTC: "coinbase-wrapped-btc",
+  VIRTUAL: "virtual-protocol",
+  GMX: "gmx",
+  PENDLE: "pendle",
+  CAKE: "pancakeswap-token",
+  POL: "polygon-ecosystem-token",
+};
+
+type EvmRow = { tape: string; symbol: string; name: string; chain: string; price: number };
+
+let keptEvm: EvmRow[] = [];
+
+function readKept(): TapeRow[] {
+  if (keptTape.length) return keptTape;
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(TAPE_KEY) || "[]") as TapeRow[];
+    keptTape = Array.isArray(parsed) ? parsed.filter((row) => row?.mint && row.price > 0) : [];
+  } catch {
+    keptTape = [];
+  }
+  return keptTape;
+}
+
+function keepTape(next: TapeRow[]): TapeRow[] {
+  if (!next.length) return readKept();
+  const map = new Map(readKept().map((row) => [row.mint, row]));
+  for (const row of next) {
+    if (row.price > 0) map.set(row.mint, row);
+  }
+  keptTape = [...map.values()];
+  try {
+    sessionStorage.setItem(TAPE_KEY, JSON.stringify(keptTape));
+  } catch {
+    /* private mode */
+  }
+  return keptTape;
+}
 
 /** Mobile home. One price pull, one wallet read. No chart, no video, no second desk. */
 export function PhoneHome() {
   const wallet = useWallet();
-  const owner = pickOwner(wallet.w.links);
-  const [tape, setTape] = useState<TapeRow[]>([]);
+  const [seat, setSeat] = useState("");
+  const [books, setBooks] = useState<Array<{ address: string; total: number; name: string }>>([]);
+  useEffect(() => watchAccount(() => setSeat(chosenAccount())), []);
+  const signer = liveSolAddress();
+  const seats = phantomAccounts();
+  const known = new Set<string>([...wallet.w.links.map((row) => row.address || ""), ...seats, signer].filter((row) => row.length >= 32));
+  const picked = seat || chosenAccount();
+  const owner = picked && known.has(picked) ? picked : pickOwner(wallet.w.links);
+  const [tape, setTape] = useState<TapeRow[]>(() => readKept());
+  const [evm, setEvm] = useState<EvmRow[]>(() => keptEvm);
+  const [bags, setBags] = useState<Record<string, string>>({});
+  const [gasNote, setGasNote] = useState("");
   const [pic, setPic] = useState<Picture | null>(null);
   const [news, setNews] = useState<Headline[]>([]);
   const [marks, setMarks] = useState<Record<string, TokenMark>>({});
   const [moves, setMoves] = useState<Record<string, HoldMove>>({});
   const [book, setBook] = useState<Book>("watch");
-  const [busy, setBusy] = useState(false);
+  const [holdNote, setHoldNote] = useState("");
+  const [openHold, setOpenHold] = useState<Held | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
     const pull = () => {
+      const paint = (rows: TapeRow[]) => {
+        if (live && rows.length) setTape(keepTape(rows));
+      };
+      void pinnedWithMajors().then(paint).catch(() => undefined);
       Promise.all([
         loadPulse().catch(() => null),
-        owner ? readChain(owner).catch(() => null) : Promise.resolve(null),
-      ]).then(([pulse, chain]) => {
+        owner
+          ? readChain(owner).catch((err) => {
+              if (live) setHoldNote(err instanceof Error ? err.message : "The wallet did not answer.");
+              return null;
+            })
+          : Promise.resolve(null),
+      ]).then(async ([pulse, chain]) => {
         if (!live) return;
-        const rows = pulse?.rows || [];
-        setTape(rows);
-        if (!owner || !chain) {
+        const pulseRows = pulse?.rows || [];
+        const have = new Set(pulseRows.map((row) => row.mint));
+        const missing = UNIVERSE.filter((name) => !have.has(name.mint));
+        const extra = missing.length ? await tapeFromPhone(missing).catch(() => [] as TapeRow[]) : [];
+        let rows = [...pulseRows, ...extra];
+        const haveSymbols = new Set(rows.filter((row) => row.price > 0).map((row) => row.symbol));
+        if (MAJOR_CG.some((row) => !haveSymbols.has(row.symbol))) {
+          const majors = await majorsFromCoinGecko(haveSymbols).catch(() => [] as TapeRow[]);
+          if (majors.length) rows = [...rows.filter((row) => row.price > 0), ...majors];
+        }
+        if (!live) return;
+        if (rows.length) setTape(keepTape(rows));
+        if (!owner) {
           setPic(null);
+          setHoldNote("");
           return;
         }
-        setPic(
+        if (!chain) return;
+        setHoldNote("");
+        const paint = (tapeNow: TapeRow[]) =>
           buildPicture({
             owner,
             sol: chain.sol || 0,
             tokens: chain.tokens || [],
-            tape: rows,
+            tape: tapeNow,
             cash: 0,
             house: null,
+          });
+        const first = paint(rows);
+        setPic(first);
+        const priced = await priceBag((chain.tokens || []).map((token) => token.mint), rows).catch(() => rows);
+        if (!live) return;
+        const next = paint(priced);
+        setPic(next);
+        const named = new Map<string, string>();
+        const seated = injectedSeat();
+        if (seated?.address) named.set(seated.address, seated.name);
+        phantomAccounts().forEach((addr, index) => {
+          if (!named.has(addr)) named.set(addr, `Phantom ${index + 1}`);
+        });
+        for (const row of liveSeats()) {
+          if (row.id === "phantom" && named.has(row.address)) continue;
+          named.set(row.address, row.name);
+        }
+        for (const row of wallet.w.links) {
+          if (!row.address || row.kind === "evm") continue;
+          const title = row.kind === "phantom" ? "Phantom" : row.kind === "solflare" ? "Solflare" : row.kind === "backpack" ? "Backpack" : row.label || "Wallet";
+          if (!named.has(row.address)) named.set(row.address, title);
+        }
+        const addrs = [...named.keys()].filter((addr) => addr.length >= 32).slice(0, 6);
+        if (!addrs.includes(owner)) addrs.unshift(owner);
+        const totals = await Promise.all(
+          addrs.map(async (addr) => {
+            if (addr === owner) return { address: addr, total: next.total, name: named.get(addr) || "This account" };
+            const other = await readChain(addr).catch(() => null);
+            if (!other) return { address: addr, total: 0, name: named.get(addr) || "Wallet" };
+            const bag = await priceBag((other.tokens || []).map((token) => token.mint), priced).catch(() => priced);
+            const shot = buildPicture({ owner: addr, sol: other.sol || 0, tokens: other.tokens || [], tape: bag, cash: 0, house: null });
+            return { address: addr, total: shot.total, name: named.get(addr) || "Wallet" };
           }),
+        );
+        if (live) setBooks(totals);
+        keepPrivateHolds(
+          [
+            { symbol: "USDC", usd: next.usdc },
+            { symbol: "Cash", usd: next.phantomCash },
+            { symbol: "SOL", usd: next.solUsd },
+            ...next.lines.map((line) => ({ symbol: line.symbol, usd: line.usd })),
+          ].filter((row) => row.usd > 0),
         );
       });
     };
@@ -72,9 +229,55 @@ export function PhoneHome() {
 
   useEffect(() => {
     let live = true;
+    const pull = () => {
+      void loadEvmBook()
+        .then((rows) => {
+          if (live && rows.length) setEvm(rows);
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const id = window.setInterval(pull, 20_000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const evmOwner = wallet.w.links.find((row) => row.kind === "evm")?.address || "";
+  useEffect(() => {
+    if (!/^0x[a-fA-F0-9]{40}$/.test(evmOwner)) {
+      setBags({});
+      setGasNote("");
+      return;
+    }
+    let live = true;
+    void readEvmWallet({ data: { owner: evmOwner } })
+      .then((book) => {
+        if (!live) return;
+        const next: Record<string, string> = {};
+        const heldChains = new Set<string>();
+        for (const row of book.rows) {
+          const amount = Number(row.raw) / 10 ** row.decimals;
+          if (!(amount > 0)) continue;
+          heldChains.add(row.chain);
+          next[row.tape] = amount >= 1 ? amount.toLocaleString("en-US", { maximumFractionDigits: 4 }) : amount.toPrecision(3);
+        }
+        const dry = book.gas.filter((row) => row.raw === "0" && heldChains.has(row.chain));
+        setBags(next);
+        setGasNote(dry.length ? `No ${dry.map((row) => row.symbol).join(" / ")} for gas on ${dry.map((row) => row.chain).join(", ")}.` : "");
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [evmOwner]);
+
+  useEffect(() => {
+    let live = true;
     loadHeadlines()
-      .then((rows) => live && setNews(rows.slice(0, 6)))
-      .catch(() => live && setNews([]));
+      .then((rows) => live && setNews(rows.slice(0, 12)))
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -107,85 +310,161 @@ export function PhoneHome() {
     };
   }, [focusKey]);
 
-  async function connect() {
-    setBusy(true);
-    try {
-      const addr = await connectPhantom();
-      const linked = wallet.linkChain(addr, "Phantom", "phantom");
-      if (!linked.ok && linked.error !== "Already linked.") toast.error(linked.error || "Phantom did not stay.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Phantom did not open.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const power = (pic?.usdc || 0) + (pic?.phantomCash || 0);
   const day = dayMove(pic, tape);
   const rows = shown(book, tape, pic);
+  const cover = useCover();
+  const signs = owner.length >= 32 && owner === signer;
+  const combined = books.reduce((sum, row) => sum + row.total, 0);
 
   return (
     <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4">
+      <section className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#101210]">
+        <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+          <defs>
+            <pattern id="home-mesh" width="26" height="26" patternUnits="userSpaceOnUse">
+              <path d="M26 0H0v26" fill="none" stroke="#e7e2d6" strokeOpacity="0.07" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#home-mesh)" />
+          <circle cx="100%" cy="0" r="140" fill="#3d7cff" fillOpacity="0.28" />
+          <circle cx="0" cy="100%" r="120" fill="#d6ff4a" fillOpacity="0.1" />
+        </svg>
+        <div className="relative px-4 pt-4 pb-4">
       <div className="flex items-center justify-between">
-        <p className="text-[13px] text-white/50">{owner ? "Portfolio" : "Senda"}</p>
+        <p className="text-[11px] tracking-[0.18em] text-[#c6a36a] uppercase">{owner ? "This wallet" : "Senda"}</p>
         {owner ? (
-          <Link to="/wallet" className="text-[13px] font-medium text-white/70">
-            {owner.slice(0, 4)}…{owner.slice(-4)}
-          </Link>
+          <div className="flex items-center gap-2">
+            {seats.length > 1 || books.length > 1 ? (
+              <span className="text-[11px] text-white/40">{signs ? "Signs" : "Viewing"}</span>
+            ) : null}
+            <DeskAccounts
+              links={wallet.w.links}
+              view={owner}
+              onView={(addr) => {
+                chooseAccount(addr);
+                setSeat(addr);
+              }}
+              onLive={(addr) => {
+                const stamp = liveStamp();
+                wallet.linkChain(addr, stamp.label, stamp.kind);
+              }}
+            />
+          </div>
         ) : (
-          <button type="button" disabled={busy} onClick={() => void connect()} className="min-h-10 rounded-full bg-[#d7e36a] px-4 text-sm font-semibold text-black disabled:opacity-60">
-            {busy ? "Opening…" : "Connect"}
+          <button type="button" onClick={() => setConnectOpen(true)} className="gloss-yellow flex min-h-10 items-center gap-1 rounded-full px-2 pr-3 text-sm font-semibold">
+            <WalletMark id="phantom" size={22} />
+            <WalletMark id="solflare" size={22} />
+            Connect
           </button>
         )}
       </div>
 
       <p className="mt-2 font-mono text-[40px] leading-none tracking-tight tabular-nums">
-        {money(pic ? pic.total : 0)}
+        {cover ? "Hidden" : money(pic?.total || 0)}
       </p>
-      <p className={cn("mt-2 text-[15px] font-medium tabular-nums", day == null ? "text-white/40" : day < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
-        {day == null ? (owner ? "Today’s change comes in with the prices" : "Connect to see this wallet") : `${day >= 0 ? "+" : "−"}${money(Math.abs(day))} today`}
+      <p className="mt-1 text-[12px] text-white/45">
+        {cover ? "" : !owner ? "" : signs ? "This account signs. The number is this wallet, not every wallet." : "Viewing. Switch that wallet to this account before it can trade."}
       </p>
+      <p className={cn("mt-2 text-[15px] font-medium tabular-nums", !cover && day != null && day < 0 ? "text-[#ff5d73]" : !cover && day != null ? "text-[#c6f56a]" : "text-white/40")}>
+        {cover ? "Hidden until this phone opens" : day == null ? (owner ? (holdNote || "Today’s change comes in with the prices") : "Connect to see this wallet") : `${day >= 0 ? "+" : "−"}${money(Math.abs(day))} today`}
+      </p>
+      {books.length > 1 && !cover ? (
+        <div className="mt-3">
+          <ul>
+            {books.map((row) => (
+              <li key={row.address}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    chooseAccount(row.address);
+                    setSeat(row.address);
+                  }}
+                  className={cn("flex w-full items-baseline justify-between gap-3 py-1.5 text-left text-[13px]", row.address === owner ? "text-white" : "text-white/50")}
+                >
+                  <span>{row.name} · {row.address.slice(0, 4)}…{row.address.slice(-4)} · {row.address === signer ? "signs" : "view"}</span>
+                  <span className="font-mono tabular-nums">{money(row.total)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-white/35">All wallets {money(combined)}. That is not one signature.</p>
+        </div>
+      ) : null}
+      <PrivateCover askKey />
+      {connectOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div className="fixed inset-0 z-[80] flex items-end bg-black/55 backdrop-blur-sm" role="dialog" onClick={() => setConnectOpen(false)}>
+              <div className="max-h-[82vh] w-full overflow-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/30" />
+                <WalletPicker onPicked={() => setConnectOpen(false)} />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
-      <div className="mt-5 grid grid-cols-4 gap-2">
+      <div className="mt-4 grid grid-cols-4 gap-2">
         <Action icon={Plus} label="Deposit" onClick={openDeposit} />
         <ActionLink icon={TrendingUp} label="Trade" to="/invest" />
         <ActionLink icon={Send} label="Send" to="/payments" />
         <ActionLink icon={ArrowUpRight} label="Predict" to="/invest" search={{ desk: "kalshi" }} />
       </div>
+        </div>
+      </section>
 
-      <Link to="/invest" search={{ desk: "slabs" }} className="mt-3 flex min-h-14 items-center justify-between rounded-2xl bg-white/[0.06] px-4">
+      <div className="mt-5">
+        <MarketMap />
+      </div>
+
+      <div className="glass mt-4 rounded-2xl px-4 py-3">
+        <Link to="/wallet" className="flex items-center justify-between">
+          <span className="text-sm text-white/70">Buying power</span>
+          <span className="font-mono text-sm tabular-nums">{cover ? "Hidden" : owner ? money(power) : "—"}</span>
+        </Link>
+        {cover ? (
+          <p className="mt-2 text-xs text-white/45">Tokens and amounts stay off this screen until the phone key is open.</p>
+        ) : (
+          <>
+            <Mix usdc={pic?.usdc || 0} cash={pic?.phantomCash || 0} sol={pic?.solUsd || 0} />
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <Cash k="USDC" v={owner && pic ? money(pic.usdc) : "—"} line="Spendable" />
+              <Cash k="Cash" v={owner && pic ? money(pic.phantomCash) : "—"} line="Phantom Cash" />
+              <Cash k="SOL" v={owner && pic ? `${pic.sol.toFixed(3)}` : "—"} line={pic && pic.solUsd > 0 ? money(pic.solUsd) : "Network"} />
+            </div>
+          </>
+        )}
+      </div>
+
+      <Markets tape={tape} marks={marks} moves={moves} />
+      <Trending tape={tape} />
+      <Positions pic={pic} tape={tape} owner={owner} marks={marks} moves={moves} cover={cover} holdNote={holdNote} onOpen={setOpenHold} />
+      <Movers tape={tape} marks={marks} />
+      <Activity txs={wallet.w.txs} cover={cover} />
+      <News rows={news} />
+      {openHold ? (
+        <HoldingSheet
+          row={{ mint: openHold.mint, symbol: openHold.symbol, qty: openHold.ui, value: openHold.usd, price: openHold.price }}
+          move={moves[openHold.mint]}
+          mark={marks[openHold.mint]}
+          onClose={() => setOpenHold(null)}
+        />
+      ) : null}
+
+      <Link to="/invest" search={{ desk: "slabs" }} className="glass mt-6 flex min-h-14 items-center justify-between rounded-2xl px-4">
         <span>
           <span className="block text-sm font-semibold">Graded cards</span>
           <span className="block text-xs text-white/45">Collector Crypt slabs and packs · USDC</span>
         </span>
         <span className="text-sm font-semibold text-[#d6ff4a]">Open</span>
       </Link>
-      <Link to="/invest" search={{ desk: "private" }} className="mt-2 flex min-h-14 items-center justify-between rounded-2xl bg-white/[0.06] px-4">
+      <Link to="/invest" search={{ desk: "private" }} className="glass mt-2 flex min-h-14 items-center justify-between rounded-2xl px-4">
         <span>
           <span className="block text-sm font-semibold">Private AI</span>
           <span className="block text-xs text-white/45">Senda signs the answer. You verify it.</span>
         </span>
         <span className="text-sm font-semibold text-[#d6ff4a]">Open</span>
       </Link>
-
-      <div className="mt-4 rounded-2xl bg-white/[0.06] px-4 py-3">
-        <Link to="/wallet" className="flex items-center justify-between">
-          <span className="text-sm text-white/70">Buying power</span>
-          <span className="font-mono text-sm tabular-nums">{owner ? money(power) : "—"}</span>
-        </Link>
-        <Mix usdc={pic?.usdc || 0} cash={pic?.phantomCash || 0} sol={pic?.solUsd || 0} />
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <Cash k="USDC" v={owner && pic ? money(pic.usdc) : "—"} line="Spendable" />
-          <Cash k="Cash" v={owner && pic ? money(pic.phantomCash) : "—"} line="Phantom Cash" />
-          <Cash k="SOL" v={owner && pic ? `${pic.sol.toFixed(3)}` : "—"} line={pic && pic.solUsd > 0 ? money(pic.solUsd) : "Network"} />
-        </div>
-      </div>
-
-      <Markets tape={tape} marks={marks} moves={moves} />
-      <Positions pic={pic} tape={tape} owner={owner} marks={marks} moves={moves} />
-      <Movers tape={tape} marks={marks} />
-      <Activity txs={wallet.w.txs} />
-      <News rows={news} tape={tape} />
 
       <div className="mt-6 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {BOOKS.map((item) => (
@@ -200,9 +479,28 @@ export function PhoneHome() {
         ))}
       </div>
 
+      {book === "evm" && evm.length > 0 ? (
+        <p className="mt-3 text-[12px] text-white/45">
+          One address on every chain. The token contract holds the balance. The wallet only signs.
+          {gasNote ? ` ${gasNote}` : ""}
+        </p>
+      ) : null}
+
       <ul className="mt-1 divide-y divide-white/10">
-        {rows.length === 0 ? (
-          <li className="py-8 text-sm text-white/45">{book === "yours" ? "Nothing priced on this address yet." : "Prices have not come back yet."}</li>
+        {book === "evm" ? (
+          evm.map((row) => (
+            <li key={row.tape}>
+              <Link to="/invest" search={{ desk: "tape", find: row.symbol }} className="flex min-h-14 items-center gap-3 py-2 active:bg-white/5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
+                  <span className="block truncate text-[12px] text-white/40">{row.name} · {row.chain}{bags[row.tape] ? ` · ${bags[row.tape]}` : ""}</span>
+                </span>
+                <span className="font-mono text-[15px] tabular-nums">{px(row.price)}</span>
+              </Link>
+            </li>
+          ))
+        ) : rows.length === 0 ? (
+          book === "yours" ? <li className="py-8 text-sm text-white/45">Nothing priced on this address yet.</li> : null
         ) : (
           rows.map((row) => <NameRow key={row.mint} row={row} />)
         )}
@@ -213,7 +511,7 @@ export function PhoneHome() {
 
 function Action({ icon: Icon, label, onClick }: { icon: typeof Plus; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl bg-white/[0.06] text-[12px] font-medium active:bg-white/15">
+    <button type="button" onClick={onClick} className="glass flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-medium active:bg-white/20">
       <Icon className="size-5" />
       {label}
     </button>
@@ -232,7 +530,7 @@ function ActionLink({
   search?: { desk: "kalshi" };
 }) {
   return (
-    <Link to={to} search={search} className="flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl bg-white/[0.06] text-[12px] font-medium active:bg-white/15">
+    <Link to={to} search={search} className="glass flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-medium active:bg-white/20">
       <Icon className="size-5" />
       {label}
     </Link>
@@ -265,7 +563,7 @@ function NameRow({ row }: { row: TapeRow }) {
       </li>
     );
   }
-  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : ({ desk: "spot" } as const);
+  const search = { desk: row.group === "listed" ? "xstock" : row.group === "crypto" ? "tape" : "spot", find: row.mint } as const;
   return (
     <li>
       <Link to="/invest" search={search} className={cls}>{body}</Link>
@@ -300,7 +598,7 @@ function Mix({ usdc, cash, sol }: { usdc: number; cash: number; sol: number }) {
   );
 }
 
-function Head({ title, to, label }: { title: string; to?: "/invest" | "/payments" | "/wire" | "/vault" | "/books"; label?: string }) {
+function Head({ title, to, label }: { title: string; to?: "/invest" | "/payments" | "/wire" | "/vault" | "/books" | "/news"; label?: string }) {
   return (
     <div className="mt-6 flex items-baseline justify-between">
       <h2 className="text-[15px] font-semibold">{title}</h2>
@@ -313,22 +611,83 @@ function Head({ title, to, label }: { title: string; to?: "/invest" | "/payments
 
 const INDEXES = ["SPYx", "QQQx", "SOL", "BTC", "ETH"];
 
-function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string, TokenMark>; moves: Record<string, HoldMove> }) {
-  const live = tape.filter((row) => row.price > 0);
-  const head = INDEXES.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
+function Trending({ tape }: { tape: TapeRow[] }) {
+  const [rows, setRows] = useState<LiveCoin[]>([]);
+  const [miss, setMiss] = useState("");
+  useEffect(() => {
+    let live = true;
+    const pull = () => {
+      void fetch("/api/desk?op=trending")
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("desk"))))
+        .then((body: { rows?: LiveCoin[] }) => {
+          if (!live) return;
+          const next = Array.isArray(body.rows) ? body.rows.filter((row) => row.id && row.symbol && row.price > 0) : [];
+          if (next.length) {
+            setRows(next.slice(0, 16));
+            setMiss("");
+          } else setMiss("The trending book did not come back.");
+        })
+        .catch(() => {
+          if (live) setMiss("The trending book did not come back.");
+        });
+    };
+    pull();
+    const id = window.setInterval(pull, 60_000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
+  const shown = rows.length
+    ? rows
+    : tape
+        .filter((row) => row.price > 0)
+        .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+        .slice(0, 8)
+        .map((row) => ({ id: row.mint, symbol: row.symbol, name: row.symbol, price: row.price, change: row.change, icon: "", decimals: 6 }));
   return (
     <section>
-      <Head title="Markets" to="/wire" />
-      {head.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">Index prices have not come back yet.</p>
-      ) : (
+      <Head title="Trending" to="/invest" />
+      {shown.length === 0 ? <p className="mt-2 text-sm text-white/45">{miss || "Reading the trending list."}</p> : null}
+      <ul className="mt-1">
+        {shown.map((row) => (
+          <li key={row.id} className="border-b border-white/10">
+            <Link to="/invest" search={{ desk: "tape", find: row.id }} className="flex items-center gap-3 py-2.5">
+              <MarkFace icon={row.icon} symbol={row.symbol} mint={row.id} size={36} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium">{row.symbol}</span>
+                <span className="block text-[11px] text-white/40">{"liq" in row && row.liq ? `${compact(row.liq)} MC` : row.name}</span>
+              </span>
+              <span className="text-right">
+                <span className="block font-mono text-sm tabular-nums">{px(row.price)}</span>
+                <span className={cn("block font-mono text-[12px] tabular-nums", row.change < 0 ? "text-[#ff5d73]" : "text-[#c6f56a]")}>
+                  {row.change >= 0 ? "+" : ""}{row.change.toFixed(2)}%
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string, TokenMark>; moves: Record<string, HoldMove> }) {
+  const live = tape.filter((row) => row.price > 0);
+  const head = INDEXES.map((symbol) => live.find((row) => row.symbol === symbol) || null);
+  if (!head.some(Boolean)) return null;
+  return (
+    <section>
+      <Head title="Now" to="/wire" />
+      {head.some(Boolean) ? (
         <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {head.map((row) => {
+            if (!row) return null;
             const mark = marks[row.mint];
             const change = moves[row.mint]?.day ?? row.change;
             const down = change < 0;
             return (
-              <Open key={row.mint} row={row} className="flex w-[148px] shrink-0 flex-col rounded-2xl bg-white/[0.05] p-3">
+              <Open key={row.mint} row={row} className="glass flex h-[148px] w-[148px] shrink-0 flex-col rounded-2xl p-3">
                 <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
                 <span className="mt-3 truncate text-[13px] font-semibold">{row.symbol}</span>
                 <span className="mt-0.5 font-mono text-[16px] tabular-nums">{px(row.price)}</span>
@@ -339,19 +698,21 @@ function Markets({ tape, marks, moves }: { tape: TapeRow[]; marks: Record<string
             );
           })}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
 
-function Positions({ pic, tape, owner, marks, moves }: { pic: Picture | null; tape: TapeRow[]; owner: string; marks: Record<string, TokenMark>; moves: Record<string, HoldMove> }) {
+function Positions({ pic, tape, owner, marks, moves, cover, holdNote, onOpen }: { pic: Picture | null; tape: TapeRow[]; owner: string; marks: Record<string, TokenMark>; moves: Record<string, HoldMove>; cover: boolean; holdNote: string; onOpen: (row: Held) => void }) {
   const rows = heldRows(pic, tape);
   const total = pic?.total || 0;
   return (
     <section>
       <Head title="Positions" to="/vault" label="Portfolio" />
-      {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">{owner ? "Nothing priced on this address yet." : "Connect Phantom to see positions."}</p>
+      {cover ? (
+        <p className="mt-2 text-sm text-white/45">Which tokens you hold is hidden on this phone.</p>
+      ) : rows.length === 0 ? (
+        <p className="mt-2 text-sm text-white/45">{owner ? holdNote || "This address came back with no tokens. If Phantom shows a balance, it is a different account than the one connected here." : "Connect Phantom to see positions."}</p>
       ) : (
         <ul className="mt-1">
           {rows.map((row) => {
@@ -362,7 +723,7 @@ function Positions({ pic, tape, owner, marks, moves }: { pic: Picture | null; ta
             const mark = marks[row.mint];
             return (
               <li key={row.mint} className="border-b border-white/10">
-                <Open row={row} className="flex items-center gap-3 py-3">
+                <button type="button" onClick={() => onOpen(row)} className="flex w-full items-center gap-3 py-3 text-left">
                   <MarkFace icon={mark?.icon} symbol={row.symbol} mint={row.mint} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
@@ -387,7 +748,7 @@ function Positions({ pic, tape, owner, marks, moves }: { pic: Picture | null; ta
                     </span>
                   </span>
                   <Spark line={mark?.line || []} down={day < 0} />
-                </Open>
+                </button>
               </li>
             );
           })}
@@ -399,26 +760,24 @@ function Positions({ pic, tape, owner, marks, moves }: { pic: Picture | null; ta
 
 function Movers({ tape, marks }: { tape: TapeRow[]; marks: Record<string, TokenMark> }) {
   const live = tape.filter((row) => row.price > 0 && row.change !== 0);
-  const gain = [...live].sort((a, b) => b.change - a.change).slice(0, 4);
-  const lose = [...live].sort((a, b) => a.change - b.change).slice(0, 4);
+  const gain = [...live].filter((row) => row.change > 0).sort((a, b) => b.change - a.change).slice(0, 4);
+  const used = new Set(gain.map((row) => row.mint));
+  const lose = [...live].filter((row) => row.change < 0 && !used.has(row.mint)).sort((a, b) => a.change - b.change).slice(0, 4);
+  if (gain.length === 0 && lose.length === 0) return null;
   return (
     <section>
       <Head title="Movers" to="/invest" />
-      {gain.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">Day moves show up when the tape has a change.</p>
-      ) : (
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <MoverCol title="Gainers" rows={gain} marks={marks} />
-          <MoverCol title="Losers" rows={lose} marks={marks} />
-        </div>
-      )}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <MoverCol title="Gainers" rows={gain} marks={marks} />
+        <MoverCol title="Losers" rows={lose} marks={marks} />
+      </div>
     </section>
   );
 }
 
 function MoverCol({ title, rows, marks }: { title: string; rows: TapeRow[]; marks: Record<string, TokenMark> }) {
   return (
-    <div className="rounded-2xl bg-white/[0.04] px-3 py-2">
+    <div className="rounded-2xl glass px-3 py-2">
       <p className="text-[12px] text-white/40">{title}</p>
       <ul>
         {rows.map((row) => {
@@ -450,14 +809,14 @@ function MoverCol({ title, rows, marks }: { title: string; rows: TapeRow[]; mark
   );
 }
 
-function Activity({ txs }: { txs: { id: string; kind: string; amount: number; ccy: string; note: string; status: string; createdAt: string }[] }) {
+function Activity({ txs, cover }: { txs: { id: string; kind: string; amount: number; ccy: string; note: string; status: string; createdAt: string }[]; cover: boolean }) {
   const fills = listFills().slice(0, 6).map((row) => ({
     id: row.id,
     at: row.at,
     side: row.side,
     title: row.symbol,
     desk: row.desk,
-    detail: money(row.usd),
+    detail: cover ? "Hidden" : money(row.usd),
     status: row.sig ? "signed" : "noted",
     mark: true,
   }));
@@ -465,9 +824,9 @@ function Activity({ txs }: { txs: { id: string; kind: string; amount: number; cc
     id: row.id,
     at: Date.parse(row.createdAt) || 0,
     side: row.kind,
-    title: row.note || row.kind,
-    desk: row.ccy,
-    detail: `${row.amount} ${row.ccy}`,
+    title: cover ? row.kind : row.note || row.kind,
+    desk: cover ? "Hidden" : row.ccy,
+    detail: cover ? "Hidden" : `${row.amount} ${row.ccy}`,
     status: row.status,
     mark: false,
   }));
@@ -483,7 +842,7 @@ function Activity({ txs }: { txs: { id: string; kind: string; amount: number; cc
             <li key={row.id} className="flex items-center gap-3 py-2.5">
               {row.mark ? <MarkFace symbol={row.title} size={36} /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#1c1c1e] text-[11px] font-semibold uppercase ring-1 ring-inset ring-white/15">{row.side.slice(0, 1)}</span>}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{row.title}</span>
+                <span className="block truncate text-sm font-medium">{cover && row.mark ? "Hidden" : row.title}</span>
                 <span className="block text-[11px] text-white/35">{row.side} · {row.desk} · {ago(row.at)}</span>
               </span>
               <span className="shrink-0 text-right">
@@ -498,34 +857,23 @@ function Activity({ txs }: { txs: { id: string; kind: string; amount: number; cc
   );
 }
 
-function News({ rows, tape }: { rows: Headline[]; tape: TapeRow[] }) {
-  const names = tape.map((row) => row.symbol).filter((symbol) => symbol.length > 2);
+function News({ rows }: { rows: Headline[] }) {
   return (
-    <section>
-      <Head title="News" to="/wire" />
-      {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-white/45">No headlines yet.</p>
-      ) : (
-        <ul className="mt-1 divide-y divide-white/10">
-          {rows.map((row) => {
-            const hit = names.find((symbol) => row.title.toUpperCase().includes(symbol.toUpperCase()));
-            return (
-              <li key={row.link}>
-                <a href={row.link} target="_blank" rel="noreferrer" className="block py-2.5">
-                  <span className="flex items-center gap-2 text-[11px] text-white/40">
-                    <span>{row.source}</span>
-                    {hit ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/10 py-0.5 pr-2 pl-0.5 text-white/80">
-                        <MarkFace symbol={hit} size={16} />
-                        {hit}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="mt-1 block text-sm leading-snug">{row.title}</span>
-                </a>
-              </li>
-            );
-          })}
+    <section className="scroll-mt-16">
+      <Head title="News" to="/news" />
+      {rows.length === 0 ? null : (
+        <ul className="mt-1">
+          {rows.map((row) => (
+            <li key={row.url || row.title} className="border-b border-white/10">
+              <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.url, blurb: row.copy || row.blurb, image: row.image })} className="flex w-full min-w-0 gap-3 py-3 text-left">
+                {row.image ? <img src={row.image} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : <span className="block w-14 shrink-0 pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#d6ff4a]">{row.source}</span>}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] leading-snug">{row.title}</span>
+                  <span className="mt-1 block text-[11px] text-white/35">{row.desk}{row.at > 0 ? ` · ${ago(row.at)}` : ""}</span>
+                </span>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </section>
@@ -538,7 +886,7 @@ function Open({ row, className, children }: { row: TapeRow; className: string; c
       <Link to="/invest/name/$symbol" params={{ symbol: row.symbol }} className={className}>{children}</Link>
     );
   }
-  const search = row.group === "listed" ? ({ desk: "xstock" } as const) : ({ desk: "spot" } as const);
+  const search = { desk: row.group === "listed" ? "xstock" : row.group === "crypto" ? "tape" : "spot", find: row.mint } as const;
   return (
     <Link to="/invest" search={search} className={className}>{children}</Link>
   );
@@ -550,9 +898,24 @@ function heldRows(pic: Picture | null, tape: TapeRow[]): Held[] {
   if (!pic) return [];
   const byMint = new Map(tape.map((row) => [row.mint, row]));
   const out: Held[] = [];
+  const solMint = "So11111111111111111111111111111111111111112";
   if (pic.sol > 0) {
-    const sol = tape.find((row) => row.symbol === "SOL");
-    if (sol) out.push({ ...sol, ui: pic.sol, usd: pic.solUsd });
+    const sol = tape.find((row) => row.symbol === "SOL") ?? byMint.get(solMint);
+    out.push({
+      symbol: "SOL",
+      mint: sol?.mint || solMint,
+      group: "crypto",
+      price: sol?.price || (pic.sol > 0 ? pic.solUsd / pic.sol : 0),
+      change: sol?.change || 0,
+      ui: pic.sol,
+      usd: pic.solUsd,
+    });
+  }
+  if (pic.usdc > 0) {
+    out.push({ symbol: "USDC", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", group: "crypto", price: 1, change: 0, ui: pic.usdc, usd: pic.usdc });
+  }
+  if (pic.phantomCash > 0) {
+    out.push({ symbol: "CASH", mint: "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH", group: "crypto", price: 1, change: 0, ui: pic.phantomCash, usd: pic.phantomCash });
   }
   for (const line of pic.lines) {
     if (!(line.ui > 0)) continue;
@@ -637,12 +1000,14 @@ function shown(book: Book, tape: TapeRow[], pic: Picture | null): TapeRow[] {
     const held = new Set((pic?.lines || []).filter((line) => line.ui > 0).map((line) => line.mint));
     return live.filter((row) => held.has(row.mint));
   }
-  if (book === "crypto") return live.filter((row) => row.group === "crypto" || row.group === "stake").slice(0, 24);
-  if (book === "stocks") return live.filter((row) => row.group === "listed").slice(0, 24);
-  if (book === "pre") return live.filter((row) => row.group === "company").slice(0, 24);
-  const want = ["SOL", "BTC", "ETH", "JUP", "AAPLx", "NVDAx", "TSLAx", "SPYx", "SPACEX", "OPENAI", "ANTHROPIC", "XAI"];
-  const picked = want.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
-  return picked.length ? picked : live.slice(0, 12);
+  if (book === "crypto") return live.filter((row) => row.group === "crypto" || row.group === "stake");
+  if (book === "stocks") return live.filter((row) => row.group === "listed");
+  if (book === "pre") return live.filter((row) => row.group === "company");
+  if (book === "evm") return [];
+  const want = WATCH;
+  const pin = new Set(want);
+  const pinned = want.map((symbol) => live.find((row) => row.symbol === symbol)).filter((row): row is TapeRow => !!row);
+  return [...pinned, ...live.filter((row) => !pin.has(row.symbol))];
 }
 
 function dayMove(pic: Picture | null, tape: TapeRow[]): number | null {
@@ -662,6 +1027,92 @@ function dayMove(pic: Picture | null, tape: TapeRow[]): number | null {
     any = true;
   }
   return any ? Math.round(sum * 100) / 100 : null;
+}
+
+async function majorsFromCoinGecko(have: Set<string>): Promise<TapeRow[]> {
+  const need = MAJOR_CG.filter((row) => !have.has(row.symbol));
+  if (!need.length) return [];
+  let body: Record<string, { usd?: number; usd_24h_change?: number }> | null = null;
+  try {
+    body = await geckoMajors();
+  } catch {
+    body = null;
+  }
+  if (!body) {
+    const response = await fetch(
+      "https://api.coingecko.com/api/v3/simple/price?ids=solana,bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true",
+      { headers: { accept: "application/json" } },
+    );
+    if (!response.ok) return [];
+    body = (await response.json()) as Record<string, { usd?: number; usd_24h_change?: number }>;
+  }
+  const out: TapeRow[] = [];
+  for (const row of need) {
+    const name = UNIVERSE.find((item) => item.symbol === row.symbol);
+    const quote = body[row.id];
+    const price = Number(quote?.usd) || 0;
+    if (!name || !(price > 0)) continue;
+    out.push({ ...name, price, change: Number(quote?.usd_24h_change) || 0 });
+  }
+  return out;
+}
+
+async function pinnedWithMajors(): Promise<TapeRow[]> {
+  const rows = await tapeFromPhone(PINNED).catch(() => [] as TapeRow[]);
+  const priced = rows.filter((row) => row.price > 0);
+  const have = new Set(priced.map((row) => row.symbol));
+  const extra = await majorsFromCoinGecko(have).catch(() => [] as TapeRow[]);
+  return [...priced, ...extra];
+}
+
+async function loadEvmBook(): Promise<EvmRow[]> {
+  const ids = EVM_MARKETS.map((market) => EVM_CG[market.tape]).filter((id): id is string => !!id);
+  try {
+    const response = await fetch(`https://coins.llama.fi/prices/current/${ids.map((id) => `coingecko:${id}`).join(",")}`, {
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return keptEvm;
+    const body = (await response.json()) as { coins?: Record<string, { price?: number }> };
+    const coins = body.coins || {};
+    const next: EvmRow[] = [];
+    for (const market of EVM_MARKETS) {
+      const id = EVM_CG[market.tape];
+      if (!id) continue;
+      const price = Number(coins[`coingecko:${id}`]?.price) || 0;
+      if (!(price > 0)) continue;
+      next.push({ tape: market.tape, symbol: market.symbol, name: market.name, chain: market.chain, price });
+    }
+    if (!next.length) return keptEvm;
+    const prior = new Map(keptEvm.map((row) => [row.tape, row]));
+    for (const row of next) prior.set(row.tape, row);
+    keptEvm = EVM_MARKETS.flatMap((market) => {
+      const row = prior.get(market.tape);
+      return row ? [row] : [];
+    });
+  } catch {
+    return keptEvm;
+  }
+  return keptEvm;
+}
+
+async function tapeFromPhone(names: typeof UNIVERSE = UNIVERSE): Promise<TapeRow[]> {
+  const chunks: Array<typeof UNIVERSE> = [];
+  for (let i = 0; i < names.length; i += 20) chunks.push(names.slice(i, i + 20));
+  const rows: TapeRow[] = [];
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const response = await fetch(`https://lite-api.jup.ag/price/v3?ids=${chunk.map((name) => name.mint).join(",")}`, {
+        headers: { accept: "application/json" },
+      });
+      if (!response.ok) return;
+      const body = (await response.json()) as Record<string, { usdPrice?: number; priceChange24h?: number }>;
+      for (const name of chunk) {
+        const price = Number(body[name.mint]?.usdPrice) || 0;
+        if (price > 0) rows.push({ ...name, price, change: Number(body[name.mint]?.priceChange24h) || 0 });
+      }
+    }),
+  );
+  return rows;
 }
 
 function money(n: number) {

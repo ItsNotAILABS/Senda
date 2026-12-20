@@ -1,5 +1,6 @@
 """Senda book and the USDC payment the wallet signs."""
 
+from senda.agent_bill import SCHEMA, atoms_from_usd, bill
 from senda.book import Name, cheapest, load, premium
 from senda.cover import CoverTerms
 from senda.pay import USDC_MINT, memo, transfer, usd_to_atoms
@@ -8,6 +9,9 @@ __all__ = [
     "CoverTerms",
     "Name",
     "USDC_MINT",
+    "SCHEMA",
+    "atoms_from_usd",
+    "bill",
     "cheapest",
     "load",
     "memo",

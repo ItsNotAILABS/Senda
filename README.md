@@ -159,6 +159,7 @@ Extra Rust/Python checks are documented in [the code audit](docs/REPOSITORY_CODE
 - [Modules and code entrypoints](docs/MODULES.md)
 - [On-chain design boundaries](docs/SENDA_PARRALAX_ONCHAIN_V1.md)
 - [Wallet execution guardrails](docs/WALLET_GUARDS_STATUS.md)
+- [Bearer Protocol v1.0](docs/bearer-protocol.md) — the house bearer-instrument specification Senda adopts through the ShopStream registry (specification only; the in-app ticket integration is specified, not built)
 - [Operator handoff](HANDOFF.md)
 - [Contributor instructions](AGENTS.md)
 
@@ -219,6 +220,16 @@ Phantom Cash, Kalshi balances, native Solana USDC/outcome tokens and Polymarket 
 The stacked provider-hardening branch fixes DFlow's documented `accounts.usdc` mint shape, explicitly locks crypto dependencies used by Phantom mobile, adds browser-native Ed25519 verification for Senda research signatures, and rejects unsupported DFlow submit/multi-signature/lookup-table transactions before wallet signing. It also unlocks Senda's encrypted recovery journal on the DFlow Phantom connect path. Read [provider hardening notes](docs/PREDICTION_PROVIDER_HARDENING.md). These are source fixes pending successful full CI and authorized production wallet tests; not a claim that all live venue orders now work.
 
 
+### Agent Trading, Encryption and Open-Source Infrastructure (November 2026)
+
+Senda is a **bring-your-own-wallet financial desk**, not a licensed bank or managed investment account. PARRALAX is being built as its separately deployable financial intelligence, pretrade-risk, agent-budget and execution-evidence backend. Research agents may observe, compare and propose; they do not gain wallet signing or withdrawal privileges by being enabled.
+
+**Security architecture:** [Financial encryption, custody boundaries and agent risk](docs/FINANCIAL_SECURITY_ENCRYPTION_AND_AGENT_TRADING.md). Existing wallet-encrypted continuity and passphrase boxes protect data at rest, not an unlocked browser. New KMS-keyed AES-256-GCM evidence envelopes are in `integrations/parralax-security` but are not yet attached to a production receipt store. Legacy localStorage-funded agent and table keys need a user-controlled recovery and migration plan before unattended funded trading.
+
+**Open-source intake:** [integration registry](integrations/open-source/catalog.json) tracks license, execution readiness and exact integration choice. An AGPL or BSL project is not silently copied into Senda. Paused Drift/Velocity lineage is blocked for new trade routes until the actual deployed venue is independently verified.
+
+**Governed trading:** [server-only PARRALAX risk client](integrations/parralax-trading/client.mjs) requires a separate authenticated policy/market-evidence service, confirmation and atomic budgets. It has no trade-submission method. No autonomous funded strategy or verified investment performance is claimed from this update.
+
 ## Senda Money — pay friends in dollars
 
 Senda is becoming a genuine everyday money interface as well as a trading desk. In the new money feature branch, **Send** uses a dollars-first UI with an actual **Phantom-signed native Solana USDC transfer** to a recipient's verified wallet; the receipt comes from Senda's chain-confirmation and recovery code. Senda never labels a local browser balance transfer as completed payment. `/payments/request` issues a real Solana Pay request link; asking does not credit money. `/payments/activity` shows wallet and network transaction evidence.
@@ -226,3 +237,10 @@ Senda is becoming a genuine everyday money interface as well as a trading desk. 
 **Bank and debit-card money** is a multi-stage integration, not a balance trick: PCI-hosted funding tokenization -> issuer authorization -> real settlement -> treasury USDC conversion (where permitted) -> wallet payment or licensed bank payout -> provider-verified receipt. The state machine is in `src/lib/money-settlement-core.mjs` but **no card charges or bank payouts are connected** by this branch. Legacy generated card numbers, paper balances and simulated credits are disabled in public builds. Bank receive-account provisioning, when actually configured with Bridge, requires a signed-in authorized customer and Phantom-signed ownership of the destination. See [Senda Money launch architecture](docs/SENDA_MONEY_PUBLIC_LAUNCH.md).
 
 Four coordinated products remain **Trade · Pay & Send · Agents · Liquify**, with Predictions using a multi-venue Liquify routing architecture. Phantom signs real compatible on-chain transactions inside Senda. Phantom U.S. Kalshi account trading is a different authorization lane from DFlow on-chain outcome tokens; neither is implied by connecting a wallet. The native DFlow prediction bridge is under separate security review in PR #34/#37/#38, not claimed live here.
+
+
+## SENDA marketing and Liquify quality (December 2026)
+
+- [SENDA campaign gallery](/marketing/) — eight standalone vector cards for Trade, Money, Liquify, xStocks, AI, and clearly labeled future Bitso/card concepts.
+- [Campaign claims and source notes](docs/LIQUIFY_CAMPAIGN_2026-12-06.md).
+- [Liquify V2](services/liquify/LIQUIFY_V2.md) now has a server-side stale/duplicate/invalid quote gate, returning only quality-checked indicative observations. No execution or guaranteed best-price claim is made.

@@ -3,17 +3,21 @@ import { Link } from "@tanstack/react-router";
 import { PublicKey } from "@solana/web3.js";
 import { toast } from "sonner";
 import { CorridorCard } from "@/components/corridor-card";
+import { MoneyVenues } from "@/components/money-venues";
 import { PayQr } from "@/components/pay-qr";
 import { PayScan } from "@/components/pay-scan";
 import { openDeposit } from "@/components/fund-sheet";
 import { rememberClear } from "@/lib/clearing";
 import { PhonePassport } from "@/components/phone-passport";
+import { PrivateCover, useCover } from "@/components/private-cover";
 import { finalLine, readChainStack, watchFinal, type ChainStack } from "@/lib/finality";
 import { USDC_RAILS, quoteUsdcMove, type UsdcMove, type UsdcRailId } from "@/lib/lifi";
 import { signLifiChain } from "@/lib/lifi-sign";
 import { sendLifiSolana } from "@/lib/lifi-solana";
 import { connectPhantom, readChain } from "@/lib/phantom";
+import { keepPrivateSend, privacyOn } from "@/lib/privacy";
 import { parseTransfer, payUsdc, transferRequest, USDC_MINT } from "@/lib/solana-pay";
+import { CLOCKS, chargeMemo, readSlip, TIPS, withTip, type ClockId } from "@/lib/pay-bill";
 import { spendCap } from "@/lib/spend-cap";
 import { solTxLink, txLink } from "@/lib/trade-book.mjs";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
@@ -28,6 +32,7 @@ const WAYS = [
   { id: "qr", label: "QR" },
   { id: "ramp", label: "Ramp" },
   { id: "convert", label: "Convert" },
+  { id: "venues", label: "Venues" },
   { id: "chain", label: "Chain" },
 ] as const;
 
@@ -114,13 +119,21 @@ function useFlights() {
   return { rows, track };
 }
 
-function Flights({ rows }: { rows: Flight[] }) {
+function quietTitle(title: string): string {
+  return title
+    .replace(/\$[\d,]+(\.\d+)?/g, "")
+    .replace(/\b\d+(\.\d+)?\s+(USDC|SOL|USDT)\b/gi, "$2")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function Flights({ rows, cover }: { rows: Flight[]; cover: boolean }) {
   if (!rows.length) return null;
   return (
     <ul className="mt-3 space-y-2">
       {rows.map((row) => (
         <li key={row.sig} className="rounded-2xl border border-white/10 px-3 py-2">
-          <p className="text-sm text-white/85">{row.title}</p>
+          <p className="text-sm text-white/85">{cover ? quietTitle(row.title) : row.title}</p>
           <p className={cn("mt-1 text-xs", row.tone === "final" ? "text-[#d6ff4a]" : row.tone === "bad" ? "text-[#ff5d73]" : "text-white/55")}>{row.line}</p>
           <a className="mt-1 block truncate font-mono text-[11px] text-[#d6ff4a]" href={row.href} target="_blank" rel="noreferrer">
             {short(row.sig)}
@@ -132,15 +145,16 @@ function Flights({ rows }: { rows: Flight[] }) {
 }
 
 /** One Phantom USDC balance. A rail signs only when the address or the quote is real. */
-export function MoneyLife() {
+export function MoneyLife({ start = "instant", only = false }: { start?: Way; only?: boolean } = {}) {
   const wallet = useWallet();
   const owner = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
   const [usdc, setUsdc] = useState<number | null>(null);
-  const [way, setWay] = useState<Way>("instant");
+  const [way, setWay] = useState<Way>(start);
   const [tick, setTick] = useState(0);
   const [stack, setStack] = useState<ChainStack | null>(null);
   const [stackFault, setStackFault] = useState("");
   const { rows, track } = useFlights();
+  const cover = useCover();
 
   useEffect(() => {
     if (!owner) {
@@ -187,7 +201,7 @@ export function MoneyLife() {
   return (
     <section className="rounded-[22px] border border-white/10 bg-[#07080d] p-4">
       <p className="text-[11px] tracking-[0.16em] text-[#d6ff4a] uppercase">One balance</p>
-      <p className="mt-2 font-mono text-[40px] leading-none tracking-tight tabular-nums">{money(owner ? usdc : null)}</p>
+      <p className="mt-2 font-mono text-[40px] leading-none tracking-tight tabular-nums">{cover ? "Hidden" : money(owner ? usdc : null)}</p>
       <p className="mt-2 text-sm text-white/55">USDC in this Phantom. Not a card balance and not a bank balance. The chain is open on Saturday. Senda does not hold the key.</p>
       <p className="mt-1 truncate font-mono text-[11px] text-white/40">{owner ? short(owner) : "Connect when you sign. Nothing is read until then."}</p>
       <p className="mt-1 text-xs text-white/45">
@@ -195,10 +209,11 @@ export function MoneyLife() {
           ? `${stack.spread.n} samples on this RPC. Slot p50 ${stack.spread.p50} ms, p90 ${stack.spread.p90} ms, p99 ${stack.spread.p99} ms (${stack.spread.min}–${stack.spread.max}). That is slot time, not finality. The next send does not wait. 150 ms is not a promise.`
           : stackFault || "Asking this RPC how fast slots are."}
       </p>
+      <PrivateCover />
       <div className="mt-3">
         <PhonePassport compact />
       </div>
-      <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className={cn("mt-4 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", only && "hidden")}>
         {WAYS.map((row) => (
           <button
             key={row.id}
@@ -217,9 +232,10 @@ export function MoneyLife() {
         {way === "qr" ? <QrRail owner={owner} ensure={ensure} track={track} onDone={() => setTick((n) => n + 1)} /> : null}
         {way === "ramp" ? <Ramp /> : null}
         {way === "convert" ? <Convert owner={owner} ensure={ensure} track={track} onDone={() => setTick((n) => n + 1)} /> : null}
+        {way === "venues" ? <MoneyVenues usdc={owner ? usdc : null} /> : null}
         {way === "chain" ? <ChainRail stack={stack} fault={stackFault} /> : null}
       </div>
-      <Flights rows={rows} />
+      <Flights rows={rows} cover={cover} />
     </section>
   );
 }
@@ -277,6 +293,7 @@ function Instant({ owner, ensure, track, onDone }: { owner: string; ensure: () =
         status: "signed",
       });
       track({ sig: paid.signature, href: solTxLink(paid.signature), title: `USDC to ${tag || short(dest)}`, chain: "solana" });
+      if (privacyOn()) keepPrivateSend({ title: `USDC to ${tag || short(dest)}`, usd: amount, asset: "USDC" });
       toast.message("Signed. The next send can start. Finality is still playing.");
       onDone();
     } catch (e) {
@@ -349,19 +366,40 @@ function QrRail({ owner, ensure, track, onDone }: { owner: string; ensure: () =>
   const [side, setSide] = useState<"show" | "pay">("pay");
   const [usd, setUsd] = useState("10");
   const [bill, setBill] = useState("");
+  const [shop, setShop] = useState("");
+  const [note, setNote] = useState("");
+  const [clock, setClock] = useState<ClockId>("1h");
+  const [tip, setTip] = useState<(typeof TIPS)[number]>(0);
+  const [opened, setOpened] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState("");
   const lock = useRef(false);
   const amount = Number(usd);
-  const receive = owner
-    ? transferRequest({
-        recipient: owner,
-        splToken: USDC_MINT.toBase58(),
-        ...(amount > 0 ? { amount } : {}),
-        label: "Senda",
-        message: "USDC",
-      })
-    : "";
+  const span = CLOCKS.find((row) => row.id === clock) ?? CLOCKS[1];
+  const dies = span.ms > 0 ? opened + span.ms : null;
+  const receive =
+    owner && amount > 0
+      ? transferRequest({
+          recipient: owner,
+          amount,
+          splToken: USDC_MINT.toBase58(),
+          label: shop.trim() || "Senda",
+          message: note.trim() || "USDC",
+          memo: chargeMemo(note, dies) || undefined,
+        })
+      : "";
+  const slip = bill.trim() ? readSlip(parseTransfer(bill)) : null;
+  const named = slip && slip.ok ? slip.bill : null;
+  const base = named ?? (amount > 0 ? Math.round(amount * 100) / 100 : null);
+  const priced = slip && slip.ok && base != null && base > 0 ? withTip(base, tip) : null;
+
+  useEffect(() => {
+    setOpened(Date.now());
+  }, [clock, usd, shop, note]);
+
+  useEffect(() => {
+    setTip(0);
+  }, [bill]);
 
   async function pay() {
     if (lock.current) return;
@@ -369,23 +407,24 @@ function QrRail({ owner, ensure, track, onDone }: { owner: string; ensure: () =>
     setBusy(true);
     setFault("");
     try {
-      const parsed = parseTransfer(bill);
-      if ("error" in parsed) throw new Error(parsed.error);
-      if (parsed.splToken && parsed.splToken !== USDC_MINT.toBase58()) throw new Error("That code is not USDC.");
-      const n = parsed.amount && parsed.amount > 0 ? parsed.amount : amount;
-      if (!(n > 0)) throw new Error("Enter the amount. The code did not name one.");
-      if (n > spendCap()) throw new Error(`That is over the spend cap of ${spendCap()}.`);
+      if (!slip || !slip.ok) throw new Error(slip && !slip.ok ? slip.error : "Paste a bill or a Solana address.");
+      if (slip.expired) throw new Error("This bill has expired. Ask them for a new one.");
+      if (!priced || !(priced.total > 0)) throw new Error("Enter the amount. The bill did not name one.");
+      if (priced.total > spendCap()) throw new Error(`That is over the spend cap of ${spendCap()}.`);
       const from = owner || (await ensure());
-      const paid = await payUsdc({ owner: from, to: parsed.recipient, usd: n, memo: parsed.memo || parsed.message || "QR" });
+      const memo = [slip.label, slip.memo, priced.tip > 0 ? `tip ${priced.tip.toFixed(2)}` : ""].filter(Boolean).join(" ").slice(0, 80);
+      const paid = await payUsdc({ owner: from, to: slip.to, usd: priced.total, memo: memo || "shop" });
       rememberClear({
         desk: "send",
-        title: "USDC QR",
-        legs: [{ side: "out", asset: "USDC", amount: n, where: parsed.recipient }],
+        title: slip.label ? `${slip.label} · USDC` : "USDC shop",
+        legs: [{ side: "out", asset: "USDC", amount: priced.total, where: slip.to }],
         feeUsd: paid.feeUsd,
         sig: paid.signature,
         status: "signed",
       });
-      track({ sig: paid.signature, href: solTxLink(paid.signature), title: "USDC QR", chain: "solana" });
+      const title = priced.tip > 0 ? `USDC ${priced.bill.toFixed(2)} + tip ${priced.tip.toFixed(2)}` : `USDC ${priced.total.toFixed(2)}`;
+      track({ sig: paid.signature, href: solTxLink(paid.signature), title, chain: "solana" });
+      if (privacyOn()) keepPrivateSend({ title, usd: priced.total, asset: "USDC" });
       toast.message("Signed. The next pay can start. Finality is still playing.");
       onDone();
     } catch (e) {
@@ -401,39 +440,85 @@ function QrRail({ owner, ensure, track, onDone }: { owner: string; ensure: () =>
       <div className="flex gap-2">
         {(["pay", "show"] as const).map((id) => (
           <button key={id} type="button" onClick={() => setSide(id)} className={cn("min-h-10 rounded-full px-3 text-sm font-semibold", side === id ? "bg-white text-black" : "border border-white/10 text-white/70")}>
-            {id === "pay" ? "Scan and pay" : "Show mine"}
+            {id === "pay" ? "Pay a bill" : "Make a bill"}
           </button>
         ))}
       </div>
       {side === "pay" ? (
         <div className="mt-3">
-          <p className="text-sm text-white/55">The camera reads a Solana address or a solana: code. Phantom signs USDC. A code that is not USDC is refused. The next pay does not wait for finality.</p>
+          <p className="text-sm text-white/55">The camera reads a Solana address or a solana: bill. USDC only. A clock that has already passed will not sign. A tip is added into the same signature.</p>
           <div className="mt-3">
             <PayScan onCode={(text) => { setBill(text); setFault(""); }} />
           </div>
-          <input value={bill} onChange={(e) => setBill(e.target.value.trim())} placeholder="Or paste the code" aria-label="Payment code" className={cn(field, "mt-3 font-mono text-xs")} />
-          <Amount usd={usd} setUsd={setUsd} />
-          <button type="button" disabled={busy || !bill} onClick={() => void pay()} className="mt-3 min-h-12 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40">
-            {busy ? "Opening the wallet…" : "Sign USDC"}
+          <input value={bill} onChange={(e) => { setBill(e.target.value.trim()); setFault(""); }} placeholder="Or paste the bill" aria-label="Payment code" className={cn(field, "mt-3 font-mono text-xs")} />
+          {slip && !slip.ok ? <p className="mt-2 text-sm text-[#ff5d73]">{slip.error}</p> : null}
+          {slip && slip.ok ? (
+            <div className="mt-3 rounded-2xl border border-white/10 px-3 py-3">
+              <p className="text-sm font-semibold">{slip.label || "USDC"}</p>
+              <p className="mt-1 font-mono text-xs text-white/45">{short(slip.to)}{slip.message ? ` · ${slip.message}` : ""}</p>
+              <p className="mt-2 text-sm text-white/70">
+                {slip.bill != null ? `The bill names ${money(slip.bill)}.` : "The bill did not name an amount. The box below is what you pay."}
+              </p>
+              {slip.expiresAt ? (
+                <p className={cn("mt-1 text-xs", slip.expired ? "text-[#ff5d73]" : "text-white/50")}>
+                  {slip.expired ? "This bill has expired." : `Open until ${new Date(slip.expiresAt).toLocaleTimeString()}.`}
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-white/45">No clock on this bill.</p>
+              )}
+            </div>
+          ) : null}
+          {named == null ? <Amount usd={usd} setUsd={setUsd} /> : null}
+          {priced ? (
+            <>
+              <p className="mt-3 text-xs text-white/45">Tip, in the same signature</p>
+              <div className="mt-2 grid grid-cols-4 gap-1">
+                {TIPS.map((n) => (
+                  <button key={n} type="button" onClick={() => setTip(n)} className={cn("min-h-10 rounded-full text-sm font-semibold", tip === n ? "bg-white text-black" : "border border-white/10 text-white/70")}>
+                    {n === 0 ? "None" : `${n}%`}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 font-mono text-2xl tabular-nums">{money(priced.total)}</p>
+              <p className="text-xs text-white/45">{priced.tip > 0 ? `${money(priced.bill)} plus ${money(priced.tip)}` : "No tip"}</p>
+            </>
+          ) : null}
+          <button type="button" disabled={busy || !slip || !slip.ok || slip.expired || !priced} onClick={() => void pay()} className="mt-3 min-h-12 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40">
+            {busy ? "Opening the wallet…" : priced ? `Sign ${money(priced.total)}` : "Sign USDC"}
           </button>
-        </div>
-      ) : receive ? (
-        <div className="mt-3">
-          <p className="text-sm text-white/55">This code asks for USDC to the Phantom that is connected. Showing it does not move money.</p>
-          <Amount usd={usd} setUsd={setUsd} />
-          <div className="mt-3">
-            <PayQr value={receive} />
-          </div>
-          <button
-            type="button"
-            onClick={() => void navigator.clipboard.writeText(receive).then(() => toast.success("Code copied.")).catch(() => toast.error("Could not copy."))}
-            className="mt-3 min-h-11 rounded-full border border-white/15 px-4 text-sm font-semibold"
-          >
-            Copy code
-          </button>
+          <p className="mt-2 text-xs text-white/40">One signature. Nothing else is charged.</p>
         </div>
       ) : (
-        <p className="mt-3 text-sm text-white/55">Connect Phantom on Instant or Convert. The code is that address, and there is nothing to show until it is connected.</p>
+        <div className="mt-3">
+          <p className="text-sm text-white/55">This code asks for USDC to the Phantom that is connected. Showing it does not move money. After the clock, a pay desk will refuse it.</p>
+          <input value={shop} onChange={(e) => setShop(e.target.value.slice(0, 32))} placeholder="Shop name" aria-label="Shop name" className={cn(field, "mt-3")} />
+          <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 48))} placeholder="What it’s for" aria-label="What the bill is for" className={cn(field, "mt-2")} />
+          <Amount usd={usd} setUsd={setUsd} />
+          <div className="mt-2 grid grid-cols-4 gap-1">
+            {CLOCKS.map((row) => (
+              <button key={row.id} type="button" onClick={() => setClock(row.id)} className={cn("min-h-10 rounded-full text-xs font-semibold", clock === row.id ? "bg-white text-black" : "border border-white/10 text-white/70")}>
+                {row.label}
+              </button>
+            ))}
+          </div>
+          {receive ? (
+            <>
+              {dies ? <p className="mt-2 text-xs text-white/45">Dies {new Date(dies).toLocaleTimeString()}.</p> : <p className="mt-2 text-xs text-white/45">No clock. The bill stays valid.</p>}
+              <div className="mt-3">
+                <PayQr value={receive} />
+              </div>
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard.writeText(receive).then(() => toast.success("Bill copied.")).catch(() => toast.error("Could not copy."))}
+                className="mt-3 min-h-11 rounded-full border border-white/15 px-4 text-sm font-semibold"
+              >
+                Copy bill
+              </button>
+            </>
+          ) : (
+            <p className="mt-3 text-sm text-white/55">{owner ? "Name an amount. The code is that many USDC." : "Connect Phantom. The code is that address, and there is nothing to show until it is connected."}</p>
+          )}
+        </div>
       )}
       <Fault fault={fault} />
     </div>
@@ -576,6 +661,7 @@ function Convert({ owner, ensure, track, onDone }: { owner: string; ensure: () =
           status: "signed",
         });
         track({ sig: signature, href: solTxLink(signature), title: `${amount} USDC toward ${dest.label}`, chain: "solana" });
+        if (privacyOn()) keepPrivateSend({ title: `USDC toward ${dest.label}`, usd: amount, asset: "USDC" });
         toast.message("Signed. The next convert can start. Finality is still playing.");
       } else {
         const raw = BigInt(Math.round(amount * 1_000_000));
@@ -583,6 +669,7 @@ function Convert({ owner, ensure, track, onDone }: { owner: string; ensure: () =
         if (id) spent.current.add(id);
         const chainId = quoted.quote.chainId || quoted.fromChainId;
         track({ sig: hash, href: txLink(chainId, hash), title: `${amount} USDC toward ${dest.label}`, chain: "evm" });
+        if (privacyOn()) keepPrivateSend({ title: `USDC toward ${dest.label}`, usd: amount, asset: "USDC" });
         toast.message("The Ethereum wallet signed. The next convert can start.");
       }
       setMove(null);
@@ -694,7 +781,7 @@ function ChainRail({ stack, fault }: { stack: ChainStack | null; fault: string }
         {ringsLive
           ? "Privacy Rings and its registry are executable, and the state tree is owned by that program."
           : "Privacy Rings did not match the published accounts on this RPC."}{" "}
-        There is no Helius key on this host, so a private balance is not read and nothing here shields USDC. A send from this desk stays public. On the default ring, addresses stay visible.
+        There is no Helius key on this host, so a private balance is not read and nothing here shields USDC. Private on this phone covers the balance, the tokens, and the send amounts. A send from this desk stays public. On the default ring, addresses stay visible.
       </p>
       <p>
         {dvp?.executable ? `DvP is executable at ${dvp.address.slice(0, 4)}…${dvp.address.slice(-4)}.` : "DvP did not answer as an executable program."}{" "}
@@ -720,7 +807,7 @@ function Amount({ usd, setUsd }: { usd: string; setUsd: (v: string) => void }) {
   );
 }
 
-function Fault({ fault, note, sig, href }: { fault: string; note?: string; sig?: string; href?: string }) {
+function Fault({ fault, note, sig, href }: { fault: string; note?: string; sig: string; href: string }) {
   return (
     <div>
       {fault ? <p className="mt-2 text-sm text-[#ff5d73]">{fault}</p> : null}

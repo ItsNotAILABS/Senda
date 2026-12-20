@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { WalletPicker } from "@/components/wallet-picker";
 import { CardUse } from "@/components/card-use";
 import { PairHoldings } from "@/components/pair-bundle";
+import { PrivateCover, useCover } from "@/components/private-cover";
 import { payReference, transferRequest } from "@/lib/solana-pay";
 import { readChain, readUsdcMoves, invalidateChain, connectPhantom, pickOwner, type ChainWallet, type UsdcMove } from "@/lib/phantom";
 import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
@@ -23,6 +24,7 @@ function money(n: number): string {
 export function CompanyAccount({ compact = false, catalog = true }: { compact?: boolean; catalog?: boolean }) {
   const { w, issue, linkChain } = useWallet();
   const owner = pickOwner(w.links);
+  const cover = useCover();
   const card = w.cards.find((c) => c.status === "active" && !c.frozen) ?? w.cards.find((c) => c.status !== "terminated");
   const [chain, setChain] = useState<ChainWallet | null>(null);
   const [moves, setMoves] = useState<UsdcMove[]>([]);
@@ -131,10 +133,10 @@ export function CompanyAccount({ compact = false, catalog = true }: { compact?: 
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] tracking-[0.16em] text-accent uppercase">Senda</p>
-          <p className="mt-1 font-mono text-4xl tabular-nums tracking-tight sm:text-5xl">{owner ? money(total) : "—"}</p>
-          <p className="mt-1 text-sm text-muted">{owner ? dollarLine : "Connect a wallet. That address is the account."}</p>
-          {bare.length ? <p className="mt-1 text-xs text-subtle">Not in the dollar total yet: {bare.map((line) => line.symbol).join(", ")}. No price came back.</p> : null}
-          {worth && worth.lines.some((line) => line.usd > 0) ? (
+          <p className="mt-1 font-mono text-4xl tabular-nums tracking-tight sm:text-5xl">{cover ? "Hidden" : owner ? money(total) : "—"}</p>
+          <p className="mt-1 text-sm text-muted">{cover ? "Hidden on this phone. The chain still shows this address." : owner ? dollarLine : "Connect a wallet. That address is the account."}</p>
+          {!cover && bare.length ? <p className="mt-1 text-xs text-subtle">Not in the dollar total yet: {bare.map((line) => line.symbol).join(", ")}. No price came back.</p> : null}
+          {!cover && worth && worth.lines.some((line) => line.usd > 0) ? (
             <ul className="mt-3 max-w-md space-y-1">
               {worth.lines
                 .filter((line) => line.usd > 0)
@@ -155,7 +157,7 @@ export function CompanyAccount({ compact = false, catalog = true }: { compact?: 
         {owner && chain ? (
           <div className="text-right">
             <p className="font-mono text-sm text-subtle">
-              {chain.sol.toLocaleString("en-US", { maximumFractionDigits: 4 })} SOL
+              {cover ? "Hidden" : `${chain.sol.toLocaleString("en-US", { maximumFractionDigits: 4 })} SOL`}
               <span className="mt-1 block">{owner.slice(0, 4)}…{owner.slice(-4)}</span>
             </p>
             <button
@@ -192,7 +194,8 @@ export function CompanyAccount({ compact = false, catalog = true }: { compact?: 
         ) : null}
       </div>
       {err ? <p className="mt-2 text-sm text-down">{err}</p> : null}
-      {chain && chain.tokens.filter((t) => t.symbol !== "USDC").length ? (
+      <PrivateCover askKey />
+      {!cover && chain && chain.tokens.filter((t) => t.symbol !== "USDC").length ? (
         <ul className="mt-3 flex gap-2 overflow-x-auto">
           {chain.tokens
             .filter((t) => t.symbol !== "USDC" && t.symbol !== "CASH")
@@ -205,7 +208,7 @@ export function CompanyAccount({ compact = false, catalog = true }: { compact?: 
             ))}
         </ul>
       ) : null}
-      {owner ? <PairHoldings owner={owner} /> : null}
+      {!cover && owner ? <PairHoldings owner={owner} /> : null}
       {!owner && catalog ? (
         <div className="mt-4"><WalletPicker /></div>
       ) : (

@@ -7,6 +7,7 @@ import { Keypair } from "@solana/web3.js";
 import { USDC } from "@/lib/jup-exec";
 import { splHolding } from "@/lib/phantom";
 import { lamports, sendUsdcFromKey } from "@/lib/self-swap";
+import { refuseVaultAddress } from "@/lib/vault-park";
 
 const KP = "senda.agent.live.kp.v1";
 const POS = "senda.agent.live.pos.v1";
@@ -88,7 +89,9 @@ export async function agentPass(): Promise<string> {
 
 export async function agentWithdraw(to: string, usd: number): Promise<string> {
   if (livePosition()) throw new Error("Sell the open token first. A withdraw does not close it.");
-  const sig = await sendUsdcFromKey(key(), to, usd);
+  const kp = key();
+  refuseVaultAddress(kp.publicKey.toBase58());
+  const sig = await sendUsdcFromKey(kp, to, usd);
   note(`Withdrew $${usd.toFixed(2)}. ${sig.slice(0, 8)}`);
   return sig;
 }

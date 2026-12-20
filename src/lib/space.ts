@@ -1,15 +1,19 @@
 /**
- * A space is two wallets and a key this page cannot read.
- * The secret stays in this browser. A copied card has only public keys and signatures.
- * Nothing here is a Senda balance.
+ * A space is two wallets. The note is sealed to the other wallet.
+ * The secret stays in this browser. A copied card has public keys only.
+ * When both wallets have published an ML-KEM-1024 key, the note uses that plus X25519.
+ * SHA-256 is only the fallback for a room that has not added the lattice key yet.
+ * Nothing here is a Senda balance. Solana still signs transfers with Ed25519.
  */
 
+import { shake256 } from "@noble/hashes/sha3.js";
+import { ml_kem1024 } from "@noble/post-quantum/ml-kem.js";
 import { PublicKey } from "@solana/web3.js";
 import { connectPhantom, phantomProvider } from "@/lib/phantom";
 
 const BOX = "senda.space.v1";
 
-export type Arm = { x25519: string; sig: string };
+export type Arm = { x25519: string; sig: string; kem?: string };
 
 export type SpaceEvent = {
   id: string;
@@ -17,6 +21,7 @@ export type SpaceEvent = {
   iv: string;
   box: string;
   tx: string | null;
+  kem?: string;
 };
 
 export type Space = {
@@ -26,7 +31,7 @@ export type Space = {
   events: SpaceEvent[];
 };
 
-type Secret = { secret: JsonWebKey };
+type Secret = { secret: JsonWebKey; kem?: string };
 
 type BoxFile = { spaces: Record<string, Space>; secrets: Record<string, Secret> };
 
@@ -66,8 +71,9 @@ export function spaceId(members: [string, string], nonce: string): string {
   return `${members[0]}.${members[1]}.${nonce}`;
 }
 
-export function signText(members: [string, string], nonce: string, x25519: string): string {
-  return `senda-space:${members[0]}:${members[1]}:${nonce}:${x25519}`;
+export function signText(members: [string, string], nonce: string, x25519: string, kem?: string): string {
+  const base = `senda-space:${members[0]}:${members[1]}:${nonce}:${x25519}`;
+  return kem ? `${base}:mlkem1024:${kem}` : base;
 }
 
 export function newNonce(): string {
@@ -122,7 +128,7 @@ async function signWithWallet(text: string): Promise<Uint8Array> {
 }
 
 export async function verifyArm(owner: string, members: [string, string], nonce: string, arm: Arm): Promise<boolean> {
-  const text = signText(members, nonce, arm.x25519);
+  const text = signText(members, nonce, arm.x25519, arm.kem);
   const key = await crypto.subtle.importKey("raw", new PublicKey(owner).toBytes() as BufferSource, { name: "Ed25519" } as AlgorithmIdentifier, false, ["verify"]);
   return crypto.subtle.verify({ name: "Ed25519" } as AlgorithmIdentifier, key, b64(arm.sig) as BufferSource, new TextEncoder().encode(text));
 }
@@ -133,14 +139,17 @@ export async function openSpace(me: string, them: string, nonce: string): Promis
   const members = membersOf(owner, them);
   const id = spaceId(members, nonce);
   const made = await x25519();
+  const lattice = ml_kem1024.keygen();
   const xHex = hex(made.publicRaw);
-  const text = signText(members, nonce, xHex);
+  const kemPub = b64e(lattice.publicKey);
+  const text = signText(members, nonce, xHex, kemPub);
   const sig = await signWithWallet(text);
-  const arm: Arm = { x25519: xHex, sig: b64e(sig) };
+  const arm: Arm = { x25519: xHex, sig: b64e(sig), kem: kemPub };
   if (!(await verifyArm(owner, members, nonce, arm))) throw new Error("This browser could not check the signature it just made.");
   const file = read();
   const prev = file.spaces[id];
-  file.secrets[`${id}:${owner}`] = { secret: made.secret };
+  file.secrets[`${id}:${owner}`] = { secret: made.secret, kem: b64e(lattice.secretKey) };
+  lattice.secretKey.fill(0);
   file.spaces[id] = {
     nonce,
     members,
@@ -155,7 +164,7 @@ export async function connectMine(): Promise<string> {
   return pubkey(await connectPhantom());
 }
 
-async function roomKey(id: string, me: string, space: Space): Promise<CryptoKey> {
+async function xShare(id: string, me: string, space: Space): Promise<Uint8Array> {
   const mine = read().secrets[`${id}:${me}`];
   if (!mine) throw new Error("This browser does not have your key for this room. Open it from this wallet.");
   const other = space.members.find((m) => m !== me);
@@ -166,9 +175,33 @@ async function roomKey(id: string, me: string, space: Space): Promise<CryptoKey>
   if (!mineOk || !theirOk) throw new Error("A key in this room does not match the wallet that signed it.");
   const priv = await crypto.subtle.importKey("jwk", mine.secret, { name: "X25519" } as AlgorithmIdentifier, false, ["deriveBits"]);
   const pub = await crypto.subtle.importKey("raw", unhex(their.x25519) as BufferSource, { name: "X25519" } as AlgorithmIdentifier, false, []);
-  const bits = await crypto.subtle.deriveBits({ name: "X25519", public: pub } as AlgorithmIdentifier, priv, 256);
-  const aes = await crypto.subtle.digest("SHA-256", bits);
-  return crypto.subtle.importKey("raw", aes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: pub } as AlgorithmIdentifier, priv, 256));
+}
+
+async function aesFrom(x: Uint8Array, kemShare: Uint8Array | null): Promise<CryptoKey> {
+  if (!kemShare) {
+    try {
+      const hashed = await crypto.subtle.digest("SHA-256", x as BufferSource);
+      return crypto.subtle.importKey("raw", hashed, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    } finally {
+      x.fill(0);
+    }
+  }
+  const joined = new Uint8Array(kemShare.length + x.length);
+  joined.set(kemShare, 0);
+  joined.set(x, kemShare.length);
+  try {
+    const raw = shake256(joined, { dkLen: 32 });
+    return crypto.subtle.importKey("raw", raw as BufferSource, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  } finally {
+    joined.fill(0);
+    kemShare.fill(0);
+    x.fill(0);
+  }
+}
+
+export function bothLattice(space: Space): boolean {
+  return space.members.every((member) => Boolean(space.arms[member]?.kem));
 }
 
 export function attachReceipt(id: string, me: string, tx: string): Space {
@@ -187,13 +220,23 @@ export async function sealNote(id: string, me: string, text: string, tx: string 
   if (!space) throw new Error("Open the room first.");
   const clean = text.trim();
   if (!clean && !tx) throw new Error("Write a note or attach a transfer.");
-  const key = await roomKey(id, pubkey(me), space);
+  const x = await xShare(id, pubkey(me), space);
+  const other = space.members.find((member) => member !== pubkey(me));
+  const theirKem = other ? space.arms[other]?.kem : undefined;
+  let share: Uint8Array | null = null;
+  let kemCt = "";
+  if (theirKem) {
+    const enc = ml_kem1024.encapsulate(b64(theirKem));
+    share = enc.sharedSecret;
+    kemCt = b64e(enc.cipherText);
+  }
+  const key = await aesFrom(x, share);
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   const body = new TextEncoder().encode(JSON.stringify({ text: clean, tx }));
   const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, body);
   space.events = [
-    { id: hex(iv).slice(0, 12), from: pubkey(me), iv: b64e(iv), box: b64e(new Uint8Array(box)), tx },
+    { id: hex(iv).slice(0, 12), from: pubkey(me), iv: b64e(iv), box: b64e(new Uint8Array(box)), tx, kem: kemCt || undefined },
     ...space.events,
   ].slice(0, 20);
   file.spaces[id] = space;
@@ -204,7 +247,19 @@ export async function sealNote(id: string, me: string, text: string, tx: string 
 export async function readNote(id: string, me: string, event: SpaceEvent): Promise<string> {
   const space = loadSpace(id);
   if (!space) throw new Error("No room.");
-  const key = await roomKey(id, pubkey(me), space);
+  const x = await xShare(id, pubkey(me), space);
+  let share: Uint8Array | null = null;
+  if (event.kem) {
+    const mine = read().secrets[`${id}:${pubkey(me)}`];
+    if (!mine?.kem) throw new Error("This note is ML-KEM-1024. Open the room again from this wallet.");
+    const sk = b64(mine.kem);
+    try {
+      share = ml_kem1024.decapsulate(b64(event.kem), sk);
+    } finally {
+      sk.fill(0);
+    }
+  }
+  const key = await aesFrom(x, share);
   const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(event.iv) as BufferSource }, key, b64(event.box) as BufferSource);
   const parsed = JSON.parse(new TextDecoder().decode(clear)) as { text?: string };
   return parsed.text || "";

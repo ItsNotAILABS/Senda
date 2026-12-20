@@ -2,11 +2,21 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { deriveRoundTripSellRaw } from "@/lib/ecosystem-upgrade-core.mjs";
+import { BUILD } from "@/lib/build-stamp";
+import { jupAuthHeaders } from "@/lib/jup-key";
+import { MINT_PATTERN, readIndicativeTicket } from "@/lib/jup-quote-intent.mjs";
+
+function jupHeaders(url: string): Record<string, string> {
+  const headers: Record<string, string> = { accept: "application/json", "user-agent": `Senda/${BUILD}`, ...jupAuthHeaders(url) };
+  return headers;
+}
 
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-// Official Jupiter gateway; the legacy Lite hostname retires October 30, 2026.
-const QUOTE_URLS = [(qs: string) => `https://api.jup.ag/swap/v1/quote?${qs}`];
+const QUOTE_URLS = [
+  (qs: string) => `https://public.jupiterapi.com/quote?${qs}`,
+  (qs: string) => `https://lite-api.jup.ag/swap/v1/quote?${qs}`,
+  (qs: string) => `https://api.jup.ag/swap/v1/quote?${qs}`,
+];
 
 export type JupQuote = {
   inAmount: string;
@@ -19,8 +29,8 @@ export type JupQuote = {
   inMint: string;
   outMint: string;
   side: "buy" | "sell";
-  /** Required for true mint-denominated sell previews. */
   inputDecimals?: number;
+  outputDecimals?: number | null;
 };
 
 function routeLabels(raw: unknown): string[] {
@@ -30,90 +40,84 @@ function routeLabels(raw: unknown): string[] {
   return plan.map((p) => p.swapInfo?.label || "DEX").filter(Boolean);
 }
 
-const rawDigits = /^[1-9][0-9]{0,19}$/;
-const decimalsCache = new Map<string,{value:number;expires:number}>();
-async function verifiedMintDecimals(mint:string):Promise<number>{
- const hit=decimalsCache.get(mint);
- if(hit&&hit.expires>Date.now())return hit.value;
- const rpc=process.env.SENDA_SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
- const genesisResponse=await fetch(rpc,{method:"POST",headers:{"content-type":"application/json"},
-   body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getGenesisHash"}),
-   signal:AbortSignal.timeout(4500),redirect:"error"});
- if(!genesisResponse.ok)throw Error("Could not verify mainnet RPC");
- const genesis=await genesisResponse.json() as {result?:string};
- if(genesis.result!=="5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d")
-  throw Error("RPC cluster mismatch for sell token decimals");
- const r=await fetch(rpc,{method:"POST",headers:{"content-type":"application/json"},
-   body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getAccountInfo",
-    params:[mint,{encoding:"jsonParsed",commitment:"confirmed"}]}),
-   signal:AbortSignal.timeout(6500),redirect:"error"});
- if(!r.ok)throw Error("Mint precision verification unavailable");
- const body=await r.json() as {result?:{value?:{owner?:string;data?:{parsed?:{type?:string;info?:{decimals?:number}}}}}};
- const account=body.result?.value,program=account?.owner;
- const decimals=account?.data?.parsed?.type==="mint"?account.data.parsed.info?.decimals:undefined;
- if(!["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"].includes(program||"") ||
-   !Number.isInteger(decimals)||decimals! < 0 || decimals! > 18)
-  throw Error("Token mint decimals could not be verified");
- decimalsCache.set(mint,{value:decimals!,expires:Date.now()+120000});
- return decimals!;
-}
-async function quoteExact(inputMint:string,outputMint:string,amount:string):Promise<Record<string,unknown>>{
- if(!rawDigits.test(amount))throw Error("Invalid exact raw amount");
- const qs=new URLSearchParams({inputMint,outputMint,amount,slippageBps:"100",restrictIntermediateTokens:"true"});
- let last="Jupiter unreachable.";
- for(const makeUrl of QUOTE_URLS){
-  try{
-   const key=process.env.SENDA_JUPITER_API_KEY;
-   const response=await fetch(makeUrl(qs.toString()),{
-    headers:{accept:"application/json",...(key?{"x-api-key":key}:{})},
-    signal:AbortSignal.timeout(8500),redirect:"error"
-   });
-   if(!response.ok){last=response.status===429?"Jupiter rate limit reached":`Jupiter HTTP ${response.status}`;continue;}
-   const body=await response.json() as Record<string,unknown>;
-   if(body.inputMint!==inputMint||body.outputMint!==outputMint||body.inAmount!==amount||
-     typeof body.outAmount!=="string"||!rawDigits.test(body.outAmount)||
-     typeof body.otherAmountThreshold!=="string"||!rawDigits.test(body.otherAmountThreshold)||
-     BigInt(body.otherAmountThreshold)>BigInt(body.outAmount))
-     throw Error("Jupiter quote pair, amount or minimum output mismatch");
-   return body;
-  }catch(e){last=e instanceof Error?e.message:"Jupiter quote unavailable";}
- }
- throw Error(last);
-}
-export async function fetchQuote(mint:string,usd:number,side:"buy"|"sell"):Promise<JupQuote|{error:string}>{
- try{
-  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)||!Number.isFinite(usd)||usd<=0||usd>1000000)
-   throw Error("Invalid quote amount or mint");
-  const usdcRaw=String(Math.round(usd*1e6));
-  let inputMint=USDC,outputMint=mint,inputRaw=usdcRaw,inputDecimals=6;
-  if(side==="sell"){
-   // A $25 sell is NOT 25,000,000 raw units of an arbitrary token.
-   // Discover an indicative mint-sized position from a $25 *buy* observation,
-   // then quote the exact raw mint amount back to USDC.
-   const reverse=await quoteExact(USDC,mint,usdcRaw);
-   inputRaw=deriveRoundTripSellRaw(reverse,usdcRaw,mint);
-   inputDecimals=await verifiedMintDecimals(mint);
-   inputMint=mint;outputMint=USDC;
+const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+const TOKEN_PROGRAMS = new Set([
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+]);
+const mintPrecision = new Map<string, number>();
+
+async function verifiedMintDecimals(mint: string): Promise<number> {
+  const cached = mintPrecision.get(mint);
+  if (cached !== undefined) return cached;
+  const rpc = new URL(process.env.SENDA_SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com");
+  if (rpc.protocol !== "https:" || rpc.username || rpc.password || rpc.hash) {
+    throw new Error("Mint precision service is unavailable.");
   }
-  const body=await quoteExact(inputMint,outputMint,inputRaw);
-  return {
-   inAmount:inputRaw,outAmount:String(body.outAmount),
-   otherAmountThreshold:String(body.otherAmountThreshold),
-   priceImpactPct:String(body.priceImpactPct??"0"),
-   slippageBps:Number(body.slippageBps??100),
-   route:routeLabels(body),
-   swapUsdValue:body.swapUsdValue!=null?String(body.swapUsdValue):null,
-   inMint:inputMint,outMint:outputMint,side,inputDecimals
+  async function call(method: string, params: unknown[]) {
+    const response = await fetch(rpc, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: AbortSignal.timeout(4000), redirect: "error",
+    });
+    if (!response.ok) throw new Error("Mint precision service is unavailable.");
+    const body = await response.json();
+    if (body.error) throw new Error("Mint precision service is unavailable.");
+    return body.result;
+  }
+  if (await call("getGenesisHash", []) !== MAINNET_GENESIS) throw new Error("Mint RPC is not Solana mainnet.");
+  const result = await call("getAccountInfo", [mint, { encoding: "jsonParsed", commitment: "confirmed" }]);
+  const account = result?.value;
+  const parsed = account?.data?.parsed;
+  const decimals: unknown = parsed?.info?.decimals;
+  if (!TOKEN_PROGRAMS.has(account?.owner) || parsed?.type !== "mint" ||
+      typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+    throw new Error("Mint precision could not be verified.");
+  }
+  if (mintPrecision.size >= 256) mintPrecision.clear();
+  mintPrecision.set(mint, decimals);
+  return decimals;
+}
+
+export async function fetchQuote(mint: string, usd: number, side: "buy" | "sell"): Promise<JupQuote | { error: string }> {
+  const readQuote = async ({ inputMint, outputMint, amount, slippageBps }: {
+    inputMint: string; outputMint: string; amount: string; slippageBps: number;
+  }) => {
+    const qs = new URLSearchParams({
+      inputMint, outputMint, amount, slippageBps: String(slippageBps),
+      swapMode: "ExactIn", restrictIntermediateTokens: "true",
+    });
+    // Require Jupiter to echo both mints and exact raw intent. The existing CLI
+    // priced response lacks mint bindings and is not proof for this ticket.
+    const url = `https://api.jup.ag/swap/v1/quote?${qs}`;
+    const response = await fetch(url, {
+      headers: jupHeaders(url), signal: AbortSignal.timeout(8500), redirect: "error",
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 429 ? "Jupiter is busy. Wait a moment." : "Jupiter quote unavailable.");
+    }
+    return response.json();
   };
- }catch(e){return {error:e instanceof Error?e.message:"Jupiter quote unavailable"};}
+  try {
+    const { quote, inputDecimals, outputDecimals } = await readIndicativeTicket(
+      { mint, usd, side }, { readQuote, readDecimals: verifiedMintDecimals },
+    );
+    return {
+      inAmount: quote.inAmount, outAmount: quote.outAmount, otherAmountThreshold: quote.otherAmountThreshold,
+      priceImpactPct: quote.priceImpactPct, slippageBps: quote.slippageBps, route: routeLabels(quote),
+      swapUsdValue: typeof quote.swapUsdValue === "string" ? quote.swapUsdValue : null,
+      inMint: quote.inputMint, outMint: quote.outputMint, side, inputDecimals, outputDecimals,
+    };
+  } catch {
+    return { error: "No verified price preview is available for this size." };
+  }
 }
 
 export const quoteJup = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
       .object({
-        mint: z.string().min(32).max(48),
+        mint: z.string().regex(MINT_PATTERN),
         usd: z.number().positive().max(1_000_000),
         side: z.enum(["buy", "sell"]),
       })
@@ -121,12 +125,56 @@ export const quoteJup = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<JupQuote | { error: string }> => fetchQuote(data.mint, data.usd, data.side));
 
+/** Same quote, fetched here, so a browser that cannot reach Jupiter still gets the route. The body is a string because the raw Jupiter object is not a typed serializable map. */
+export const relayQuote = createServerFn({ method: "POST" })
+  .validator((input: unknown) =>
+    z
+      .object({
+        inputMint: z.string().min(32).max(48),
+        outputMint: z.string().min(32).max(48),
+        amount: z.number().positive().max(1e18),
+        slippageBps: z.number().int().min(1).max(5_000).optional(),
+        onlyDirect: z.boolean().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }): Promise<{ ok: true; quote: string } | { ok: false; error: string }> => {
+    const slip = data.slippageBps ?? 100;
+    const direct = data.onlyDirect ? "&onlyDirectRoutes=true" : "";
+    const base = `inputMint=${data.inputMint}&outputMint=${data.outputMint}&amount=${Math.floor(data.amount)}&slippageBps=${slip}`;
+    let last = "Jupiter did not quote.";
+    for (const restrict of [true, false]) {
+      const qs = `${base}${restrict ? "&restrictIntermediateTokens=true" : ""}${direct}`;
+      for (const url of QUOTE_URLS) {
+        try {
+          const res = await fetch(url(qs), { headers: { accept: "application/json", ...jupAuthHeaders(url(qs)) }, signal: AbortSignal.timeout(8_000) });
+          const text = await res.text();
+          let quote: { outAmount?: string; error?: string } = {};
+          try {
+            quote = JSON.parse(text) as { outAmount?: string; error?: string };
+          } catch {
+            last = res.status === 429 ? "Jupiter is busy. Wait a moment." : "Jupiter did not quote.";
+            continue;
+          }
+          if (!res.ok || !quote.outAmount) {
+            last = res.status === 429 ? "Jupiter is busy. Wait a moment." : quote.error || `Jupiter quote ${res.status}`;
+            continue;
+          }
+          return { ok: true, quote: text };
+        } catch {
+          last = "Jupiter did not quote.";
+        }
+      }
+    }
+    return { ok: false, error: last };
+  });
+
 export function outUi(q: JupQuote, decimals = 6): number {
   return Number(q.outAmount) / 10 ** decimals;
 }
 
 export function inUi(q: JupQuote, decimals = 6): number {
-  return Number(q.inAmount) / 10 ** (q.inputDecimals ?? decimals);
+  return Number(q.inAmount) / 10 ** decimals;
 }
 
 export function jupFillUrl(mint: string, side: "buy" | "sell"): string {

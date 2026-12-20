@@ -10,6 +10,7 @@ First call: {"method":"desk","params":{}}
 If missions is 0, stop and tell me to open a mission. You cannot open the wallet.
 Then {"method":"list_missions","params":{}} and use that id.
 Quote with {"method":"quote","params":{"symbol":"SYMBOL","usd":5,"side":"buy"}}
+Read take, code, and line. Queue only when take is true. A code other than CLEARS is the reason. Do not talk past it.
 Queue with {"method":"queue_trade","params":{"missionId":"<id>","symbol":"SYMBOL","usd":5,"side":"buy","model":"your name","why":"one sentence"}}
 A clip mission can sell. A dip mission cannot. You do not sign. I do.
 If check_coin returns refused, stop. If thin is true, do not queue more than 5% of liquidity.
@@ -76,7 +77,7 @@ export function AgentKit() {
         <p className="font-mono text-[10px] tracking-[0.16em] text-white/40 uppercase">Open kit</p>
         <h2 className="mt-1 text-lg font-semibold">Look, quote, queue. No key, and no Senda coin.</h2>
         <p className="mt-2 text-sm leading-relaxed text-white/55">
-          Grok, Claude, or another agent calls <span className="font-mono text-white/80">/api/agent</span> or MCP at <span className="font-mono text-white/80">/api/mcp</span> with the harness token. The tools include quote, queue_trade, and queue_pay. A trade or a USDC payment still waits for your signature. Nothing leaves the wallet until you sign it in Senda.
+          Grok, Claude, or another agent calls <span className="font-mono text-white/80">/api/agent</span> or MCP at <span className="font-mono text-white/80">/api/mcp</span> with the harness token. A quote comes back with a line. The agent queues only when that line says take. A trade or a USDC payment still waits for your signature. Nothing leaves the wallet until you sign it in Senda.
         </p>
         <button type="button" onClick={() => void copyBrief()} className="mt-3 min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">
           Copy the brief for your agent

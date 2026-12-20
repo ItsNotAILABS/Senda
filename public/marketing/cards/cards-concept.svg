@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" role="img" aria-label="THE NEXT WAY TO SPEND.">
+<defs><linearGradient id="gc7" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#060d19"/><stop offset=".55" stop-color="#0d2132"/><stop offset="1" stop-color="#050810"/></linearGradient>
+<radialGradient id="haloc7"><stop stop-color="#FFDD96" stop-opacity=".30"/><stop offset="1" stop-color="#FFDD96" stop-opacity="0"/></radialGradient><linearGradient id="shellc7" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#ffffff"/><stop offset=".7" stop-color="#b2c6d2"/><stop offset="1" stop-color="#647782"/></linearGradient>
+<filter id="glowc7"><feGaussianBlur stdDeviation="9"/></filter></defs>
+<rect width="1080" height="1350" fill="url(#gc7)"/>
+<circle cx="770" cy="730" r="590" fill="url(#haloc7)"/>
+<g stroke="#FFDD96" stroke-opacity=".14" fill="none" stroke-width="2"><path d="M0 1100L1080 640M0 1210L1080 750M0 1320L1080 860M70 1350L920 550M290 1350L1080 610"/><circle cx="740" cy="700" r="460"/><circle cx="740" cy="700" r="330"/></g>
+<text x="84" y="125" font-size="55" font-family="Arial, Helvetica, sans-serif" fill="#F4FAFF" font-weight="700" letter-spacing="12">SENDA</text>
+<path d="M85 39 L135 39 L115 72 L142 94 L101 124 L59 124 L86 93 L66 68Z" fill="#FFDD96"/>
+<text x="84" y="234" font-size="21" font-family="Arial, Helvetica, sans-serif" fill="#FFDD96" letter-spacing="7">SPENDING / CONCEPT</text>
+<text x="84" y="360" font-size="75" font-family="Arial, Helvetica, sans-serif" fill="white" font-weight="800">THE NEXT WAY</text>
+<text x="84" y="447" font-size="75" font-family="Arial, Helvetica, sans-serif" fill="#FFDD96" font-weight="800">TO SPEND.</text>
+<text x="88" y="511" font-size="29" font-family="Arial, Helvetica, sans-serif" fill="#C8D6E4">A future real-world card experience.</text>
+<g transform="translate(540 770)"><ellipse cx="0" cy="350" rx="280" ry="56" fill="#01060c" opacity=".7"/>
+<rect x="-165" y="170" width="330" height="225" rx="108" fill="url(#shellc7)" stroke="#FFDD96" stroke-width="8"/>
+<rect x="-120" y="200" width="240" height="164" rx="75" fill="#081424"/><path d="M-64 280 Q-40 240 -10 280 M15 280 Q45 240 72 280" stroke="#FFDD96" stroke-width="12" stroke-linecap="round" fill="none"/>
+<circle cx="-185" cy="266" r="72" fill="url(#shellc7)" stroke="#FFDD96" stroke-width="10"/><circle cx="185" cy="266" r="72" fill="url(#shellc7)" stroke="#FFDD96" stroke-width="10"/><circle cx="-185" cy="266" r="33" fill="#061020"/><circle cx="185" cy="266" r="33" fill="#061020"/>
+<circle cx="0" cy="-10" r="235" fill="url(#shellc7)" stroke="#FFDD96" stroke-width="11"/>
+<ellipse cx="0" cy="-10" rx="196" ry="174" fill="#071423"/>
+<path d="M-110 -35 Q-68 -91 -28 -35 M30 -35 Q69 -91 110 -35" stroke="#FFDD96" stroke-width="20" stroke-linecap="round" fill="none"/>
+<path d="M-70 59 Q0 106 70 59" stroke="#FFDD96" stroke-width="15" fill="none" stroke-linecap="round"/>
+<circle cx="-197" cy="78" r="33" fill="#061321" stroke="#FFDD96" stroke-width="11"/><circle cx="197" cy="78" r="33" fill="#061321" stroke="#FFDD96" stroke-width="11"/>
+</g>
+<rect x="0" y="1208" width="1080" height="142" fill="#03060D" opacity=".94"/>
+<text x="84" y="1255" font-size="21" fill="#FFDD96" font-family="Arial" font-weight="700" letter-spacing="3">ISSUER ACTIVATION REQUIRED</text>
+<text x="84" y="1310" font-size="32" fill="#F4FCFF" font-family="Arial" letter-spacing="2">senda.pocketnova.app</text>
+</svg>

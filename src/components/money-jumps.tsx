@@ -11,6 +11,10 @@ const JUMPS: { href: string; label: string }[] = [
   { href: "/social", label: "Games" },
   { href: "/invest?desk=prog", label: "Programs" },
   { href: "/cards", label: "Cards" },
+  { href: "/payments/shop", label: "Shop" },
+  { href: "/payments/rails", label: "Cash" },
+  { href: "/passport", label: "Passport" },
+  { href: "/equities/bullish", label: "Bullish" },
   { href: "/payments/add", label: "On-ramp" },
   { href: "/payments/usdc", label: "Cash out" },
 ];

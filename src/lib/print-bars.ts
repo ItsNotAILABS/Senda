@@ -3,6 +3,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { cachedJson } from "@/lib/net-cache";
+import { geckoGet } from "@/lib/gecko";
 import type { DerivBar } from "@/lib/deriv-book";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -118,9 +119,7 @@ async function venueBars(mint: string, span: string): Promise<DerivBar[]> {
   const id = VENUE[mint];
   if (!id) return [];
   const days = span === "1D" || span === "720" || span === "480" ? "30" : span === "240" || span === "120" || span === "60" || span === "hour" ? "7" : "1";
-  const r = await cachedJson(`https://api.coingecko.com/api/v3/coins/${id}/ohlc?vs_currency=usd&days=${days}`, 60_000, {
-    headers: { accept: "application/json" },
-  });
+  const r = await geckoGet(`/coins/${id}/ohlc?vs_currency=usd&days=${days}`, 60_000);
   if (!r.ok || !Array.isArray(r.body)) return [];
   const out: DerivBar[] = [];
   let last = -1;
@@ -142,15 +141,18 @@ async function venueBars(mint: string, span: string): Promise<DerivBar[]> {
   return out;
 }
 
-/** Pool bars when they carry volume. Jupiter's chart when the pool print does not. A mapped venue book only if both are empty. */
+/** Pool bars when they carry volume. Jupiter's chart is asked at the same time, so a slow pool does not hold the screen. */
 export async function loadBars(mint: string, span: string): Promise<{ bars: DerivBar[]; source: "gecko-pool" | "jup-chart" | "venue" | "none" }> {
-  const pool = await geckoBars(mint, span).catch(() => [] as DerivBar[]);
+  const cap = <T,>(work: Promise<T>, empty: T) =>
+    Promise.race([work, new Promise<T>((resolve) => setTimeout(() => resolve(empty), 7_000))]);
+  const [pool, jup] = await Promise.all([
+    cap(geckoBars(mint, span).catch(() => [] as DerivBar[]), [] as DerivBar[]),
+    cap(jupBars(mint, span).catch(() => [] as DerivBar[]), [] as DerivBar[]),
+  ]);
   if (hasVolume(pool)) return { bars: pool, source: "gecko-pool" };
-  const jup = await jupBars(mint, span).catch(() => [] as DerivBar[]);
-  if (jup.length > 1 && hasVolume(jup)) return { bars: jup, source: "jup-chart" };
-  if (pool.length > 1) return { bars: pool, source: "none" };
-  if (jup.length > 1) return { bars: jup, source: "none" };
-  const venue = await venueBars(mint, span).catch(() => [] as DerivBar[]);
+  if (jup.length > 1) return { bars: jup, source: hasVolume(jup) ? "jup-chart" : "none" };
+  if (pool.length > 1) return { bars: pool, source: "gecko-pool" };
+  const venue = await cap(venueBars(mint, span).catch(() => [] as DerivBar[]), [] as DerivBar[]);
   if (venue.length > 1) return { bars: venue, source: "venue" };
   return { bars: [], source: "none" };
 }

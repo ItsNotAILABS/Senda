@@ -3,9 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Bot, Gamepad2, RefreshCw, Send, ShoppingBag, Sparkles } from "lucide-react";
 import { PrintChart } from "@/components/print-chart";
+import { MarketMap } from "@/components/market-map";
 import { PrintTape } from "@/components/print-tape";
 import { DepthScreen } from "@/components/depth-screen";
 import { HoldingCards, LineGlance, MarkFace, type HoldingRow } from "@/components/holding-cards";
+import { HoldingSheet } from "@/components/holding-sheet";
 import { CompanyAccount } from "@/components/company-account";
 import { PositionsBook } from "@/components/positions-book";
 import { FuturesDesk } from "@/components/futures-desk";
@@ -31,6 +33,19 @@ import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
 type Leg = { usd: number };
+
+function heldCache(): Picture | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("senda.holdings.v1");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Picture;
+    if (!parsed || typeof parsed.total !== "number" || !Array.isArray(parsed.lines)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 type GameRow = {
   kind?: "pred" | "race";
   id: string;
@@ -63,7 +78,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
   const [moves, setMoves] = useState<Record<string, HoldMove>>({});
   const [marks, setMarks] = useState<Record<string, TokenMark>>({});
   const [pane, setPane] = useState<"book" | "depth">("book");
-  const [pic, setPic] = useState<Picture | null>(null);
+  const [pic, setPic] = useState<Picture | null>(heldCache);
   const [clearing, setClearing] = useState("");
   const [games, setGames] = useState<GameRow[]>([]);
   const [purse, setPurse] = useState<"USDC" | "SOL">("USDC");
@@ -75,6 +90,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
   const [buyUsd, setBuyUsd] = useState(1);
   const [buying, setBuying] = useState(false);
   const [arm, setArm] = useState<"" | "yes" | "no" | "buy">("");
+  const [openHold, setOpenHold] = useState<HoldingRow | null>(null);
   const board = tape.filter((n) => n.group === group);
   const wideHit = wide.find((w) => w.mint === pick);
   const chosen: TapeRow | undefined =
@@ -105,16 +121,20 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
           ...(book?.preds || []).filter((c) => c.status === "open").map((c) => ({ ...c, kind: "pred" as const })),
           ...(book?.races || []).filter((c) => c.status === "open").map((c) => ({ ...c, kind: "race" as const })),
         ]);
-        setPic(
-          buildPicture({
-            owner,
-            sol: chain?.sol || 0,
-            tokens: chain?.tokens || [],
-            tape,
-            cash: 0,
-            house: house as Parameters<typeof buildPicture>[0]["house"],
-          }),
-        );
+        const next = buildPicture({
+          owner,
+          sol: chain?.sol || 0,
+          tokens: chain?.tokens || [],
+          tape,
+          cash: 0,
+          house: house as Parameters<typeof buildPicture>[0]["house"],
+        });
+        setPic(next);
+        try {
+          window.localStorage.setItem("senda.holdings.v1", JSON.stringify(next));
+        } catch {
+          /* the live read still paints */
+        }
       });
     };
     pull();
@@ -377,6 +397,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
 
   return (
     <main className="space-y-3 px-3 py-3 lg:px-5">
+      <MarketMap />
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
         <div className="flex items-end justify-between gap-3">
           <div>
@@ -393,6 +414,7 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
             className="mt-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
             activeMint={chosen?.mint}
             onOpen={(row) => {
+              setOpenHold(row);
               const hit = tape.find((t) => t.mint === row.mint);
               if (hit) choose(hit);
               else choose({ symbol: row.symbol, mint: row.mint, group: row.where === "pre" ? "company" : "crypto", price: row.value > 0 && row.qty > 0 ? row.value / row.qty : 0, change: moves[row.mint]?.day || 0 });
@@ -402,28 +424,22 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
           <p className="mt-3 text-sm text-white/45">{owner ? "Nothing priced on this address yet." : "Connect Phantom. The holdings sit here."}</p>
         )}
       </section>
+      {openHold ? (
+        <HoldingSheet
+          row={{
+            mint: openHold.mint,
+            symbol: openHold.symbol,
+            name: openHold.name,
+            qty: openHold.qty,
+            value: openHold.value,
+            price: openHold.qty > 0 && openHold.value > 0 ? openHold.value / openHold.qty : moves[openHold.mint]?.price || 0,
+          }}
+          move={moves[openHold.mint]}
+          mark={marks[openHold.mint]}
+          onClose={() => setOpenHold(null)}
+        />
+      ) : null}
       <CompanyAccount compact catalog={false} />
-      <div className="grid grid-cols-2 gap-2">
-        {(
-          [
-            ["Predict", "kalshi"],
-            ["Private", "private"],
-            ["Slabs", "slabs"],
-            ["Terminal", "spot"],
-            ["PreStocks", "pre"],
-            ["xStocks", "xstock"],
-            ["Metals", "world"],
-            ["Commodities", "comms"],
-            ["Options", "options"],
-            ["Perps", "perps"],
-            ["Coins", "tape"],
-          ] as const
-        ).map(([label, desk]) => (
-          <Link key={desk} to="/invest" search={{ desk }} className="flex min-h-14 items-center rounded-2xl bg-[#141824] px-4 text-sm font-semibold">
-            {label}
-          </Link>
-        ))}
-      </div>
       <div className="flex gap-1 overflow-x-auto">
         {(
           [
@@ -449,17 +465,21 @@ export function HomeDesk({ names }: { names: HouseListing[] }) {
         ))}
       </div>
       <section className="hidden gap-2 sm:grid-cols-3 lg:grid">
-        <Link to="/phantom" className="rounded-2xl border border-white/10 bg-[#10131c] px-4 py-3">
+        <Link to="/phantom" className={cn("rounded-2xl border bg-[#10131c] px-4 py-4", owner ? "border-[#d7e36a]/50" : "border-white/10")}>
           <p className="text-[11px] tracking-[0.14em] text-accent uppercase">Phantom</p>
-          <p className="mt-1 text-sm font-semibold">{owner ? "Solana account on" : "Connect the Solana account"}</p>
+          <p className="mt-2 font-mono text-xl tracking-tight">{owner ? `${owner.slice(0, 4)}…${owner.slice(-4)}` : "Not connected"}</p>
+          <p className="mt-1 text-xs text-white/50">{owner ? "This account signs" : "Connect the account that should sign"}</p>
+          {owner && pic ? <p className="mt-3 font-mono text-xs text-white/70">USDC ${pic.usdc.toFixed(2)} · {pic.sol.toFixed(3)} SOL</p> : null}
         </Link>
-        <Link to="/metamask" className="rounded-2xl border border-white/10 bg-[#10131c] px-4 py-3">
-          <p className="text-[11px] tracking-[0.14em] text-accent uppercase">MetaMask</p>
-          <p className="mt-1 text-sm font-semibold">{mask ? "Base account on" : "Connect the Base account"}</p>
+        <Link to="/metamask" className={cn("rounded-2xl border bg-[#10131c] px-4 py-4", mask ? "border-white/30" : "border-white/10")}>
+          <p className="text-[11px] tracking-[0.14em] text-white/50 uppercase">MetaMask</p>
+          <p className="mt-2 font-mono text-xl tracking-tight">{mask ? `${mask.slice(0, 6)}…${mask.slice(-4)}` : "Not connected"}</p>
+          <p className="mt-1 text-xs text-white/50">{mask ? "Base account" : "Connect the Base account"}</p>
         </Link>
-        <Link to="/revolut" className="rounded-2xl border border-white/10 bg-[#10131c] px-4 py-3">
-          <p className="text-[11px] tracking-[0.14em] text-accent uppercase">Revolut</p>
-          <p className="mt-1 text-sm font-semibold">{rev?.tag ? `@${rev.tag}` : "Add a Revtag"}</p>
+        <Link to="/revolut" className="rounded-2xl border border-white/10 bg-[#10131c] px-4 py-4">
+          <p className="text-[11px] tracking-[0.14em] text-white/50 uppercase">Revolut</p>
+          <p className="mt-2 font-mono text-xl tracking-tight">{rev?.tag ? `@${rev.tag}` : "No Revtag"}</p>
+          <p className="mt-1 text-xs text-white/50">{rev?.tag ? "Revolut tag on this desk" : "Add a Revtag"}</p>
         </Link>
       </section>
       {lead ? (

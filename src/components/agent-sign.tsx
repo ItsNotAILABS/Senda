@@ -13,6 +13,8 @@ import {
   type HoldKind,
 } from "@/lib/hold-contract";
 import { checkParallax } from "@/lib/parallax-gate";
+import { bookOrWarn } from "@/lib/agent-ledger";
+import { explainPayment } from "@/lib/payment-error";
 import { connectPhantom, phantomProvider } from "@/lib/phantom";
 import { runPrestock } from "@/lib/prestock";
 import { payUsdc } from "@/lib/solana-pay";
@@ -132,8 +134,21 @@ export function AgentSign({
           price: name.last,
         });
         const line = `Signed ${side} ${name.symbol} $${usd}. ${done.signature.slice(0, 8)}.`;
+        const missed = await bookOrWarn({
+          signature: done.signature,
+          amountRaw: String(Math.round(usd * 1_000_000)),
+          ccy: "USDC",
+          kind: "swap",
+          bookgDt: new Date().toISOString().slice(0, 10),
+          dbtr: { Nm: worker?.name || agentName || "Agent", AcctId: worker?.coffer?.address || who, walletId: worker?.coffer?.id || "" },
+          cdtr: { Nm: name.symbol, AcctId: name.mint, walletId: "" },
+          purp: "SECU",
+          ustrd: `Jupiter ${side} ${name.symbol}. Phantom signed. Treasury draw was not used.`,
+          sts: "BOOK",
+        });
         onDone(line);
         toast.success(line);
+        if (missed) toast.error("Signed. The ledger did not file it. Do not sign it again.");
       } else if (act === "x") {
         const stock = stocks.find((s) => s.symbol === x);
         if (!stock) throw new Error("Pick an xStock.");
@@ -201,7 +216,7 @@ export function AgentSign({
         toast.success(line);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "The wallet did not sign.");
+      toast.error(explainPayment(e));
     } finally {
       setBusy(false);
     }
@@ -322,8 +337,8 @@ export function AgentSign({
         </button>
       </div>
       <p className="mt-2 text-[11px] text-white/40">
-        {act === "pre" ? "Jupiter. The token lands in this Phantom." : null}
-        {act === "x" ? "Same Jupiter route, listed share. Phantom signs the buy." : null}
+        {act === "pre" ? "Jupiter. Phantom signs. The agent ledger records the Coffer account as the party. Treasury draw is not this trade." : null}
+        {act === "x" ? "Same Jupiter route. Phantom signs. The agent ledger records the Coffer account." : null}
         {act === "cover" ? "Option debit. Close it on Contracts." : null}
         {act === "pay"
           ? "Two signatures. USDC goes into the payment contract, then out to that address. The contract stays on Contracts."

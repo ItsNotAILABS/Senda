@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { PitFloor } from "@/components/pit-floor";
+import type { BookId } from "@/components/trade-board";
 import type { DeskMode } from "@/components/watchlist";
 import { loadClearing, postPerp } from "@/lib/clearing";
 import { connectPhantom, readChain } from "@/lib/phantom";
@@ -12,20 +13,25 @@ import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 const DESKS = new Set<DeskMode>([
   "term", "spot", "world", "book", "options", "perps", "vault", "tape", "prog", "comms",
   "minty", "wrap", "curve", "basket", "baskets", "lend", "eco", "xstock", "futures", "loans", "bridge",
-  "hedge", "cover", "pre", "smart", "ostium", "hl", "phoenix", "pairs", "kalshi", "poly", "offers", "slabs", "private",
+  "hedge", "cover", "pre", "smart", "ostium", "hl", "phoenix", "pairs", "kalshi", "poly", "offers", "slabs", "private", "stack", "vow", "nft",
 ]);
 
+const MARKETS = new Set<BookId>(["PreStocks", "Spot", "Crypto", "Listed", "Stakes", "Metals", "FX", "Commodities", "Predict", "Kalshi", "Forecast", "Manifold", "Limitless", "Hyperliquid", "Okx", "Dydx", "JupPerps", "Pacifica", "Phoenix", "Watch"]);
+
 export const Route = createFileRoute("/invest/")({
-  validateSearch: (raw: Record<string, unknown>): { desk?: DeskMode; lane?: "solana" } => {
+  validateSearch: (raw: Record<string, unknown>): { desk?: DeskMode; lane?: "solana"; book?: "private"; market?: BookId; find?: string } => {
     const desk = typeof raw.desk === "string" && DESKS.has(raw.desk as DeskMode) ? (raw.desk as DeskMode) : undefined;
     const lane = raw.lane === "solana" ? "solana" : undefined;
-    return { ...(desk ? { desk } : {}), ...(lane ? { lane } : {}) };
+    const book = raw.book === "private" ? "private" : undefined;
+    const market = typeof raw.market === "string" && MARKETS.has(raw.market as BookId) ? (raw.market as BookId) : undefined;
+    const find = typeof raw.find === "string" ? raw.find.trim().slice(0, 64) : "";
+    return { ...(desk ? { desk } : {}), ...(lane ? { lane } : {}), ...(book ? { book } : {}), ...(market ? { market } : {}), ...(find ? { find } : {}) };
   },
   component: Page,
 });
 
 function Page() {
-  const { desk, lane } = Route.useSearch();
+  const { desk, lane, book, market, find } = Route.useSearch();
   const pit = usePit(null);
   const wallet = useWallet();
   const owner = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
@@ -55,8 +61,11 @@ function Page() {
   return (
     <PitFloor
       chips={usdc}
-      start={desk}
+      start={desk || (find ? "tape" : undefined)}
+      find={find}
       lane={lane}
+      focus={book}
+      market={market}
       frozen={pit.frozen}
       onBuyIn={async () => ({ ok: false, error: "USDC has to be on the wallet. Add swaps SOL into it." })}
       onTrade={async (marketId, side, spend) => {

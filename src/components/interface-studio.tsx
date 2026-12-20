@@ -14,7 +14,7 @@ import { PRESETS, THEME_EVENT, defaultTheme, readTheme, themeDraft, writeTheme, 
 
 const PRIORITIES: BoardPriority[] = ["critical", "high", "medium", "low"];
 const statusColor:Record<BoardStatus,string>={
- backlog:"text-white/60 bg-white/[0.05]", "in-progress":"text-cyan-300 bg-cyan-400/10",
+ backlog:"text-white/60 glass", "in-progress":"text-cyan-300 bg-cyan-400/10",
  review:"text-amber-300 bg-amber-400/10",ready:"text-emerald-300 bg-emerald-400/10"
 };
 const priorityColor:Record<BoardPriority,string>={

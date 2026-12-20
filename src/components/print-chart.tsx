@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { CandleChart, type ChartHandle } from "@/components/candle-chart";
 import { MarkFace } from "@/components/holding-cards";
 import { MarketMatrix } from "@/components/market-matrix";
+import { PrintShare } from "@/components/print-share";
 import { lineOf, readTape, saveTape } from "@/lib/indicators";
 import { printBook } from "@/lib/print-bars";
 import type { DerivBar } from "@/lib/deriv-book";
@@ -158,6 +159,43 @@ function saveBars(mint: string, span: Tf, rows: DerivBar[]) {
   }
 }
 
+const SPAN_TO_JUP: Record<string, string> = {
+  "1": "1_MINUTE",
+  minute: "1_MINUTE",
+  "3": "3_MINUTE",
+  "5": "5_MINUTE",
+  "15": "15_MINUTE",
+  "30": "30_MINUTE",
+  "60": "1_HOUR",
+  hour: "1_HOUR",
+  "120": "2_HOUR",
+  "240": "4_HOUR",
+  "480": "8_HOUR",
+  "720": "12_HOUR",
+  "1D": "1_DAY",
+};
+
+function candlesOf(rows: Array<{ time?: number; open?: number; high?: number; low?: number; close?: number; volume?: number }>): DerivBar[] {
+  const out: DerivBar[] = [];
+  let last = -1;
+  for (const row of rows) {
+    const time = Math.floor(Number(row.time) || 0);
+    const close = Number(row.close) || 0;
+    if (!(time > last) || !(close > 0)) continue;
+    last = time;
+    const volume = Number(row.volume) || 0;
+    out.push({
+      time,
+      open: Number(row.open) || close,
+      high: Number(row.high) || close,
+      low: Number(row.low) || close,
+      close,
+      ...(volume > 0 ? { volume } : {}),
+    });
+  }
+  return out;
+}
+
 function px(n: number): string {
   if (!(n > 0)) return "—";
   if (n >= 1000) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -193,6 +231,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   const [hold, setHold] = useState<{ id: string; base: Plot; price: number; time: number } | null>(null);
   const [plots, setPlots] = useState<Plot[]>([]);
   const [draft, setDraft] = useState<Pt | null>(null);
+  const [aim, setAim] = useState<Pt | null>(null);
+  const [words, setWords] = useState("Note");
   const [frame, setFrame] = useState(0);
   const [kind, setKind] = useState<"candles" | "line" | "volume">("candles");
   const [feed, setFeed] = useState<"gecko-pool" | "jup-chart" | "venue" | "none">("none");
@@ -208,19 +248,50 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   }, [mint]);
 
   useEffect(() => {
+    if (shot === "tv" && !TV[symbol.toUpperCase()]) setShot(null);
+  }, [symbol, shot]);
+
+  useEffect(() => {
     if (!mint) return;
     let live = true;
-    setBars([]);
-    setState("ask");
+    const cached = readBars(mint, span);
+    if (cached.length > 1) {
+      setBars(cached);
+      setState("ready");
+      setSaved(true);
+    } else {
+      setBars([]);
+      setState("ask");
+    }
+    const interval = SPAN_TO_JUP[span] || "15_MINUTE";
+    const to = Math.floor(Date.now() / 60_000) * 60_000;
+    void fetch(`https://datapi.jup.ag/v2/charts/${mint}?interval=${interval}&to=${to}&candles=160`, { headers: { accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { candles?: Array<{ time?: number; open?: number; high?: number; low?: number; close?: number; volume?: number }> } | null) => {
+        if (!live || !body?.candles) return;
+        const rows = candlesOf(body.candles);
+        if (rows.length < 2) return;
+        setBars(rows);
+        setFeed("jup-chart");
+        setState("ready");
+        setSaved(false);
+        saveBars(mint, span, rows);
+      })
+      .catch(() => undefined);
     printBook({ data: { mint, span } })
       .then((loaded) => {
         if (!live) return;
-        const rows = loaded.bars;
-        setBars(rows);
-        setFeed(loaded.source);
-        setState(rows.length > 1 ? "ready" : "empty");
+        if (loaded.bars.length < 2) {
+          setState((cur) => (cur === "ready" ? cur : "empty"));
+          return;
+        }
+        if (loaded.source === "gecko-pool") {
+          setBars(loaded.bars);
+          setFeed(loaded.source);
+          saveBars(mint, span, loaded.bars);
+        }
+        setState("ready");
         setSaved(false);
-        if (rows.length > 1) saveBars(mint, span, rows);
       })
       .catch(() => {
         if (!live) return;
@@ -369,33 +440,38 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
     setHold({ id, base, price: at.price, time: at.time });
   }
 
-  function drop(event: MouseEvent<HTMLDivElement>) {
+  function place(event: { clientX: number; clientY: number; currentTarget: HTMLDivElement }) {
     if (!tool) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const hit = chartRef.current?.read(event.clientX - rect.left, event.clientY - rect.top);
-    if (!hit || !(hit.price > 0)) return;
+    if (!hit || !(hit.price > 0) || !(hit.time > 0)) return;
     const id = crypto.randomUUID();
     if (tool === "horizontal") {
       keep([...plots, { id, tool: "horizontal", price: hit.price }]);
       setTool("");
+      setAim(null);
       return;
     }
     if (tool === "vertical") {
       keep([...plots, { id, tool: "vertical", time: hit.time }]);
       setTool("");
+      setAim(null);
       return;
     }
     if (tool === "hray" || tool === "cross" || tool === "text") {
-      keep([...plots, { id, tool, time: hit.time, price: hit.price, label: tool === "text" ? "Note" : undefined }]);
+      keep([...plots, { id, tool, time: hit.time, price: hit.price, label: tool === "text" ? words.trim() || "Note" : undefined }]);
       setTool("");
+      setAim(null);
       return;
     }
     if (!draft) {
       setDraft(hit);
+      setAim(hit);
       return;
     }
     keep([...plots, { id: crypto.randomUUID(), tool, a: draft, b: hit }]);
     setDraft(null);
+    setAim(null);
     setTool("");
   }
 
@@ -420,7 +496,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
             <option value="candles">Candles</option>
             <option value="line">Line</option>
             <option value="volume">Volume</option>
-            <option value="binance">Binance</option>
+            <option value="binance">TradingView</option>
           </select>
         </label>
       </div>
@@ -444,6 +520,29 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           <button type="button" onClick={() => setShot(chartRef.current?.png() ?? null)} className="h-9 px-2 text-[12px] text-[#d1d4dc]">Print</button>
           <button type="button" onClick={() => setScreen(true)} className="h-9 px-2 text-[12px] font-semibold text-[#c6f56a]">Expand</button>
         </span>
+      </div>
+      <div className="flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1">
+        <button
+          type="button"
+          onClick={() => setShot(TV[symbol.toUpperCase()] ? "tv" : "no-book")}
+          className="h-7 shrink-0 rounded-full bg-[#2962ff] px-2.5 text-[11px] font-semibold text-white"
+        >
+          TradingView
+        </button>
+        {DRAW_TOOLS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setTool((on) => (on === id ? "" : id));
+              setDraft(null);
+              setAim(null);
+            }}
+            className={`h-7 shrink-0 rounded-full px-2.5 text-[11px] ${tool === id ? "bg-[#d1d4dc] text-[#131722]" : "text-[#787b86]"}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <div className="flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1">
         {(
@@ -487,11 +586,11 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
             ? createPortal(
                 <div className="fixed z-[120] max-h-[70dvh] w-[220px] overflow-y-auto rounded-lg border border-[#1a1c24] bg-[#050508] py-1 shadow-2xl" style={{ left: Math.min(menuAt.left, window.innerWidth - 232), top: menuAt.top }}>
                   {DRAW_TOOLS.map(([id, label]) => (
-                    <button key={id} type="button" onClick={() => { setTool(id); setDraft(null); setMenu(false); }} className="block w-full px-3 py-1.5 text-left text-[12px] text-[#d1d4dc] hover:bg-white/10">
+                    <button key={id} type="button" onClick={() => { setTool(id); setDraft(null); setAim(null); setMenu(false); }} className="block w-full px-3 py-1.5 text-left text-[12px] text-[#d1d4dc] hover:bg-white/10">
                       {label}
                     </button>
                   ))}
-                  <p className="px-3 py-1.5 text-[10px] leading-snug text-[#787b86]">Drag a drawing to move it. Pitchfork, Elliott, and Gann are not on this chart.</p>
+                  <p className="px-3 py-1.5 text-[10px] leading-snug text-[#787b86]">Tap the chart to place it. Drag a drawing to move it. TradingView, the blue button, opens their chart with its own tools.</p>
                 </div>,
                 document.body,
               )
@@ -500,6 +599,14 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         <button type="button" disabled={!plots.length} onClick={() => keep(plots.slice(0, -1))} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Undo</button>
         <button type="button" disabled={!plots.length} onClick={() => keep([])} className="h-7 shrink-0 px-2 text-[11px] text-[#787b86] disabled:opacity-40">Clear</button>
       </div>
+      {tool ? (
+        <div className="flex items-center gap-2 border-b border-[#1a1c24] px-3 py-1.5">
+          <p className="text-[12px] text-[#d1d4dc]">{draft ? "Tap the second point." : "Tap the chart. The line stays."}</p>
+          {tool === "text" ? (
+            <input value={words} onChange={(event) => setWords(event.target.value.slice(0, 32))} className="h-8 min-w-0 flex-1 rounded-md border border-[#2a2e39] bg-[#131722] px-2 text-[12px] text-[#d1d4dc] outline-none" />
+          ) : null}
+        </div>
+      ) : null}
       {tape ? (
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 px-3 py-1 font-mono text-[11px] text-[#b2b5be]">
           <span>RSI {tape.rsi == null ? "—" : tape.rsi.toFixed(1)}</span>
@@ -654,8 +761,29 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
                 </g>
               );
             })}
+            {draft && aim ? (() => {
+              const a = chartRef.current?.locate(draft.time, draft.price);
+              const b = chartRef.current?.locate(aim.time, aim.price);
+              if (!a || !b) return null;
+              return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#2962ff" strokeDasharray="4 3" />;
+            })() : null}
           </svg>
-          {tool ? <div className="absolute inset-0 cursor-crosshair" onClick={drop} /> : null}
+          {tool ? (
+            <div
+              className="absolute inset-0 z-[2] cursor-crosshair"
+              style={{ touchAction: "none" }}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                place(event);
+              }}
+              onPointerMove={(event) => {
+                if (!draft) return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const hit = chartRef.current?.read(event.clientX - rect.left, event.clientY - rect.top);
+                if (hit && hit.price > 0) setAim(hit);
+              }}
+            />
+          ) : null}
         </div>
       ) : (
         <div className={`flex items-center justify-center text-sm text-[#787b86] ${className}`}>
@@ -684,10 +812,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
         </div>
       ) : null}
       {shot && shot !== "tv" && shot !== "no-book" ? (
-        <div className="fixed inset-0 z-[90] flex flex-col bg-black/80 px-4 pt-[max(1rem,env(safe-area-inset-top))]" onClick={() => setShot(null)}>
-          <p className="pb-2 text-sm text-white">Long-press the chart to save it.</p>
-          <img src={shot} alt={`${symbol} chart`} className="max-h-[80dvh] w-full object-contain" />
-        </div>
+        <PrintShare shot={shot} symbol={symbol} mint={mint} price={livePx || last} bars={bars} span={TF_LABEL[span]} onClose={() => setShot(null)} />
       ) : null}
       {shot === "no-book" ? (
         <p className="border-b border-[#1a1c24] px-3 py-2 text-[12px] text-[#787b86]">{symbol} has no Binance book here. The desk chart stays the pool.</p>
@@ -698,7 +823,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
             <p className="text-sm text-[#d1d4dc]">Binance · {symbol}. This is not the pool.</p>
             <button type="button" onClick={() => setShot(null)} className="min-h-10 rounded-full bg-[#d1d4dc] px-4 text-sm font-semibold text-[#131722]">Close</button>
           </div>
-          <iframe title={`${symbol} on Binance`} src={`https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(TV[symbol.toUpperCase()])}&interval=${span}&hidetoptoolbar=0&theme=dark&style=1&locale=en`} className="min-h-0 w-full flex-1 border-0" />
+          <iframe title={`${symbol} on TradingView`} src={`https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify({ autosize: true, symbol: TV[symbol.toUpperCase()], interval: span, timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en", hide_top_toolbar: false, hide_side_toolbar: false, allow_symbol_change: true, withdateranges: true, details: true, save_image: true, studies: ["RSI@tv-basicstudies", "MASimple@tv-basicstudies"], support_host: "https://www.tradingview.com" }))}`} className="min-h-0 w-full flex-1 border-0 bg-[#050508]" />
         </div>
       ) : null}
     </div>
