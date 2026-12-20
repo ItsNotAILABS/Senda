@@ -55,7 +55,8 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { SignedIn, UserButton } from "@/lib/auth/gates";
 import { listWorkers } from "@/lib/agent-workspace";
 import { readChain, connectPhantom, phantomProvider, waitForInjected, pickOwner, liveSolAddress, invalidateChain, rememberPhantom, rememberedPhantom } from "@/lib/phantom";
-import { humanWalletError, injectedWallet, insideWalletApp, isPhoneBrowser, phantomBrowseHref, takeBuyAgain } from "@/lib/mobile-wallet";
+import { humanWalletError, injectedWallet, insideWalletApp, isPhoneBrowser, takeBuyAgain } from "@/lib/mobile-wallet";
+import { usePhantomBrowse } from "@/lib/use-phantom-browse";
 import { chosenAccount, connectWallet, seatLabel, watchAccount } from "@/lib/wallets";
 import { loadClearing } from "@/lib/clearing";
 import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
@@ -193,6 +194,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [walletsOpen, setWalletsOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const phantomLaunchHref = usePhantomBrowse();
   const here = useRouterState({ select: (s) => s.location.search as { desk?: string; market?: string } });
   useEffect(() => {
     setMoreOpen(false);
@@ -418,10 +420,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
           <div className={cn("mb-2 flex items-stretch gap-1.5", rail ? "" : "flex-col items-center")}>
             <a
-              href={walletSeat.id === "phantom" ? phantomBrowseHref(pathname) : "#"}
+              href={walletSeat.id === "phantom" ? phantomLaunchHref ?? undefined : "#"}
               title={shownAddr ? `${walletSeat.name} ${shownAddr.slice(0, 4)}…` : `Connect ${walletSeat.name}`}
               onClick={(e) => {
-                if (walletSeat.id !== "phantom" || injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
+                if (!phantomLaunchHref || walletSeat.id !== "phantom" || injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
                   e.preventDefault();
                   void connectWallet(walletSeat.id)
                     .then((got) => {
@@ -498,7 +500,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <div className="senda-stage min-w-0 flex-1 pb-24 lg:pb-0">
+      <div className="senda-stage min-w-0 flex-1">
         <div className="sticky top-0 z-30">
         <CoinTicker />
         <ChainChip owner={shownAccount} cash={w.balances.USD || 0} />
@@ -612,14 +614,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         </div>
-        <div className="pb-[calc(9.25rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <div className="pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:pb-0">
           {children}
         </div>
       </div>
       {moreOpen ? (
         <>
-          <button type="button" aria-label="Close" className="fixed inset-x-0 top-0 z-40 bg-black/50 lg:hidden bottom-[calc(11rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
-          <div className="glass-sheet fixed inset-x-3 z-50 max-h-[68vh] overflow-y-auto rounded-[28px] p-2 lg:hidden bottom-[calc(9.6rem+env(safe-area-inset-bottom))]">
+          <button type="button" aria-label="Close" className="fixed inset-x-0 top-0 z-40 bg-black/50 lg:hidden bottom-[calc(7rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
+          <div className="glass-sheet fixed inset-x-3 z-50 max-h-[68vh] overflow-y-auto rounded-[28px] p-2 lg:hidden bottom-[calc(7rem+env(safe-area-inset-bottom))]">
             <p className="px-3 pt-2 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Move</p>
             {PRIMARY.filter((t) => !["/", "/invest", "/agents", "/vault", "/wire"].includes(t.to)).map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
@@ -651,6 +653,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => setWalletsOpen(true)}
+          aria-label={`Wallets: ${walletSeat.name}, ${shownAddr ? "connected" : "not connected"}`}
+          aria-haspopup="dialog"
           className="gloss-yellow flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full px-3"
         >
           <WalletMark id={walletSeat.id} size={26} />
@@ -693,10 +697,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       {walletsOpen && typeof document !== "undefined"
         ? createPortal(
-            <div className="fixed inset-0 z-[80] flex items-end bg-black/70" role="dialog" onClick={() => setWalletsOpen(false)}>
-              <div className="max-h-[86vh] w-full overflow-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
+            <div className="fixed inset-0 z-[80] flex items-end bg-black/70" role="dialog" aria-modal="true" aria-label="Connect a wallet" onClick={() => setWalletsOpen(false)}>
+              <div className="mx-auto max-h-[86dvh] w-full max-w-xl overflow-auto overscroll-contain px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
                 <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/30" />
-                <WalletPicker onPicked={() => setWalletsOpen(false)} />
+                <WalletPicker onPicked={() => setWalletsOpen(false)} onClose={() => setWalletsOpen(false)} />
               </div>
             </div>,
             document.body,

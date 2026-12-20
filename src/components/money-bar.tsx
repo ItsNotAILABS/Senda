@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { connectPhantom, readChain } from "@/lib/phantom";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { openDeposit } from "@/components/fund-sheet";
-import { injectedWallet, insideWalletApp, isPhoneBrowser, phantomBrowseHref } from "@/lib/mobile-wallet";
+import { usePhantomBrowse } from "@/lib/use-phantom-browse";
+import { injectedWallet, insideWalletApp, isPhoneBrowser } from "@/lib/mobile-wallet";
 
 /** What the connected Solana wallet holds right now. Senda does not keep a balance. */
 export function MoneyBar() {
   const wallet = useWallet();
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  const phantomLink = usePhantomBrowse();
   const owner = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
   const [sol, setSol] = useState<number | null>(null);
   const [usdc, setUsdc] = useState<number | null>(null);
@@ -49,7 +50,7 @@ export function MoneyBar() {
   }
 
   return (
-    <section className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[22px] border border-white/10 bg-[#10131c] px-4 py-3">
+    <section className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-5 rounded-[22px] border border-white/10 bg-[#10131c] px-4 py-3">
       <div className="min-w-[8rem] flex-1">
         <p className="text-[11px] tracking-[0.16em] text-subtle uppercase">In the wallet</p>
         <p className="mt-0.5 truncate font-mono text-xs text-muted">{owner ? `${owner.slice(0, 4)}…${owner.slice(-4)}` : "Not connected"}</p>
@@ -58,24 +59,24 @@ export function MoneyBar() {
       <Stat k="USDC" v={usdc == null ? "—" : usdc.toFixed(2)} />
       <Stat k="Other" v={owner ? String(other) : "—"} />
       {owner ? (
-        <Link to="/wallets/activity" className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm font-semibold">
+        <Link to="/wallets/activity" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-sm font-semibold">
           Activity
         </Link>
       ) : (
         <a
-          href={phantomBrowseHref(path)}
+          href={phantomLink ?? undefined}
           onClick={(e) => {
-            if (injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
+            if (!phantomLink || injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
               e.preventDefault();
               void open();
             }
           }}
-          className="inline-flex min-h-10 items-center rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg"
+          className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-sm font-semibold text-accent-fg"
         >
           Connect Phantom
         </a>
       )}
-      <button type="button" onClick={() => openDeposit()} className="min-h-10 rounded-full bg-white/10 px-4 text-sm font-semibold">
+      <button type="button" onClick={() => openDeposit()} className="min-h-11 rounded-full bg-white/10 px-4 text-sm font-semibold">
         Deposit
       </button>
     </section>

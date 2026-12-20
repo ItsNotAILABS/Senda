@@ -18,7 +18,7 @@ export function PhantomPredictBridge({ticker,side,contracts,grossUsd,quotedAt}:{
   finally{setBusy(false);}
  }
  function open(){
-  try{setLaunchError("");openWalletBrowser("phantom");}catch(e){setLaunchError(e instanceof Error?e.message:"Could not open Phantom.");}
+  try{setLaunchError("");if(!openWalletBrowser("phantom"))setLaunchError("Open this Senda address in Phantom’s browser before trying again.");}catch(e){setLaunchError(e instanceof Error?e.message:"Could not open Phantom.");}
  }
  return <section className="mt-4 rounded-xl border border-cyan-300/20 bg-cyan-300/[.045] p-4">
   <h3 className="flex items-center gap-2 text-sm font-semibold text-cyan-200"><Wallet className="size-4"/>Phantom wallet connection</h3>

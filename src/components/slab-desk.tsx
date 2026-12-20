@@ -34,8 +34,8 @@ function txOf(b64: string) {
 function needWallet(): boolean {
   if (injectedWallet() || insideWalletApp()) return false;
   if (isPhoneBrowser()) {
-    openInWallet("phantom");
-    toast.message("Phantom has this page. Tap the buy again there. That window can sign.");
+    if (openInWallet("phantom")) toast.message("Continue on this page in Phantom to review the buy.");
+    else toast.error("Open this Senda address in your wallet’s browser before trying again.");
     return true;
   }
   return false;

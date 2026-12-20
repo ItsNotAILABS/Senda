@@ -1,3 +1,5 @@
+import { phantomWalletBrowse, walletPage } from "./wallet-browse";
+
 /**
  * Wallet engine. Phone Safari hands the page to the Phantom app.
  * Inside that app, the injected wallet connects and signs.
@@ -30,33 +32,13 @@ export function insidePhantom(): boolean {
   return /Phantom/i.test(navigator.userAgent);
 }
 
-const PUBLIC = "https://senda.pocketnova.app";
-
-function onPublicDesk(): boolean {
-  if (typeof location === "undefined") return false;
-  return location.hostname === "senda.pocketnova.app" || location.hostname === "www.senda.pocketnova.app";
+/** Same-origin target shared by the current and legacy mobile launchers. */
+export function deskUrl(page?: string): string | null {
+  return typeof location === "undefined" ? null : walletPage(location.href, page)?.href ?? null;
 }
 
-/** The page Phantom should open. Never a preview, sandbox, or login host. */
-export function deskUrl(page?: string): string {
-  if (page) {
-    try {
-      const u = new URL(page);
-      if (u.hostname === "senda.pocketnova.app" || u.hostname === "www.senda.pocketnova.app") return u.toString();
-    } catch {
-      /* fall through */
-    }
-  }
-  if (typeof location === "undefined") return `${PUBLIC}/`;
-  if (onPublicDesk()) return page || location.href;
-  const path = `${location.pathname}${location.search}`;
-  return `${PUBLIC}${path.startsWith("/") ? path : `/${path}`}`;
-}
-
-/** The link Phantom uses to open a page in its own browser. */
-export function phantomBrowseUrl(page?: string): string {
-  const target = deskUrl(page);
-  return `https://phantom.app/ul/browse/${encodeURIComponent(target)}?ref=${encodeURIComponent(PUBLIC)}`;
+export function phantomBrowseUrl(page?: string): string | null {
+  return typeof location === "undefined" ? null : phantomWalletBrowse(location.href, page);
 }
 
 function leaveFor(url: string) {
@@ -76,7 +58,9 @@ export function openInPhantom(page?: string): boolean {
   if (typeof window === "undefined") return false;
   if (insidePhantom()) return false;
   if (!isPhone()) return false;
-  leaveFor(phantomBrowseUrl(page));
+  const href = phantomBrowseUrl(page);
+  if (!href) return false;
+  leaveFor(href);
   return true;
 }
 

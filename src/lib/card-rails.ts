@@ -94,12 +94,6 @@ export const CARD_TERMS: Record<string, { name: string; stack: string; door: Car
   },
 };
 
-const DESK = "https://senda.pocketnova.app";
-
-export function phantomBrowse(url: string): string {
-  return `https://phantom.com/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(DESK)}`;
-}
-
 export function phantomToken(mint: string, chain = "solana"): string {
   return `https://phantom.com/tokens/${chain}/${mint}`;
 }

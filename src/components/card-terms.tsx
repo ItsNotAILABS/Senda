@@ -1,10 +1,11 @@
-import { CARD_TERMS, phantomBrowse, phantomToken } from "@/lib/card-rails";
+import { CARD_TERMS, phantomToken } from "@/lib/card-rails";
 
-const DESK = "https://senda.pocketnova.app";
+import { usePhantomBrowse } from "@/lib/use-phantom-browse";
 const CASH = "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH";
 
 export function CardTerms({ id }: { id: string }) {
   const row = CARD_TERMS[id];
+  const phantomLink = usePhantomBrowse();
   if (!row) return null;
   return (
     <div className="mt-3 space-y-2 text-[13px] leading-snug text-white/55">
@@ -23,9 +24,9 @@ export function CardTerms({ id }: { id: string }) {
         ) : null}
         {id === "phantom" ? (
           <>
-            <a href={phantomBrowse(DESK)} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-xs font-semibold text-white">
+            {phantomLink ? <a href={phantomLink} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-xs font-semibold text-white">
               Open this desk in Phantom
-            </a>
+            </a> : null}
             <a href={phantomToken(CASH)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-3 text-xs font-semibold text-white">
               CASH page
             </a>
