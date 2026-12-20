@@ -38,7 +38,7 @@ export function rememberPayee(address: string) {
 }
 
 export function addressRisk(to: string, known = knownPayees()): { stop: boolean; line: string } {
-  const dest = to.trim();
+  const dest = to.replace(/\s+/g, "");
   if (dest.length < 32) return { stop: true, line: "Paste the full address." };
   if (known.includes(dest)) return { stop: false, line: "Used before." };
   const head = dest.slice(0, 4);

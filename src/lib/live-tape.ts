@@ -30,6 +30,47 @@ function emit(next: TapeRow[]) {
   listeners.forEach((fn) => fn(rows));
 }
 
+function absorb(extra: TapeRow[]) {
+  if (!extra.length) return;
+  const map = new Map(rows.map((row) => [row.id, row]));
+  for (const row of extra) {
+    if (!row.id || row.id.length < 32) continue;
+    const prev = map.get(row.id);
+    map.set(
+      row.id,
+      prev
+        ? {
+            ...prev,
+            price: row.price ?? prev.price,
+            change: row.change ?? prev.change,
+            icon: row.icon || prev.icon,
+            volume: row.volume || prev.volume,
+            mcap: row.mcap || prev.mcap,
+          }
+        : row,
+    );
+  }
+  rows = [...map.values()];
+  listeners.forEach((fn) => fn(rows));
+}
+
+const DISCOVER = [
+  "https://lite-api.jup.ag/tokens/v2/toptrending/24h?limit=50",
+  "https://lite-api.jup.ag/tokens/v2/toptraded/24h?limit=50",
+  "https://lite-api.jup.ag/tokens/v2/toporganicscore/24h?limit=40",
+];
+
+async function discover() {
+  const batches = await Promise.all(
+    DISCOVER.map((url) =>
+      fetch(url, { headers: { accept: "application/json" } })
+        .then((res) => (res.ok ? res.json() : []))
+        .catch(() => []),
+    ),
+  );
+  absorb(asRows(batches.flat()));
+}
+
 export function tapeNow(): TapeRow[] {
   return rows;
 }
@@ -112,6 +153,10 @@ export function startTape() {
   }
   if (started) return;
   started = true;
+  void discover();
+  window.setInterval(() => {
+    void discover();
+  }, 60_000);
   const run = () => {
     void loadRest()
       .catch(() => undefined)

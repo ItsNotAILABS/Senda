@@ -7,6 +7,7 @@ import {
   Boxes,
   ArrowLeftRight,
   BookOpen,
+  FileText,
   Bot,
   CreditCard,
   Gamepad2,
@@ -14,6 +15,8 @@ import {
   Hexagon,
   LayoutGrid,
   KeyRound,
+  Ticket,
+  Send,
   LineChart,
   ListOrdered,
   Lock,
@@ -25,15 +28,17 @@ import {
   Radar,
   ScrollText,
   Shield,
+  ShieldCheck,
   Sparkles,
   SquarePen,
+  Smartphone,
   Tv,
   UserRound,
   Wallet,
   Zap,
   Bell,
 } from "lucide-react";
-import { toast } from "sonner";
+import { postNotice } from "@/lib/notices";
 import { ArticleHost } from "@/components/article-sheet";
 import { FundSheet } from "@/components/fund-sheet";
 import { FillPaint } from "@/components/fill-paint";
@@ -42,6 +47,7 @@ import { TransactionRecovery } from "@/components/transaction-recovery";
 import { startFaces, MarkFace } from "@/components/holding-cards";
 import { CoinTicker } from "@/components/coin-ticker";
 import { DeskAccounts } from "@/components/desk-accounts";
+import { openBearer, bearerToken } from "@/lib/bear-link";
 import { searchTape, type TapeRow } from "@/lib/world-book";
 import { ReclaimButton, ReclaimHost } from "@/components/dock-tools";
 import { WalletPicker } from "@/components/wallet-picker";
@@ -50,7 +56,7 @@ import { SignedIn, UserButton } from "@/lib/auth/gates";
 import { listWorkers } from "@/lib/agent-workspace";
 import { readChain, connectPhantom, phantomProvider, waitForInjected, pickOwner, liveSolAddress, invalidateChain, rememberPhantom, rememberedPhantom } from "@/lib/phantom";
 import { humanWalletError, injectedWallet, insideWalletApp, isPhoneBrowser, phantomBrowseHref, takeBuyAgain } from "@/lib/mobile-wallet";
-import { chosenAccount, connectWallet } from "@/lib/wallets";
+import { chosenAccount, connectWallet, seatLabel, watchAccount } from "@/lib/wallets";
 import { loadClearing } from "@/lib/clearing";
 import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
 import { loadPulse } from "@/lib/universe";
@@ -100,19 +106,28 @@ const BOOKS = [
 const MORE = [
   { to: "/ledger", label: "Ledger", icon: Activity },
   { to: "/finance", label: "Finance", icon: PieChart },
-  { to: "/private", label: "SENDAPrivate", icon: KeyRound },
+  { to: "/private", label: "Private", icon: KeyRound },
+  { to: "/tickets", label: "Tickets", icon: Ticket },
+  { to: "/pay", label: "Pay", icon: Send },
   { to: "/cover", label: "Cover", icon: Shield },
+  { to: "/shield", label: "SendaShield", icon: ShieldCheck },
   { to: "/orders", label: "Orders", icon: ListOrdered },
   { to: "/launch", label: "Launch", icon: Zap },
   { to: "/contracts", label: "Contracts", icon: ScrollText },
   { to: "/books", label: "Books", icon: BookOpen },
+  { to: "/docs", label: "Documents", icon: FileText },
   { to: "/passport", label: "Passport", icon: IdCard },
   { to: "/more", label: "Settings", icon: UserRound },
   { to: "/pro", label: "Pro", icon: Sparkles },
-  { to: "/feedback", label: "Notes", icon: MessageCircle },
+  { to: "/feedback", label: "Feedback", icon: MessageCircle },
+  { to: "/notes", label: "Notes", icon: SquarePen },
+  { to: "/esim", label: "eSIM", icon: Smartphone },
 ] as const;
 
-const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas"; search?: Record<string, string | number> }[] = [
+const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
+  { label: "Private", where: "Cash", keys: "private sendaprivate bearer alpha notes", to: "/private" },
+  { label: "Tickets", where: "Cash", keys: "tickets bearer cash notes claim voucher", to: "/tickets" },
+  { label: "Pay", where: "Cash", keys: "pay handle email venmo cash app revolut zelle claim link loofta", to: "/pay" },
   { label: "Radar", where: "Trade", keys: "radar screener analytics gainers losers wallet charts", to: "/invest", search: { desk: "wrap" } },
   { label: "Shares", where: "Trade", keys: "backpack securities aapl nvda", to: "/invest", search: { desk: "term" } },
   { label: "Quotes", where: "Trade", keys: "spot quotes", to: "/invest", search: { desk: "spot" } },
@@ -136,7 +151,7 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "Markets", where: "Markets", keys: "markets wire news", to: "/wire" },
   { label: "Swap", where: "Wallet", keys: "swap convert usdc", to: "/wallet" },
   { label: "Send", where: "Pay", keys: "send pay link instant qr ramp lifi convert usdc balance", to: "/payments" },
-  { label: "SENDAPrivate", where: "Pay", keys: "private bearer sendaprivate qr off chain alpha", to: "/private" },
+  { label: "SendaShield", where: "Security", keys: "shield investigation exploit flash loan case security zach hylo", to: "/shield" },
   { label: "Shop", where: "Pay", keys: "shop merchant bill qr tip counter usdc", to: "/payments/shop" },
   { label: "House rails", where: "Pay", keys: "spei mexico guatemala el salvador ach pix house rails rosis sendapay", to: "/payments/house" },
   { label: "Solana edges", where: "Solana", keys: "solana edges clock nonce memo token-2022 transfer hook durable fee market ed25519 notary pyusd", to: "/solana/edges" },
@@ -148,7 +163,7 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "Cash rails", where: "Pay", keys: "western union usdpt moneygram cash rails breakpoint zelle solana", to: "/payments/rails" },
   { label: "Predict", where: "Trade", keys: "kalshi predict", to: "/invest", search: { desk: "kalshi" } },
   { label: "Polymarket", where: "Trade", keys: "polymarket predict poly", to: "/invest", search: { desk: "poly" } },
-  { label: "Passport", where: "Account", keys: "passport identity global jupiter", to: "/passport" },
+  { label: "eSIM", where: "Line", keys: "esim esim travel data sim cellular roaming mexico japan", to: "/esim" },
   { label: "Liquidity", where: "Trade", keys: "liquidity issuer jupiter ultra", to: "/equities/liquidity" },
   { label: "Bullish", where: "Trade", keys: "bullish blsh lend issuer", to: "/equities/bullish" },
   { label: "Slabs", where: "Trade", keys: "cards slabs packs collector crypt pokemon psa", to: "/invest", search: { desk: "slabs" } },
@@ -210,7 +225,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [fills, setFills] = useState<TradeFill[]>([]);
   const [rail, setRail] = useState(true);
   const phantomLink = w.links.find((l) => l.kind === "phantom");
-  const shownPhantom = phantomLink?.address || liveOwner || rememberedPhantom();
+  const [leadTick, setLeadTick] = useState(0);
+  useEffect(() => watchAccount(() => setLeadTick((n) => n + 1)), []);
+  const walletSeat = seatLabel(w.links);
+  void leadTick;
+  const shownAddr = walletSeat.address || (walletSeat.id === "phantom" ? phantomLink?.address || liveOwner || rememberedPhantom() : "");
   const maskLink = w.links.find((l) => l.kind === "evm");
   const home = pathname === "/";
 
@@ -218,7 +237,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     startFaces();
   }, []);
   useEffect(() => {
-    const pull = () => setFills(listTrades());
+    const seen = { sig: "" };
+    const pull = () => {
+      const rows = listTrades();
+      setFills(rows);
+      const top = rows[0];
+      if (top && seen.sig && top.signature !== seen.sig) {
+        const verb = top.side === "sell" ? "Sold" : top.side === "send" ? "Sent" : "Bought";
+        postNotice({ kind: "fill", title: `${verb} ${top.symbol}`, body: `$${top.usd.toFixed(2)} signed on this phone.` });
+      }
+      if (top) seen.sig = top.signature;
+    };
     pull();
     return onTrades(pull);
   }, []);
@@ -290,6 +319,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (window.localStorage.getItem("rail.open") === "0") setRail(false);
   }, []);
+
+  useEffect(() => {
+    try {
+      const here = window.location.href;
+      const saved = sessionStorage.getItem("senda.claim.href") || "";
+      const source = /\/c\/|\/private#/.test(here) || window.location.hash.length > 40 ? here : saved;
+      if (!source) return;
+      if (window.location.pathname.startsWith("/c/")) return;
+      const opened = openBearer(source);
+      if (!opened) return;
+      sessionStorage.removeItem("senda.claim.href");
+      if (window.location.pathname === "/private" && window.location.hash.length > 40) return;
+      void navigate({ to: "/c/$token", params: { token: bearerToken(opened.secret, opened.label) } });
+    } catch {
+      /* the phone blocked storage */
+    }
+  }, [navigate]);
 
   function toggleRail() {
     setRail((open) => {
@@ -372,19 +418,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
           <div className={cn("mb-2 flex items-stretch gap-1.5", rail ? "" : "flex-col items-center")}>
             <a
-              href={phantomBrowseHref(pathname)}
-              title={shownPhantom ? `Phantom ${shownPhantom.slice(0, 4)}…` : "Connect Phantom"}
+              href={walletSeat.id === "phantom" ? phantomBrowseHref(pathname) : "#"}
+              title={shownAddr ? `${walletSeat.name} ${shownAddr.slice(0, 4)}…` : `Connect ${walletSeat.name}`}
               onClick={(e) => {
-                if (injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
+                if (walletSeat.id !== "phantom" || injectedWallet() || insideWalletApp() || !isPhoneBrowser()) {
                   e.preventDefault();
-                  void connectPhantom()
-                    .then((addr) => {
-                      rememberPhantom(addr);
-                      invalidateChain(addr);
-                      const linkedNow = linkChain(addr, "Phantom", "phantom");
-                      if (!linkedNow.ok && linkedNow.error !== "Already linked.") toast.error(linkedNow.error || "Phantom did not stay.");
+                  void connectWallet(walletSeat.id)
+                    .then((got) => {
+                      if (walletSeat.id === "phantom") rememberPhantom(got.address);
+                      invalidateChain(got.address);
+                      const linkedNow = linkChain(got.address, got.label || walletSeat.name, walletSeat.id === "phantom" ? "phantom" : "solana");
+                      if (!linkedNow.ok && linkedNow.error !== "Already linked.") toast.error(linkedNow.error || `${walletSeat.name} did not stay.`);
                     })
-                    .catch((err) => toast.error(humanWalletError(err instanceof Error ? err.message : "Phantom did not connect.")));
+                    .catch((err) => toast.error(humanWalletError(err instanceof Error ? err.message : `${walletSeat.name} did not connect.`)));
                 }
               }}
               className={cn(
@@ -395,13 +441,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               {rail ? (
                 <>
                   <span className="flex items-center gap-1.5 text-[10px] tracking-[0.14em] uppercase">
-                    <WalletMark id="phantom" size={16} />
-                    Phantom
+                    <WalletMark id={walletSeat.id} size={16} />
+                    {walletSeat.name}
                   </span>
-                  <span className="truncate text-sm">{shownPhantom ? `${shownPhantom.slice(0, 4)}…${shownPhantom.slice(-4)}` : "Connect"}</span>
+                  <span className="truncate text-sm">{shownAddr ? `${shownAddr.slice(0, 4)}…${shownAddr.slice(-4)}` : "Connect"}</span>
                 </>
               ) : (
-                <WalletMark id="phantom" size={22} />
+                <WalletMark id={walletSeat.id} size={22} />
               )}
             </a>
             <button
@@ -607,10 +653,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           onClick={() => setWalletsOpen(true)}
           className="gloss-yellow flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full px-3"
         >
-          <WalletMark id="phantom" size={26} />
+          <WalletMark id={walletSeat.id} size={26} />
           <span className="min-w-0">
-            <span className="block text-[10px] leading-none tracking-[0.14em] uppercase">Phantom</span>
-            <span className="block truncate text-sm font-semibold">{shownPhantom ? `${shownPhantom.slice(0, 4)}…${shownPhantom.slice(-4)}` : "Connect"}</span>
+            <span className="block text-[10px] leading-none tracking-[0.14em] uppercase">{walletSeat.name}</span>
+            <span className="block truncate text-sm font-semibold">{shownAddr ? `${shownAddr.slice(0, 4)}…${shownAddr.slice(-4)}` : "Connect"}</span>
           </span>
         </button>
         <button
@@ -704,7 +750,7 @@ function NavLink({
   close,
   search,
 }: {
-  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat";
+  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim";
   label: string;
   icon: typeof LayoutGrid;
   on: boolean;

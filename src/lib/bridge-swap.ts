@@ -2,8 +2,11 @@
 
 import { bridgeAffiliate } from "@/lib/venue-cut";
 import { Buffer } from "buffer";
-import { VersionedTransaction } from "@solana/web3.js";
+import { AddressLookupTableAccount, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { rpc } from "@/lib/phantom";
 import { sendVersioned } from "@/lib/phantom";
+import { mayanQuote, type Json } from "@/lib/mayan-quote";
+import { signMayan } from "@/lib/mayan-sign";
 
 const CREATE = "https://dln.debridge.finance/v1.0/dln/order/create-tx";
 
@@ -135,8 +138,12 @@ export type BridgeQuote = {
   receive: number;
   receiveSymbol: string;
   impact: number;
-  tx: { data: string; to?: string; value?: string };
+  tx: { data: string; to?: string; value?: string; encoding?: "hex" | "base64" };
   srcKind: "solana" | "evm";
+  venue: string;
+  hops: string[];
+  sameUnit?: boolean;
+  mayan?: { quote: Json; at: number; dest: string };
   cut: string;
 };
 
@@ -161,6 +168,171 @@ export async function quoteBridge(input: {
   }
   const atoms = BigInt(Math.round(input.amount * 10 ** input.tokenIn.decimals));
   if (atoms <= 0n) throw new Error("Enter an amount.");
+  const lanes = await Promise.all([
+    debridgeQuote(input, atoms).catch(() => null),
+    lifiQuote(input, atoms).catch(() => null),
+    input.src.kind === "solana" ? relayQuote(input, atoms).catch(() => null) : null,
+    input.src.kind === "solana" ? mayanLane(input).catch(() => null) : null,
+  ]);
+  const ready = lanes.filter((row): row is BridgeQuote => row != null && (!!row.mayan || !!row.tx.data));
+  if (!ready.length) throw new Error("No bridge returned an order for that route.");
+  const stables = stable(input.tokenIn.symbol) && stable(input.tokenOut.symbol);
+  const floor = stables ? input.amount * 0.95 : 0;
+  const ranked = ready.filter((row) => row.receive >= floor).sort((a, b) => b.receive - a.receive);
+  if (!ranked.length) throw new Error("Every quote was more than 5% light. Nothing was prepared.");
+  const best = ranked[0];
+  const others = ranked.slice(1).map((row) => `${row.venue} ${row.receive.toFixed(2)}`).join(", ");
+  return {
+    ...best,
+    sameUnit: stables,
+    cut: `${best.venue} pays the most of the orders that can be signed.${others ? ` Also quoted: ${others}.` : ""} The other chain has not settled.`,
+  };
+}
+
+function stable(symbol: string): boolean {
+  return symbol === "USDC" || symbol === "USDT";
+}
+
+function hop(tool: string, from: string, to: string): string {
+  return from && to ? `${tool} · ${from} → ${to}` : tool;
+}
+
+type LifiStep = { type?: string; tool?: string; action?: { fromToken?: { symbol?: string }; toToken?: { symbol?: string } } };
+
+function lifiHops(steps: LifiStep[] | undefined, fallback: string): string[] {
+  const hops = (steps || [])
+    .filter((step) => step.type !== "protocol")
+    .map((step) => hop(step.tool || "hop", step.action?.fromToken?.symbol || "", step.action?.toToken?.symbol || ""));
+  return hops.length ? hops : [fallback];
+}
+
+const LIFI_SOL = "1151111081099710";
+const RELAY_SOL = 792703809;
+
+async function lifiQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigint): Promise<BridgeQuote | null> {
+  const fromChain = input.src.kind === "solana" ? LIFI_SOL : String(input.src.chainId);
+  const toChain = input.dst.kind === "solana" ? LIFI_SOL : String(input.dst.chainId);
+  const q = new URLSearchParams({
+    fromChain,
+    toChain,
+    fromToken: input.tokenIn.address,
+    toToken: input.tokenOut.address,
+    fromAmount: atoms.toString(),
+    fromAddress: input.sender,
+    toAddress: input.recipient,
+  });
+  const res = await fetch(`https://li.quest/v1/quote?${q}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+  const body = (await res.json()) as { tool?: string; estimate?: { toAmount?: string }; includedSteps?: LifiStep[]; transactionRequest?: { data?: string; to?: string; value?: string } };
+  const tx = body.transactionRequest;
+  const raw = body.estimate?.toAmount;
+  if (!res.ok || !tx?.data || !raw) return null;
+  if (input.src.kind !== "solana" && !tx.to) return null;
+  const receive = Number(raw) / 10 ** input.tokenOut.decimals;
+  if (!(receive > 0)) return null;
+  return {
+    send: input.amount,
+    receive,
+    receiveSymbol: input.tokenOut.symbol,
+    impact: input.amount > 0 ? (input.amount - receive) / input.amount : 0,
+    tx: input.src.kind === "solana" ? { data: tx.data, encoding: "base64" } : { data: tx.data, to: tx.to, value: tx.value },
+    srcKind: input.src.kind,
+    venue: body.tool ? `LI.FI · ${body.tool}` : "LI.FI",
+    hops: lifiHops(body.includedSteps, body.tool || "LI.FI"),
+    cut: "",
+  };
+}
+
+async function mayanLane(input: Parameters<typeof quoteBridge>[0]): Promise<BridgeQuote | null> {
+  if (input.src.id !== "solana" || input.tokenIn.symbol !== "USDC" || input.tokenOut.symbol !== "USDC") return null;
+  if (input.amount < 5 || input.amount > 5000) return null;
+  const lane = input.dst.id === "bnb" ? "bsc" : input.dst.id;
+  const quoted = await mayanQuote({ data: { lane, amount: input.amount } }).catch(() => null);
+  if (!quoted || !(quoted.out > 0)) return null;
+  return {
+    send: input.amount,
+    receive: quoted.out,
+    receiveSymbol: "USDC",
+    impact: input.amount > 0 ? (input.amount - quoted.out) / input.amount : 0,
+    tx: { data: "" },
+    srcKind: "solana",
+    venue: `Mayan · ${quoted.route}`,
+    hops: [quoted.route || "Mayan Swift"],
+    mayan: { quote: quoted.quote, at: quoted.quotedAt, dest: input.recipient },
+    cut: "",
+  };
+}
+
+async function relayQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigint): Promise<BridgeQuote | null> {
+  if (input.dst.kind !== "evm") return null;
+  const res = await fetch("https://api.relay.link/quote/v2", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      user: input.sender,
+      recipient: input.recipient,
+      originChainId: RELAY_SOL,
+      destinationChainId: input.dst.chainId,
+      originCurrency: input.tokenIn.address,
+      destinationCurrency: input.tokenOut.address,
+      amount: atoms.toString(),
+      tradeType: "EXACT_INPUT",
+    }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  const body = (await res.json()) as {
+    message?: string;
+    details?: { currencyOut?: { amount?: string } };
+    steps?: Array<{ items?: Array<{ data?: { instructions?: RelayIx[]; addressLookupTableAddresses?: string[] } }> }>;
+  };
+  const raw = body.details?.currencyOut?.amount;
+  const data = body.steps?.[0]?.items?.[0]?.data;
+  if (!res.ok || !raw || !data?.instructions?.length) return null;
+  const receive = Number(raw) / 10 ** input.tokenOut.decimals;
+  if (!(receive > 0)) return null;
+  const packed = await compileRelay(data.instructions, data.addressLookupTableAddresses || [], input.sender);
+  return {
+    send: input.amount,
+    receive,
+    receiveSymbol: input.tokenOut.symbol,
+    impact: input.amount > 0 ? (input.amount - receive) / input.amount : 0,
+    tx: { data: packed, encoding: "base64" },
+    srcKind: "solana",
+    venue: "Relay",
+    hops: [hop("Relay solver", input.tokenIn.symbol, input.tokenOut.symbol)],
+    cut: "",
+  };
+}
+
+type RelayIx = { programId?: string; data?: string; keys?: Array<{ pubkey?: string; isSigner?: boolean; isWritable?: boolean }> };
+
+async function compileRelay(instructions: RelayIx[], tables: string[], payer: string): Promise<string> {
+  const ixs = instructions.map((ix) => {
+    if (!ix.programId || !ix.data) throw new Error("Relay left an instruction incomplete.");
+    return new TransactionInstruction({
+      programId: new PublicKey(ix.programId),
+      keys: (ix.keys || []).map((key) => ({
+        pubkey: new PublicKey(key.pubkey || ""),
+        isSigner: Boolean(key.isSigner),
+        isWritable: Boolean(key.isWritable),
+      })),
+      data: Buffer.from(ix.data, "hex"),
+    });
+  });
+  const alts: AddressLookupTableAccount[] = [];
+  for (const addr of tables) {
+    const info = (await rpc("getAccountInfo", [addr, { encoding: "base64" }])) as { value?: { data?: [string, string] } } | null;
+    const b64 = info?.value?.data?.[0];
+    if (!b64) throw new Error("Relay's lookup table did not load.");
+    alts.push(new AddressLookupTableAccount({ key: new PublicKey(addr), state: AddressLookupTableAccount.deserialize(Buffer.from(b64, "base64")) }));
+  }
+  const block = (await rpc("getLatestBlockhash", [{ commitment: "confirmed" }])) as { value?: { blockhash?: string } } | null;
+  const blockhash = block?.value?.blockhash;
+  if (!blockhash) throw new Error("No blockhash for the Relay order.");
+  const message = new TransactionMessage({ payerKey: new PublicKey(payer), recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(alts);
+  return Buffer.from(new VersionedTransaction(message).serialize()).toString("base64");
+}
+
+async function debridgeQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigint): Promise<BridgeQuote> {
   const affiliate = bridgeAffiliate();
   const qs = new URLSearchParams({
     srcChainId: String(input.src.chainId),
@@ -193,8 +365,10 @@ export async function quoteBridge(input: {
     receive,
     receiveSymbol: out?.symbol || input.tokenOut.symbol,
     impact: Number(body.usdPriceImpact) || 0,
-    tx: { data: body.tx.data, to: body.tx.to, value: body.tx.value },
+    tx: { data: body.tx.data, to: body.tx.to, value: body.tx.value, encoding: "hex" },
     srcKind: input.src.kind,
+    venue: "deBridge",
+    hops: [hop("deBridge solver", input.tokenIn.symbol, out?.symbol || input.tokenOut.symbol)],
     cut,
   };
 }
@@ -220,12 +394,13 @@ function hexToBytes(hex: string): Uint8Array {
 }
 
 export async function signBridge(quote: BridgeQuote, from: string): Promise<string> {
-  if (quote.receive < quote.send * 0.5) {
-    throw new Error(`That route only returns about ${quote.receive.toFixed(2)} ${quote.receiveSymbol}. It was not sent.`);
+  if (quote.sameUnit && quote.receive < quote.send * 0.95) {
+    throw new Error(`That route only returns about ${quote.receive.toFixed(2)} ${quote.receiveSymbol}. A stablecoin quote more than 5% light is not sent.`);
   }
+  if (quote.mayan) return signMayan(quote.mayan.quote, from, quote.mayan.dest, quote.mayan.at);
   if (quote.srcKind === "solana") {
     if (!globalThis.Buffer) globalThis.Buffer = Buffer;
-    const tx = VersionedTransaction.deserialize(hexToBytes(quote.tx.data));
+    const tx = VersionedTransaction.deserialize(quote.tx.encoding === "base64" ? Buffer.from(quote.tx.data, "base64") : hexToBytes(quote.tx.data));
     return sendVersioned(tx);
   }
   const w = window as unknown as { ethereum?: { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> }; phantom?: { ethereum?: { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> } } };

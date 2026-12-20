@@ -15,6 +15,7 @@ import { LaunchDesk } from "@/components/launch-desk";
 import { LendDesk } from "@/components/lend-desk";
 import { PerpDesk } from "@/components/perp-desk";
 import { RadarDesk } from "@/components/radar-desk";
+import { NftRail } from "@/components/nft-rail";
 import { OptionChain } from "@/components/option-chain";
 import { PrintChart } from "@/components/print-chart";
 import { CoverDesk } from "@/components/cover-desk";
@@ -79,6 +80,7 @@ export function PitFloor({
   onCredit,
   onDebit,
   start,
+  find,
   lane,
   focus,
   market,
@@ -86,6 +88,7 @@ export function PitFloor({
   frozen: boolean;
   chips: number;
   start?: DeskMode;
+  find?: string;
   lane?: "solana";
   focus?: "private";
   market?: BookId;
@@ -278,8 +281,10 @@ export function PitFloor({
     ["term", "Shares"],
   ] as const;
   const shown = desks;
+  const CHART_DESK = new Set(["tape", "spot", "xstock", "pre", "world", "comms", "poly"]);
   const about: Record<string, string> = {
     tape: "Every coin, xStock, and PreStock Jupiter can price. The chart, the 24h volume, and the ticket are on the name. You sign.",
+    nft: "Magic Eden floors on Solana. Tensor still wants a key. A buy signs on the marketplace.",
     spot: "The chart and the ticket. You sign the swap, now or for an open mission.",
     xstock: "Listed shares as tokens. The quote is checked before you sign.",
     pre: "Private names. One book. You sign the swap.",
@@ -317,14 +322,14 @@ export function PitFloor({
             </button>
           ))}
         </div>
-        {about[desk] ? <p className="mt-2 text-[13px] leading-snug text-white/55">{about[desk]}</p> : null}
+        {about[desk] && !CHART_DESK.has(desk) ? <p className="mt-2 text-[13px] leading-snug text-white/55">{about[desk]}</p> : null}
       </div>
-    <main className="m-3 min-h-0 flex-1">
+    <main className={cn("min-h-0 flex-1", CHART_DESK.has(desk) ? "mx-2 mt-1 mb-2" : "m-3")}>
       {addOpen ? <AddMoneyScreen onClose={() => setAddOpen(false)} /> : null}
       <div className="min-h-0 overflow-auto rounded-[22px] border border-white/10 bg-[#10131c]">
 
       {desk === "term" ? <TradeTerminal names={pre} /> : null}
-      {desk === "spot" || desk === "tape" || desk === "xstock" || desk === "pre" || desk === "world" || desk === "comms" || desk === "poly" ? (lane === "solana" && desk === "spot" ? <SolanaFloor house={pre} /> : <TradeBoard focus={desk === "tape" ? "Crypto" : desk === "xstock" ? "Listed" : desk === "pre" ? "PreStocks" : desk === "world" ? "Metals" : desk === "comms" ? "Commodities" : desk === "poly" ? "Predict" : market} />) : null}
+      {desk === "spot" || desk === "tape" || desk === "xstock" || desk === "pre" || desk === "world" || desk === "comms" || desk === "poly" ? (lane === "solana" && desk === "spot" ? <SolanaFloor house={pre} /> : <TradeBoard find={find} focus={desk === "tape" ? "Crypto" : desk === "xstock" ? "Listed" : desk === "pre" ? "PreStocks" : desk === "world" ? "Metals" : desk === "comms" ? "Commodities" : desk === "poly" ? "Predict" : market} />) : null}
       {desk === "smart" ? <SmartScreen /> : null}
       {desk === "prog" ? <ProgramDesk /> : null}
       {desk === "vault" ? (
@@ -342,6 +347,7 @@ export function PitFloor({
 
       {desk === "book" ? <MarketStream house={pre} cash={chips} onDebit={onDebit} onCredit={onCredit} /> : null}
       {desk === "wrap" ? <RadarDesk house={pre} /> : null}
+      {desk === "nft" ? <NftRail /> : null}
       {desk === "eco" ? <EcosystemDesk house={pre} /> : null}
       {desk === "futures" ? <FuturesDesk names={pre} /> : null}
       {desk === "loans" ? <LoansDesk /> : null}

@@ -46,7 +46,7 @@ function parse(xml: string, source: string): DeskHeadline[] {
     out.push({
       id: link,
       title,
-      body: field(block, "description").slice(0, 320),
+      body: field(block, "description").slice(0, 4000),
       source,
       url: link,
       image: img && img.startsWith("http") ? img : undefined,

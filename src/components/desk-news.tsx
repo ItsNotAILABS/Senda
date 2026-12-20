@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { openArticle } from "@/components/article-sheet";
 import { deskNews, type DeskHeadline } from "@/lib/desk-news";
 
 function ago(at: string) {
@@ -55,7 +56,7 @@ export function DeskNews({ limit = 18, flush = false }: { limit?: number; flush?
       <ul className="mt-2">
         {shown.map((row) => (
           <li key={row.id} className="border-b border-white/10 py-4">
-            <a href={row.url} target="_blank" rel="noreferrer" className="flex gap-3">
+            <button type="button" onClick={() => openArticle({ title: row.title, source: row.source, url: row.url, blurb: row.body })} className="flex w-full gap-3 text-left">
               {row.image ? (
                 <img src={row.image} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
               ) : (
@@ -69,7 +70,7 @@ export function DeskNews({ limit = 18, flush = false }: { limit?: number; flush?
                   {ago(row.at) ? ` · ${ago(row.at)}` : ""}
                 </span>
               </span>
-            </a>
+            </button>
           </li>
         ))}
       </ul>

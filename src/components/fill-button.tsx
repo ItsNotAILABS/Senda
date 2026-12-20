@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { routeFor } from "@/lib/route-field";
 import { previewFill } from "@/lib/fill-quote";
 import { connectPhantom } from "@/lib/phantom";
+import { signingAddress } from "@/lib/wallets";
 import { runPrestock } from "@/lib/prestock";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
@@ -33,7 +34,7 @@ export function FillButton({
     }
     setBusy(true);
     try {
-      const existing = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
+      const existing = signingAddress() || wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
       const owner = existing || (await connectPhantom());
       if (!existing) {
         const linked = wallet.linkChain(owner, "Phantom", "phantom");

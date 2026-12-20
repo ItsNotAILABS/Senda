@@ -10,7 +10,7 @@ export async function reconcileBitsoBatch({
  if(!pool || typeof reader?.byOriginId!=="function" ||
     typeof resolveApprovedOriginId!=="function" || !accountId)
   throw new Error("Reconciliation dependencies and provider account binding required");
- const claimed=await claimBitsoReconciliationJobs(pool,{limit});
+ const claimed=await claimBitsoReconciliationJobs(pool,{limit,accountId,eventType:"withdrawal"});
  const results=[];
  for(const job of claimed){
   try{

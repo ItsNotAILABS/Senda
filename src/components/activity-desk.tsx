@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { buildActivity, parseRecovery, recipientsOf, recoveryFile, searchActivity, type ActivityRow } from "@/lib/activity";
-import { readChain, rpc } from "@/lib/phantom";
+import { WalletLedger } from "@/components/wallet-ledger";
+import { readChain, pickOwner, rpc } from "@/lib/phantom";
 import { listTrades, rememberTrade } from "@/lib/trade-log";
 import { listTransactions, mergeRecovered, reconcileTransactions, type JournalEntry } from "@/lib/tx-journal.mjs";
 import { fundTreasury, readNativeTreasury } from "@/lib/treasury-fund";
@@ -19,7 +20,7 @@ function short(value: string): string {
 
 export function ActivityDesk() {
   const wallet = useWallet();
-  const owner = wallet.w.links.find((link) => link.kind === "phantom" || link.kind === "solana")?.address ?? "";
+  const owner = pickOwner(wallet.w.links);
   const [sol, setSol] = useState<number | null>(null);
   const [usdc, setUsdc] = useState<number | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
@@ -151,6 +152,7 @@ export function ActivityDesk() {
         <p className="mt-1 font-mono text-sm text-white/70">SOL {sol == null ? "—" : sol.toFixed(3)} · USDC {usdc == null ? "—" : usdc.toFixed(2)}</p>
         <p className="mt-2 text-xs text-white/45">{pending.length ? `${pending.length} not finalized. Do not send the same one again.` : "No pending send on this screen."}</p>
       </section>
+      <WalletLedger owner={owner} />
       <AgentBook />
 
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">

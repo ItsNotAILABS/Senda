@@ -31,7 +31,7 @@ export type Worker = {
   side: "buy" | "sell";
   queue: { symbol: string; side: "buy" | "sell"; usd: number; why: string } | null;
   checklist: string[];
-  log: { at: string; text: string; kind?: "info" | "action" | "success" }[];
+  log: { at: string; text: string; kind?: "info" | "action" | "success" | "you" | "agent" }[];
   createdAt: string;
   lastRunAt: string;
   runs: number;
@@ -145,7 +145,7 @@ export function dropWorker(id: string) {
   save(load().filter((row) => row.id !== id));
 }
 
-export function logWorker(id: string, text: string, kind: "info" | "action" | "success" = "info") {
+export function logWorker(id: string, text: string, kind: "info" | "action" | "success" | "you" | "agent" = "info") {
   const row = load().find((item) => item.id === id);
   if (!row) return;
   patchWorker(id, {

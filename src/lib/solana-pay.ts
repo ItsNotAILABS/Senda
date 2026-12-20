@@ -32,6 +32,10 @@ export function usdcPayLink(to: string, usd: number, memo: string): string {
   return `solana:${to.trim()}?${q.toString()}`;
 }
 
+function cleanAddr(raw: string): string {
+  return raw.replace(/\s+/g, "");
+}
+
 function rpc(method: string, params: unknown[]): Promise<unknown> {
   return chainRpc(method, params);
 }
@@ -93,7 +97,7 @@ export async function payUsdc(input: { owner: string; to: string; usd: number; m
   let owner: PublicKey;
   try {
     owner = new PublicKey(input.owner);
-    to = new PublicKey(input.to.trim());
+    to = new PublicKey(cleanAddr(input.to));
   } catch {
     throw new Error("That is not a Solana address.");
   }
@@ -138,7 +142,7 @@ export async function payToken(input: { owner: string; to: string; mint: string;
   let mint: PublicKey;
   try {
     owner = new PublicKey(input.owner);
-    to = new PublicKey(input.to.trim());
+    to = new PublicKey(cleanAddr(input.to));
     mint = new PublicKey(input.mint);
   } catch {
     throw new Error("That is not a Solana address.");
@@ -214,7 +218,7 @@ export async function paySol(input: { owner: string; to: string; sol: number }):
   let to: PublicKey;
   try {
     owner = new PublicKey(input.owner);
-    to = new PublicKey(input.to.trim());
+    to = new PublicKey(cleanAddr(input.to));
   } catch {
     throw new Error("That is not a Solana address.");
   }
@@ -343,7 +347,7 @@ export async function payMint(input: { owner: string; to: string; mint: string; 
   let mint: PublicKey;
   try {
     owner = new PublicKey(input.owner);
-    to = new PublicKey(input.to.trim());
+    to = new PublicKey(cleanAddr(input.to));
     mint = new PublicKey(input.mint);
   } catch {
     throw new Error("That is not a Solana address.");

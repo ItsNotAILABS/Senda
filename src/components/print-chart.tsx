@@ -248,6 +248,10 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
   }, [mint]);
 
   useEffect(() => {
+    if (shot === "tv" && !TV[symbol.toUpperCase()]) setShot(null);
+  }, [symbol, shot]);
+
+  useEffect(() => {
     if (!mint) return;
     let live = true;
     const cached = readBars(mint, span);
@@ -492,7 +496,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
             <option value="candles">Candles</option>
             <option value="line">Line</option>
             <option value="volume">Volume</option>
-            <option value="binance">Binance</option>
+            <option value="binance">TradingView</option>
           </select>
         </label>
       </div>
@@ -516,6 +520,29 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
           <button type="button" onClick={() => setShot(chartRef.current?.png() ?? null)} className="h-9 px-2 text-[12px] text-[#d1d4dc]">Print</button>
           <button type="button" onClick={() => setScreen(true)} className="h-9 px-2 text-[12px] font-semibold text-[#c6f56a]">Expand</button>
         </span>
+      </div>
+      <div className="flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1">
+        <button
+          type="button"
+          onClick={() => setShot(TV[symbol.toUpperCase()] ? "tv" : "no-book")}
+          className="h-7 shrink-0 rounded-full bg-[#2962ff] px-2.5 text-[11px] font-semibold text-white"
+        >
+          TradingView
+        </button>
+        {DRAW_TOOLS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setTool((on) => (on === id ? "" : id));
+              setDraft(null);
+              setAim(null);
+            }}
+            className={`h-7 shrink-0 rounded-full px-2.5 text-[11px] ${tool === id ? "bg-[#d1d4dc] text-[#131722]" : "text-[#787b86]"}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <div className="flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1">
         {(
@@ -563,7 +590,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
                       {label}
                     </button>
                   ))}
-                  <p className="px-3 py-1.5 text-[10px] leading-snug text-[#787b86]">Drag a drawing to move it. Pitchfork, Elliott, and Gann are not on this chart.</p>
+                  <p className="px-3 py-1.5 text-[10px] leading-snug text-[#787b86]">Tap the chart to place it. Drag a drawing to move it. TradingView, the blue button, opens their chart with its own tools.</p>
                 </div>,
                 document.body,
               )
@@ -796,7 +823,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]" }: { mint: st
             <p className="text-sm text-[#d1d4dc]">Binance · {symbol}. This is not the pool.</p>
             <button type="button" onClick={() => setShot(null)} className="min-h-10 rounded-full bg-[#d1d4dc] px-4 text-sm font-semibold text-[#131722]">Close</button>
           </div>
-          <iframe title={`${symbol} on Binance`} sandbox="allow-scripts allow-same-origin" src={`https://www.tradingview.com/widgetembed/?symbol=${encodeURIComponent(TV[symbol.toUpperCase()])}&interval=${span}&hidetoptoolbar=0&theme=dark&style=1&locale=en`} className="min-h-0 w-full flex-1 border-0" />
+          <iframe title={`${symbol} on TradingView`} src={`https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify({ autosize: true, symbol: TV[symbol.toUpperCase()], interval: span, timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en", hide_top_toolbar: false, hide_side_toolbar: false, allow_symbol_change: true, withdateranges: true, details: true, save_image: true, studies: ["RSI@tv-basicstudies", "MASimple@tv-basicstudies"], support_host: "https://www.tradingview.com" }))}`} className="min-h-0 w-full flex-1 border-0 bg-[#050508]" />
         </div>
       ) : null}
     </div>

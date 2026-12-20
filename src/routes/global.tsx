@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { InternationalDesk } from "@/components/international-desk";
+import { WorldHome } from "@/components/world-home";
 
 export const Route = createFileRoute("/global")({
   component: Page,
@@ -9,7 +9,7 @@ export const Route = createFileRoute("/global")({
 function Page() {
   return (
     <AppShell>
-      <InternationalDesk />
+      <WorldHome />
     </AppShell>
   );
 }

@@ -41,13 +41,14 @@ export function insideWalletApp(): boolean {
   if (typeof window !== "undefined") {
     const w = window as unknown as {
       phantom?: { solana?: unknown };
-      solana?: { isPhantom?: boolean };
+      solana?: { isPhantom?: boolean; isSolflare?: boolean };
+      solflare?: unknown;
       backpack?: unknown;
       okxwallet?: { solana?: unknown };
       trustwallet?: { solana?: unknown };
       coinbaseSolana?: unknown;
     };
-    if (w.phantom?.solana || w.solana?.isPhantom || w.solflare || w.backpack || w.okxwallet?.solana || w.trustwallet?.solana || w.coinbaseSolana) return true;
+    if (w.phantom?.solana || w.solana?.isPhantom || w.solana?.isSolflare || w.solflare || w.backpack || w.okxwallet?.solana || w.trustwallet?.solana || w.coinbaseSolana) return true;
   }
   if (typeof navigator === "undefined") return false;
   return /Phantom|Solflare|Backpack|OKX|Trust/i.test(navigator.userAgent);
@@ -220,7 +221,7 @@ export function openWalletBrowser(wallet: MobileWallet) {
   leave(browseHref(wallet));
 }
 
-/** Opens the wallet app on this page. Signing happens on the injected provider, the same sheet as a normal confirm. */
+/** Opens the wallet's own browser on this page. Signing happens on the injected provider, the same sheet as a normal confirm. */
 export function startMobileConnect(wallet: MobileWallet, _keepTx = false) {
   localStorage.removeItem(PENDING);
   openWalletBrowser(wallet);

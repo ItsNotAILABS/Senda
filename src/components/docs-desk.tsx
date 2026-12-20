@@ -615,6 +615,51 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
       },
     ],
   },
+  {
+    id: "connect",
+    label: "Outside",
+    lede: "Grok, Claude, and any other agent. They queue. You sign.",
+    pages: [
+      {
+        id: "door",
+        title: "The three doors",
+        body: [
+          {
+            h: "What they can call",
+            p: [
+              "GET /api/desk?op=trending returns the coins Jupiter is trading. GET /api/desk?op=models returns Brief, Fast, Desk, Reason, Pro, and Floor, with the price of a turn. Neither call signs.",
+              "POST /api/senda takes one JSON object with a universe and an op. A pay is a Solana Pay link. Phantom signs it. Senda does not hold the key.",
+              "POST /api/mcp is the Model Context Protocol. initialize, then tools/list, then tools/call. The same tools are on POST /api/agent. A harness token is Authorization: Bearer. It is not a wallet key.",
+            ],
+          },
+          {
+            h: "The CLI",
+            p: [
+              "node cli/senda.mjs desk trending",
+              "node cli/senda.mjs desk models",
+              "node cli/senda.mjs mcp tools",
+              "node cli/senda.mjs mcp call desk --token <the harness token>",
+              "Set SENDA_URL if the desk is not on this machine. The CLI queues and reads. It does not sign.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "rules",
+        title: "What an outside agent does not get",
+        body: [
+          {
+            h: "The signature stays here",
+            p: [
+              "Open Harness, open a mission, and copy the desk call. The agent quotes, then queues. You sign on this phone. A quote is not a fill.",
+              "A private model is different. That key stays in this browser and goes only to the address you typed. Senda does not see it, and that mode does not queue.",
+              "The venues that build a transaction are Jupiter Ultra, Raydium, and DFlow. The one that pays more is the one the wallet is asked to sign. A venue that does not build a transaction is not offered.",
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 export function DocsDesk({ bookId }: { bookId?: string }) {

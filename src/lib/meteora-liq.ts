@@ -89,3 +89,29 @@ export async function readMeteoraPool(address: string): Promise<MeteoraPool | { 
 export const meteoraPool = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ address: z.string().min(32).max(48) }).parse(input))
   .handler(async ({ data }) => readMeteoraPool(data.address));
+
+export type MeteoraBoard = {
+  ok: true;
+  rows: Array<{ name: string; address: string; tvl: number; volume24h: number; fee: number }>;
+};
+
+/** Deepest Meteora DLMM pools right now. Read-only. Not a balance. */
+export const meteoraBoard = createServerFn({ method: "GET" }).handler(async (): Promise<MeteoraBoard | { ok: false; reason: string }> => {
+  const q = new URLSearchParams({ sort_by: "tvl:desc", page_size: "6" });
+  const res = await fetch(`${API}?${q}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!res) return { ok: false, reason: "Meteora did not answer." };
+  if (!res.ok) return { ok: false, reason: `Meteora ${res.status}` };
+  const json = (await res.json()) as { data?: Pool[] };
+  const rows = (json.data ?? [])
+    .map((pool) => ({
+      name: pool.name || `${pool.token_x?.symbol || "—"}-${pool.token_y?.symbol || "—"}`,
+      address: pool.address || "",
+      tvl: Number(pool.tvl) || 0,
+      volume24h: Number(pool.volume?.["24h"]) || 0,
+      fee: Number(pool.dynamic_fee_pct) || 0,
+    }))
+    .filter((pool) => pool.address && pool.tvl > 0)
+    .slice(0, 6);
+  if (!rows.length) return { ok: false, reason: "Meteora returned no pools." };
+  return { ok: true, rows };
+});

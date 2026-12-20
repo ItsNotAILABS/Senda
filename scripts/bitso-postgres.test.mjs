@@ -46,7 +46,12 @@ test("job persistence failure rolls back inbox receipt",async()=>{
 });
 test("private worker claims jobs with SKIP LOCKED and hard cap",async()=>{
  const d=db();
- assert.equal((await claimBitsoReconciliationJobs(d.pool,{limit:2}))[0].inbox_id,"event");
+ assert.equal((await claimBitsoReconciliationJobs(d.pool,{limit:2,accountId:"acct"}))[0].inbox_id,"event");
  assert.ok(d.log.some(x=>x.sql.includes("SKIP LOCKED")));
- await assert.rejects(claimBitsoReconciliationJobs(d.pool,{limit:21}),/limit/);
+ const claim=d.log.find(x=>x.sql.includes("WITH picked"));
+ assert.deepEqual(claim.params,[2,"acct","withdrawal"]);
+ assert.match(claim.sql,/account_id=\$2 AND event_type=\$3/);
+ await assert.rejects(claimBitsoReconciliationJobs(d.pool,{limit:21,accountId:"acct"}),/limit/);
+ await assert.rejects(claimBitsoReconciliationJobs(d.pool,{limit:2}),/account scope/);
+ await assert.rejects(claimBitsoReconciliationJobs(d.pool,{limit:2,accountId:"acct",eventType:"anything"}),/event type/);
 });

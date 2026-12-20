@@ -13,6 +13,7 @@ import { laneLine } from "@/lib/lane";
 import { connectPhantom, rpc, rpcVia } from "@/lib/phantom";
 import { agentStake, fundPurse, loadClearing } from "@/lib/clearing";
 import { payUsdc } from "@/lib/solana-pay";
+import { BRIDGE, quoteBridge } from "@/lib/bridge-swap";
 import { frozenWhy } from "@/lib/desk-freeze";
 import { phoenixBook, type PhoenixMarket } from "@/lib/phoenix-book";
 import { hlBook } from "@/lib/hl-book";
@@ -28,6 +29,8 @@ import { shortBook, signMarketShort } from "@/lib/short-market";
 import { connectWallet } from "@/lib/wallets";
 import { bookSignals, sized, type BookSignal } from "@/lib/book-strategies";
 import { armPro, loadPro } from "@/lib/pro-desk";
+import { asksPage, pageBrief, withMajors } from "@/lib/agent-pages";
+import { agentLook } from "@/lib/agent-look";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { wrappedUsdc } from "@/lib/vault-wrap";
@@ -42,6 +45,13 @@ import { RoboDesk } from "@/components/robo-desk";
 import type { AdvisorOrder } from "@/lib/advisors";
 import { ActorDesk } from "@/components/actor-desk";
 import { AgentChat } from "@/components/agent-chat";
+import { ModelSheet } from "@/components/model-sheet";
+import { askDesk } from "@/lib/agent-talk";
+import { postNotice } from "@/lib/notices";
+import { askOwn } from "@/lib/own-model";
+import { modelLabel, noteModelTurn, readModel } from "@/lib/model-lane";
+import { AgentSolo } from "@/components/agent-solo";
+import { TradeAgents } from "@/components/trade-agents";
 import { type StudioDesk } from "@/components/agent-studio";
 import { cn } from "@/lib/utils";
 
@@ -224,15 +234,17 @@ async function pacificaPreview(text: string): Promise<string | null> {
 }
 
 export function AgentFloor({ names }: { names: HouseListing[] }) {
-  const book = useMemo(() => names.filter((n) => n.venue === "prestocks" && n.last > 0), [names]);
+  const book = useMemo(() => withMajors(names), [names]);
   const wallet = useWallet();
   const [rows, setRows] = useState<Worker[]>([]);
   const [id, setId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [models, setModels] = useState(false);
   const [agentName, setAgentName] = useState("");
   const [agentJob, setAgentJob] = useState("");
   const [kind, setKind] = useState<AgentKind>("analysis");
   const [desk, setDesk] = useState<StudioDesk | "studio">("studio");
+  const [tools, setTools] = useState(false);
   const [proOn, setProOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState(false);
@@ -426,6 +438,45 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     const parts = text.trim().split(/\s+/);
     const op = parts[0]?.toLowerCase() ?? "";
     const rest = parts.slice(1).join(" ");
+    if (op === "look" || op === "search" || op === "web" || op === "chain" || /^https:\/\//i.test(text.trim())) {
+      const q = op === "look" || op === "search" || op === "web" || op === "chain" ? rest : text.trim();
+      if (!q) return { text: "Say look, then a token, a Solana address, a signature, or an https page." };
+      try {
+        return { text: await agentLook({ data: { q } }) };
+      } catch (error) {
+        return { text: error instanceof Error ? error.message : "That read did not answer." };
+      }
+    }
+    if (op === "send") {
+      const usd = Number(parts[1]);
+      const to = parts[2] || "";
+      if (!(usd > 0) || to.length < 32) return { text: "Say send, an amount, and a Solana address. Example: send 5 followed by the address. The wallet signs USDC on Solana. That is not a bridge." };
+      const owner = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || (await connectPhantom());
+      try {
+        const done = await payUsdc({ owner, to, usd });
+        return { text: `Sent $${usd.toFixed(2)} USDC on Solana. ${done.signature}\nThis chain has the transfer. A bridge to another chain is a different command.` };
+      } catch (error) {
+        return { text: error instanceof Error ? error.message : "The send did not sign." };
+      }
+    }
+    if (op === "bridge") {
+      const amount = Number(parts[1]);
+      const chain = (parts[2] || "base").toLowerCase();
+      const src = BRIDGE.find((item) => item.id === "solana");
+      const dst = BRIDGE.find((item) => item.id === chain);
+      const tokenIn = src?.tokens.find((item) => item.symbol === "USDC");
+      const tokenOut = dst?.tokens.find((item) => item.symbol === "USDC");
+      const sender = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
+      const recipient = wallet.w.links.find((l) => l.kind === "evm")?.address || "";
+      if (!(amount >= 5) || !src || !dst || !tokenIn || !tokenOut) return { text: "Say bridge, an amount of at least 5, and a chain. base, ethereum, arbitrum, optimism, polygon, avalanche, or bnb." };
+      if (!sender || !recipient) return { text: "Connect the Solana wallet and the Ethereum wallet. The quote needs both addresses. Nothing was signed." };
+      try {
+        const quote = await quoteBridge({ src, dst, tokenIn, tokenOut, amount, sender, recipient });
+        return { text: `From Solana USDC, ${quote.venue} would deliver about ${quote.receive.toFixed(2)} USDC on ${dst.name}.\n${quote.cut}\nOpen Bridge and sign it there. This chat does not send the bridge.` };
+      } catch (error) {
+        return { text: error instanceof Error ? error.message : "No bridge quoted." };
+      }
+    }
     if (op === "quote" || op === "route") {
       const name = book.find((n) => n.symbol.toLowerCase() === rest.toLowerCase());
       if (!name) return { text: "Name a symbol that is on the book. Example: route SOL" };
@@ -437,7 +488,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     }
     if (op === "tools") {
       return {
-        text: "This agent reads. It does not hold a key.\nverify — live checks. A built ticket is not a pass.\nreceipts — settlements written on this phone\nroute SYMBOL — Liquify ranks Jupiter against Raydium\npacifica SOL — the live Pacifica book\nphoenix — Solana perps\nhl GOLD — Hyperliquid\n\nA preview never signs. A spot buy still waits for your signature.",
+        text: "This agent reads. It does not hold a key.\nlook SOL — a live price and a public summary\nlook ADDRESS — SOL and USDC on that account\nlook SIGNATURE — whether that transaction landed\nlook https://… — the text of a public page\nverify — live checks. A built ticket is not a pass.\nroute SYMBOL — Liquify ranks Jupiter against Raydium\n\nA read never signs. A spot buy still waits for your signature.",
       };
     }
     if (op === "books" || op === "desk") return { text: BOOKS };
@@ -509,8 +560,10 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       return { text: `Filed. ${rest}` };
     }
     const card = kindOf(row.kind);
-    const canTrade = card.trades && row.maxUsd > 0;
-    const usd = canTrade ? dollarsIn(text, row.maxUsd) : 0;
+    const asked = /\b(buy|sell)\b/i.test(text);
+    if (asksPage(text) && !asked) return { text: pageBrief(text) };
+    const usd = asked || card.trades ? dollarsIn(text, row.maxUsd || 25) : 0;
+    const canTrade = (card.trades || asked) && usd > 0;
     if (canTrade && usd !== row.maxUsd) patchWorker(row.id, { maxUsd: usd });
     const pass = runInstruction(text, book, { side: row.side, maxUsd: canTrade ? usd : 0, symbols: row.symbols, trade: canTrade });
     const brief = openBrief(card.id, text);
@@ -555,12 +608,69 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     try {
       const row = parent;
       if (!row) return;
+      const op = clean.split(/\s+/)[0]?.toLowerCase() ?? "";
+      const command = /^(look|search|web|chain|send|bridge|quote|route|node|rpc|tools|books|desk|bill|receipts|check|verify|pacifica|phoenix|perps|hl|hyperliquid|slot|memory|vault|note)$/i.test(op) || /^https:\/\//i.test(clean) || Boolean(parseSpawn(clean));
       logWorker(row.id, clean, "you");
-      const answer = await reply(row, clean);
+      if (command) {
+        const answer = await reply(row, clean);
+        logWorker(row.id, answer.text, "agent");
+        load(answer.open ?? row.id);
+        return;
+      }
+      const lane = readModel();
+      if (lane.provider === "own" && lane.private) {
+        const quiet = await askOwn({
+          base: lane.base,
+          model: lane.model,
+          key: lane.key,
+          text: clean,
+          history: [...(row.log ?? [])].reverse().slice(-8).map((line) => ({
+            role: line.kind === "you" ? "user" as const : "assistant" as const,
+            text: line.text,
+          })),
+        });
+        if (!quiet.ok) throw new Error(quiet.error);
+        logWorker(row.id, quiet.text, "agent");
+        load(row.id);
+        return;
+      }
+      const namesOnBook = book.filter((item) => item.symbol && item.last > 0).slice(0, 24).map((item) => ({
+        symbol: item.symbol,
+        last: item.last,
+        premium: item.premium ?? null,
+        change24h: item.change24h ?? null,
+        liquidity: item.liquidity > 0 ? item.liquidity : undefined,
+      }));
+      const prior = [...(row.log ?? [])].reverse().slice(-8).map((line) => ({
+        role: line.kind === "you" ? "user" as const : "assistant" as const,
+        text: line.text.slice(0, 800),
+      }));
+      const answer = await askDesk({
+        data: {
+          text: clean,
+          cap: spendCap(),
+          book: namesOnBook,
+          agents: [],
+          history: prior,
+          lane: lane.provider === "own" ? lane : { provider: "senda", model: lane.model },
+          seat: { name: row.name, purpose: row.purpose.slice(0, 400), kind: "kind" in row && typeof row.kind === "string" ? row.kind : "desk" },
+        },
+      });
+      if (!answer.ok) throw new Error(answer.error);
+      if (answer.provider === "senda") noteModelTurn(answer.model, answer.usd);
       logWorker(row.id, answer.text, "agent");
-      load(answer.open ?? row.id);
+      postNotice({ kind: "news", title: row.name, body: answer.text.slice(0, 140) });
+      if (answer.proposal && answer.proposal.side !== "send") {
+        patchWorker(row.id, { queue: { symbol: answer.proposal.symbol, side: answer.proposal.side, usd: answer.proposal.usd, why: answer.proposal.why } });
+      }
+      load(row.id);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "The agent did not answer.");
+      const msg = e instanceof Error ? e.message : "The agent did not answer.";
+      if (parent) {
+        logWorker(parent.id, msg, "agent");
+        load(parent.id);
+      }
+      toast.error(msg);
     } finally {
       setWorking(false);
     }
@@ -642,6 +752,8 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     if (heldDesk) return toast.error(heldDesk);
     setBusy(true);
     try {
+      if (!(row.usd >= 1)) throw new Error("The smallest sign is $1.");
+      if (row.usd > spendCap()) throw new Error(`$${row.usd} is over the $${spendCap()} cap. Nothing was signed.`);
       await ensurePasskey(row.usd);
       const who = owner || (await connectPhantom());
       if (!owner) {
@@ -667,20 +779,13 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
 
   return (
     <div className="flex h-[calc(100dvh-12.5rem-env(safe-area-inset-bottom))] min-h-[24rem] flex-col bg-[#05060a] text-white lg:h-[calc(100dvh-4.5rem)]">
-      <div className="mx-2 mt-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            armPro();
-            setProOn(true);
-            setDesk("trade");
-          }}
-          className="h-9 rounded-full bg-white px-4 text-sm font-semibold text-black"
-        >
-          {proOn ? "Pro is on · Trading" : "Upgrade to Pro"}
-        </button>
-        <p className="truncate text-[11px] text-white/40">One signature. The agent queues inside your cap, up to $500. The wallet still signs.</p>
-      </div>
+      <ModelSheet open={models} onClose={() => setModels(false)} />
+      {desk === "studio" ? null : (
+        <div className="mx-2 mt-2 flex items-center justify-between gap-2">
+          <button type="button" onClick={() => setDesk("studio")} className="h-9 rounded-full bg-white px-4 text-sm font-semibold text-black">Chat</button>
+          <button type="button" onClick={() => setTools(true)} className="h-9 rounded-full bg-white/10 px-4 text-sm text-white/80">Tools</button>
+        </div>
+      )}
       {desk === "studio" ? (
         <AgentChat
           names={names}
@@ -693,36 +798,11 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
             setDesk("any");
           }}
           onSign={(row) => void signProposal(row)}
+          onTools={() => setTools(true)}
         />
       ) : (
       <>
-      <div className="glass-dark mx-2 mt-2 flex items-center gap-1 overflow-x-auto rounded-full px-2 py-1">
-        <button
-          type="button"
-          onClick={() => {
-            armPro();
-            setProOn(true);
-            setDesk("trade");
-          }}
-          className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", proOn ? "bg-[#d7e36a] text-black" : "bg-white text-black")}
-        >
-          {proOn ? "Pro on" : "Upgrade to Pro"}
-        </button>
-        <button type="button" onClick={() => setDesk("studio")} className="h-9 shrink-0 rounded-full bg-white px-4 text-sm font-semibold text-black">Team</button>
-        <button type="button" onClick={() => setDesk("floor")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "floor" ? "bg-white text-black" : "text-white/55")}>Floor</button>
-        <button type="button" onClick={() => setDesk("any")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "any" ? "bg-white text-black" : "text-white/55")}>Agents</button>
-        <button type="button" onClick={() => setDesk("play")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "play" ? "bg-white text-black" : "text-white/55")}>Playbook</button>
-        <button type="button" onClick={() => setDesk("robo")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "robo" ? "bg-white text-black" : "text-white/55")}>Robo</button>
-        <button type="button" onClick={() => setDesk("forge")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "forge" ? "bg-white text-black" : "text-white/55")}>Forge</button>
-        <button type="button" onClick={() => setDesk("trade")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "trade" ? "bg-white text-black" : "text-white/55")}>Trading</button>
-        <button type="button" onClick={() => setDesk("kit")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "kit" ? "bg-white text-black" : "text-white/55")}>Kit</button>
-        <button type="button" onClick={() => setDesk("harness")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "harness" ? "bg-white text-black" : "text-white/55")}>Harness{queued > 0 ? ` ${queued}` : ""}</button>
-        <button type="button" onClick={() => setDesk("actors")} className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", desk === "actors" ? "bg-white text-black" : "text-white/55")}>Actors</button>
-        <Link to="/agents/meter" className="flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold text-white/55">Meter</Link>
-        <Link to="/agents/grants" className="flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-semibold text-white/55">Grants</Link>
-        <span className="ml-2 hidden shrink-0 text-xs text-white/35 sm:inline">{desk === "floor" ? "The floor writes the strategy. You set the promise and the cap. Phantom signs." : desk === "play" ? "Your sentence. Pool price and volume. Phantom signs." : desk === "forge" ? "Strategies, a sealed devnet agent, or a launch. Mainnet USDC still needs your signature." : desk === "robo" ? "Shipped traders. Forge is where yours live." : desk === "kit" ? "An outside agent can look and queue. It never gets a key." : desk === "harness" ? "The token lets an agent queue. You still sign." : desk === "trade" ? "You sign the live trade. Paper stays on the other switch." : "Name it. Tell it the job. Come back to it."}</span>
-      </div>
-      {desk === "floor" ? <FloorDesk names={names} /> : desk === "play" ? <PlaybookDesk names={names} /> : desk === "actors" ? <ActorDesk /> : desk === "kit" ? <AgentKit /> : desk === "harness" ? <AgentHarness /> : desk === "forge" ? <ForgeDesk names={names} busy={busy} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "robo" ? <RoboDesk names={names} busy={busy} onOpenForge={() => setDesk("forge")} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "trade" ? <TradeAgents names={names} /> : (
+      {desk === "floor" ? <FloorDesk names={names} /> : desk === "play" ? <PlaybookDesk names={names} /> : desk === "actors" ? <ActorDesk /> : desk === "kit" ? <AgentKit /> : desk === "harness" ? <AgentHarness /> : desk === "forge" ? <ForgeDesk names={names} busy={busy} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "robo" ? <RoboDesk names={names} busy={busy} onOpenForge={() => setDesk("forge")} onSign={(order) => void signSignal(asSignal(order), order.usd)} /> : desk === "trade" ? <div className="min-h-0 flex-1 overflow-y-auto"><AgentSolo names={names} workers={rows} owner={owner} busy={busy} onSign={(row) => void signProposal(row)} /><TradeAgents names={names} /></div> : (
       <>
       <div className="flex items-center gap-2 overflow-x-auto border-b border-white/10 px-3 py-2">
         <span className="shrink-0 px-2 font-mono text-[11px] tracking-[0.18em] text-accent uppercase">Agent</span>
@@ -912,9 +992,14 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
               <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
-                {thread.length === 0 && !selected.queue ? <p className="text-sm text-white/35">Tell it a size and a name. It will wait.</p> : null}
+                {thread.length === 0 && !selected.queue ? (
+                  <div className="text-sm leading-relaxed text-white/55">
+                    <p>Ask what is going on, or name a token and a size. A buy waits for your signature.</p>
+                    <p className="mt-3 text-white/40">Forge writes a skill. Harness is for Claude or Grok outside this phone. Kit is the brief you paste them. Verify grades a live check. Work is the board people pay for.</p>
+                  </div>
+                ) : null}
                 {thread.map((line, i) =>
-                  (line.role ?? "agent") === "you" ? (
+                  line.kind === "you" ? (
                     <div key={`${line.at}-${i}`} className="flex justify-end">
                       <div className="max-w-[80%] rounded-[22px] bg-white px-3.5 py-2.5 text-[15px] text-black">{line.text}</div>
                     </div>
@@ -962,7 +1047,8 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
               <div className="senda-gloss mx-auto flex w-full max-w-4xl flex-col gap-2 rounded-[28px] p-2">
                 <div className="flex gap-1.5 overflow-x-auto px-1">
                   {[
-                    ["route SOL", "Route"],
+                    ["bridge 25 base", "Bridge"],
+                    ["buy SOL $25", "SOL"],
                     ["phoenix", "Phoenix"],
                     ["check", "Verify"],
                     ["bill 1", "Bill"],
@@ -974,6 +1060,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
                   ))}
                 </div>
                 <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setModels(true)} className="h-8 shrink-0 rounded-full bg-[#d6ff4a] px-3 text-[11px] font-semibold text-[#101210]">{modelLabel(readModel())}</button>
                   <input
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -1074,6 +1161,40 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       )}
       </>
       )}
+      {tools ? (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50" role="dialog" aria-label="Agent tools">
+          <button type="button" className="absolute inset-0" aria-label="Close" onClick={() => setTools(false)} />
+          <div className="glass-sheet relative mb-[max(5.5rem,env(safe-area-inset-bottom))] max-h-[70vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] tracking-[0.16em] text-[#d6ff4a] uppercase">Tools</p>
+              <button type="button" onClick={() => setTools(false)} className="text-sm text-white/50">Close</button>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {([
+                ["floor", "Floor", "A promise and a cap. You sign."],
+                ["trade", "Trading", "Discount and premium. You sign."],
+                ["robo", "Robo", "The traders that already ship."],
+                ["play", "Playbook", "Your sentence, kept."],
+                ["forge", "Forge", "A strategy you wrote."],
+                ["any", "Your agents", "Make one and come back to it."],
+                ["kit", "Kit", "A brief for an outside agent. No key."],
+                ["harness", "Harness", queued > 0 ? `${queued} waiting. You still sign.` : "A token that can queue. You sign."],
+                ["actors", "Actors", "A runtime for one actor."],
+              ] as Array<[StudioDesk, string, string]>).map(([id, label, line]) => (
+                <button key={id} type="button" onClick={() => { setDesk(id); setTools(false); }} className="glass-dark rounded-2xl p-3 text-left">
+                  <span className="block text-sm font-semibold">{label}</span>
+                  <span className="mt-1 block text-[11px] leading-snug text-white/40">{line}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => { armPro(); setProOn(true); setDesk("trade"); setTools(false); }} className="h-9 rounded-full bg-[#d7e36a] px-4 text-sm font-semibold text-black">{proOn ? "Pro is on" : "Upgrade to Pro"}</button>
+              <Link to="/agents/meter" className="flex h-9 items-center rounded-full bg-white/10 px-4 text-sm">Meter</Link>
+              <Link to="/agents/grants" className="flex h-9 items-center rounded-full bg-white/10 px-4 text-sm">Grants</Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

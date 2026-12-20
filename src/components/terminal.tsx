@@ -11,7 +11,7 @@ import { derivBook, type DerivRow } from "@/lib/deriv-book";
 import { buildPerpIncrease, executePerpTx } from "@/lib/jup-venues";
 import { openBase } from "@/lib/open-base";
 import { shortBook } from "@/lib/short-market";
-import { connectWallet } from "@/lib/wallets";
+import { connectWallet, signingAddress } from "@/lib/wallets";
 import { getHouse, HOUSE_FALLBACK, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { holdTrade } from "@/lib/offline-rail";
@@ -298,7 +298,7 @@ export function Terminal({ lane = "trade", onLane }: { lane?: "trade" | "solana"
   }, [leg, usd, review]);
 
   async function signer(): Promise<string> {
-    const have = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
+    const have = signingAddress() || wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
     const who = have || (await connectPhantom());
     if (!have) {
       const linked = wallet.linkChain(who, "Phantom", "phantom");

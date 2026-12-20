@@ -1104,10 +1104,21 @@ export function linkChain(
   } else if (addr.length < 32 || addr.length > 48) {
     return { error: "That doesn’t look like a Solana address." };
   }
-  if (w.links.some((l) => l.address.toLowerCase() === addr.toLowerCase())) return { error: "Already linked." };
+  const nextLabel = label.trim() || kind;
+  const existing = w.links.find((l) => l.address.toLowerCase() === addr.toLowerCase());
+  if (existing) {
+    const known = new Set(["Phantom", "Solflare", "Backpack", "Glow", "OKX", "Bitget", "Trust", "Coinbase", "Nightly", "Coin98", "Solana", "Wallet"]);
+    if (known.has(existing.label) && known.has(nextLabel) && (existing.label !== nextLabel || existing.kind !== kind)) {
+      return {
+        ...w,
+        links: w.links.map((l) => (l.address.toLowerCase() === addr.toLowerCase() ? { ...l, label: nextLabel, kind } : l)),
+      };
+    }
+    return { error: "Already linked." };
+  }
   return {
     ...w,
-    links: [{ id: nid("ln"), label: label.trim() || kind, address: addr, kind }, ...w.links],
+    links: [{ id: nid("ln"), label: nextLabel, address: addr, kind }, ...w.links],
   };
 }
 

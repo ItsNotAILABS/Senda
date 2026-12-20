@@ -3,6 +3,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { cachedJson } from "@/lib/net-cache";
+import { geckoGet, geckoMintPrices } from "@/lib/gecko";
 import { PRESTOCK_MINTS } from "@/lib/phantom";
 
 export type BoardGroup = "company" | "crypto" | "listed" | "stake";
@@ -113,10 +114,13 @@ export const loadPulse = createServerFn({ method: "GET" }).handler(async (): Pro
       })
       .catch(() => 0),
   ]);
-  const rows = UNIVERSE.map((n) => {
+  const fresh = UNIVERSE.map((n) => {
     const row = price[n.mint] || {};
     return { ...n, price: Number(row.usdPrice) || 0, change: Number(row.priceChange24h) || 0 };
   }).filter((n) => n.price > 0);
+  const prior = new Map((lastPulse?.rows || []).map((row) => [row.mint, row]));
+  for (const row of fresh) prior.set(row.mint, row);
+  const rows = [...prior.values()];
   if (!rows.length && lastPulse) return lastPulse;
   const next = { rows, slot, ms: Date.now() - t0 };
   if (rows.length) lastPulse = next;
@@ -136,7 +140,7 @@ async function spotFallback(ids: string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   const names = [...new Set(ids.map((id) => SPOT[id]).filter(Boolean))];
   if (names.length) {
-    const r = await cachedJson(`https://api.coingecko.com/api/v3/simple/price?ids=${names.join(",")}&vs_currencies=usd`, 20_000);
+    const r = await geckoGet(`/simple/price?ids=${names.join(",")}&vs_currencies=usd`, 20_000);
     if (r.ok) {
       const body = r.body as Record<string, { usd?: number }>;
       for (const id of ids) {
@@ -164,7 +168,9 @@ export const priceMints = createServerFn({ method: "POST" })
     const r = await cachedJson(`https://lite-api.jup.ag/price/v3?ids=${data.ids.join(",")}`, 15_000);
     const body = r.ok ? (r.body as Record<string, { usdPrice?: number }>) : {};
     const missing = data.ids.filter((mint) => !(Number(body[mint]?.usdPrice) > 0));
-    const fallback = missing.length ? await spotFallback(missing) : new Map<string, number>();
-    return data.ids.map((mint) => ({ mint, price: Number(body[mint]?.usdPrice) || fallback.get(mint) || 0 }));
+    const byMint = missing.length ? await geckoMintPrices(missing) : new Map<string, number>();
+    const still = missing.filter((mint) => !(byMint.get(mint) && (byMint.get(mint) || 0) > 0));
+    const fallback = still.length ? await spotFallback(still) : new Map<string, number>();
+    return data.ids.map((mint) => ({ mint, price: Number(body[mint]?.usdPrice) || byMint.get(mint) || fallback.get(mint) || 0 }));
   });
 

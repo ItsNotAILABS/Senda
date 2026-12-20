@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { CardGallery } from "@/components/card-gallery";
 import { CorridorCard } from "@/components/corridor-card";
 import { CardFund } from "@/components/card-fund";
 import { MoneyJumps } from "@/components/money-jumps";
@@ -234,6 +235,7 @@ export function CardsDesk({
 
   return (
     <main className="senda-rise space-y-3 px-3 py-3 lg:px-4">
+      {view === "all" || view === "account" || view === "number" ? <CardGallery /> : null}
       {view === "all" ? (
       <>
       <TabLead

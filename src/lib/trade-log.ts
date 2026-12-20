@@ -4,6 +4,21 @@ import { invalidateChain, showInPhantom } from "@/lib/phantom";
 
 const KEY = "senda.trades.v1";
 const EVENT = "senda-trade";
+let fillHeld: TradeFill | null = null;
+let fillGate = false;
+
+/** Keep the receipt off the screen until the swap landing has played. */
+export function holdFill() {
+  fillGate = true;
+  fillHeld = null;
+}
+
+export function releaseFill() {
+  fillGate = false;
+  const row = fillHeld;
+  fillHeld = null;
+  if (row && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVENT, { detail: row }));
+}
 const SKIP_WATCH = new Set([
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH",
@@ -66,7 +81,12 @@ export function rememberTrade(row: Omit<TradeFill, "at">) {
   } catch {
     /* quota */
   }
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVENT, { detail: next }));
+  if (typeof window === "undefined") return;
+  if (fillGate) {
+    fillHeld = next;
+    return;
+  }
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: next }));
 }
 
 /** One signed fill. The blotter, the balances, and Phantom's list all hear it. */

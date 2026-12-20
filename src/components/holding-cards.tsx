@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-import { brandIcon, equityIcon, listedMint, loadFaceBook, tokenListIcon, trustIcon, type FaceRow } from "@/lib/face-book";
+import { brandIcon, listedMint, loadFaceBook, tokenListIcon, trustIcon, type FaceRow } from "@/lib/face-book";
+import { mintFace } from "@/lib/gecko";
 import type { HoldMove } from "@/lib/hold-tape";
 import type { TokenMark } from "@/lib/token-mark";
 
@@ -123,24 +124,86 @@ export function useFace(mint?: string, symbol?: string): Face | null {
   );
 }
 
-export function MarkFace({ icon, symbol, mint, size = 36, fill = false }: { icon?: string; symbol: string; mint?: string; size?: number; fill?: boolean }) {
+const iconCache = new Map<string, string>();
+const iconWait = new Map<string, Promise<string>>();
+
+function usableIcon(src?: string): src is string {
+  return !!src && (src.startsWith("/") || src.startsWith("https://") || src.startsWith("http://"));
+}
+
+function jupIcon(query: string): Promise<string> {
+  const key = query.trim();
+  if (key.length < 2) return Promise.resolve("");
+  const cached = iconCache.get(key);
+  if (cached != null) return Promise.resolve(cached);
+  const pending = iconWait.get(key);
+  if (pending) return pending;
+  const job = fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(key)}`, { headers: { accept: "application/json" } })
+    .then((res) => (res.ok ? res.json() : []))
+    .then((rows: Array<{ id?: string; symbol?: string; icon?: string }>) => {
+      const hit = Array.isArray(rows)
+        ? rows.find((row) => row.id === key) || rows.find((row) => row.symbol?.toUpperCase() === key.toUpperCase())
+        : undefined;
+      const icon = usableIcon(hit?.icon) ? hit.icon : "";
+      iconCache.set(key, icon);
+      return icon;
+    })
+    .catch(() => {
+      iconCache.set(key, "");
+      return "";
+    })
+    .finally(() => iconWait.delete(key));
+  iconWait.set(key, job);
+  return job;
+}
+
+export function MarkFace({ icon, symbol, mint, size = 36, fill = false, className }: { icon?: string; symbol: string; mint?: string; size?: number; fill?: boolean; className?: string }) {
   const face = useFace(mint, symbol);
   const resolved = mint || listedMint(symbol);
-  const chain = [icon, brandIcon(symbol), face?.icon, equityIcon(symbol), tokenListIcon(resolved), trustIcon(resolved)].filter((src): src is string => !!src);
+  const [jup, setJup] = useState("");
+  const [cg, setCg] = useState("");
+  useEffect(() => {
+    if (brandIcon(symbol) || (usableIcon(icon) && icon.includes("static.datapi.jup.ag"))) {
+      setJup("");
+      return;
+    }
+    const key = resolved || symbol;
+    if (!key) return;
+    const cached = iconCache.get(key);
+    if (cached) {
+      setJup(cached);
+      return;
+    }
+    let live = true;
+    void jupIcon(key).then((src) => {
+      if (live) setJup(src);
+      if (!live || usableIcon(src) || !resolved || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(resolved)) return;
+      if ([brandIcon(symbol), icon, face?.icon, tokenListIcon(resolved), trustIcon(resolved)].some(usableIcon)) return;
+      return mintFace({ data: { mint: resolved } })
+        .then((mark) => {
+          if (live) setCg(mark.image);
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      live = false;
+    };
+  }, [resolved, symbol, icon, face?.icon]);
+  const chain = [brandIcon(symbol), jup, icon, face?.icon, cg, tokenListIcon(resolved), trustIcon(resolved)].filter(usableIcon);
   const [step, setStep] = useState(0);
-  useEffect(() => setStep(0), [mint, symbol, icon, face?.icon]);
+  useEffect(() => setStep(0), [mint, symbol, icon, face?.icon, jup, cg]);
   const src = chain[step];
   const box = fill ? undefined : { width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.28)) };
   const shape = "shrink-0 rounded-full bg-[#16181d] object-contain ring-1 ring-inset ring-white/12";
   if (!src) {
     const letters = (symbol || "?").replace(/x$/i, "").slice(0, 2).toUpperCase();
     return (
-      <span className={cn("grid place-items-center rounded-full bg-[#1c1c1e] font-semibold tracking-tight text-white ring-1 ring-inset ring-white/15", fill && "size-full text-[0.32em]")} style={box}>
+      <span className={cn("grid place-items-center rounded-full bg-[#1c1c1e] font-semibold tracking-tight text-white ring-1 ring-inset ring-white/15", fill && "size-full text-[0.32em]", className)} style={box}>
         {letters}
       </span>
     );
   }
-  return <img src={src} alt="" onError={() => setStep((n) => n + 1)} className={cn(shape, fill && "size-full")} style={fill ? undefined : { width: size, height: size, padding: Math.max(3, Math.round(size * 0.12)) }} />;
+  return <img src={src} alt="" onError={() => setStep((n) => n + 1)} className={cn(shape, fill && "size-full", className)} style={fill ? undefined : { width: size, height: size, padding: Math.max(3, Math.round(size * 0.12)) }} />;
 }
 
 export function HoldingCards({
@@ -246,7 +309,7 @@ export function HoldingCards({
         if (row.where === "coin") {
           return (
             <li key={row.mint}>
-              <Link to="/invest" search={{ desk: "tape" }} className={cls}>{body}</Link>
+              <Link to="/invest" search={{ desk: "tape", find: row.mint }} className={cls}>{body}</Link>
             </li>
           );
         }

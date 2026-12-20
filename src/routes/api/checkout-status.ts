@@ -20,6 +20,7 @@ export const Route = createFileRoute("/api/checkout-status")({
             status: session.status,
             amount: session.amount_total,
             currency: session.currency,
+            desk: session.metadata?.desk || "",
           });
         } catch (err) {
           const message = err instanceof Error ? err.message : "Stripe did not return the session.";

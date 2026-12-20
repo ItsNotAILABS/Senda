@@ -18,7 +18,7 @@ export const getNativeCandles=createServerFn({method:"POST"}).validator((input:u
   const pool=matches[0].pool,request=new URL("/v1/candles",url);request.search=new URLSearchParams({mint:data.mint,pool,tf:data.tf,limit:"500",...(data.before?{to:String(data.before)}:{})}).toString();
   const res=await fetch(request,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!res.ok)throw Error("Service unavailable");const x=response.parse(await res.json());
-  if(x.pool!==pool||x.mint!==data.mint||x.tf!==data.tf||x.seconds!==frames[data.tf]||x.bars.some((b,i)=>b.t%x.seconds!==0||b.t>Math.floor(Date.now()/1000)||i>0&&b.t<=x.bars[i-1].t||data.before!==undefined&&b.t>=data.before)||x.more&&x.before!==x.bars[0]?.t)throw Error("Mismatched candle response");
+  if(x.coverage!=="INDEXED_NOT_EXHAUSTIVE"||x.pool!==pool||x.mint!==data.mint||x.tf!==data.tf||x.seconds!==frames[data.tf]||x.bars.some((b,i)=>b.t%x.seconds!==0||b.t>Math.floor(Date.now()/1000)||i>0&&b.t<=x.bars[i-1].t||data.before!==undefined&&b.t>=data.before)||x.more&&x.before!==x.bars[0]?.t)throw Error("Mismatched candle response");
   return {state:"ready",data:x,reason:"Finalized observed pool events; historical coverage is not exhaustive."};
  }catch{return {state:"unavailable",data:null,reason:"Native candle service did not return valid data; no substitute candles."};}
 });
@@ -65,7 +65,7 @@ export const getNativeFlow=createServerFn({method:"POST"}).validator((input:unkn
   let payload:unknown;
   if(data.source==="direct"){const s=await directSample(data.mint);if(s.pool!==data.pool)throw Error("Pool changed");payload={...data,baseDecimals:s.baseDecimals,prints:s.prints.filter(p=>{const t=(p as {t:number}).t;return t>=data.from&&t<data.to;}),more:false,coverage:"DIRECT_SAMPLE_NOT_EXHAUSTIVE"};}
   else{const origin=process.env.SENDA_DATA_ORIGIN,token=process.env.SENDA_DATA_TOKEN;if(!origin||!token||token.length<32)throw Error("Archive not configured");const url=new URL(origin);if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["127.0.0.1","localhost"].includes(url.hostname)))throw Error("Invalid origin");if(url.username||url.password||url.search||url.hash)throw Error("Invalid origin");const markets=registry.parse(JSON.parse(process.env.SENDA_DATA_MARKETS||"[]"));if(!markets.some(m=>m.pool===data.pool&&m.mint===data.mint))throw Error("Unconfigured pool");const request=new URL("/v1/prints",url);request.search=new URLSearchParams({pool:data.pool,mint:data.mint,from:String(data.from),to:String(data.to)}).toString();const res=await fetch(request,{headers:{authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(8000)});if(!res.ok)throw Error("Print window unavailable");payload=await res.json();}
-  const x=flowResponse.parse(payload);if(x.pool!==data.pool||x.mint!==data.mint||x.from!==data.from||x.to!==data.to||x.prints.some(p=>p.pool!==x.pool||p.mint!==x.mint||p.t<x.from||p.t>=x.to))throw Error("Print window mismatch");
+  const x=flowResponse.parse(payload);if(x.coverage!==(data.source==="direct"?"DIRECT_SAMPLE_NOT_EXHAUSTIVE":"INDEXED_NOT_EXHAUSTIVE")||x.pool!==data.pool||x.mint!==data.mint||x.from!==data.from||x.to!==data.to||x.prints.some(p=>p.pool!==x.pool||p.mint!==x.mint||p.t<x.from||p.t>=x.to))throw Error("Print window mismatch");
   return {data:x,reason:"Observed swap events; coverage incomplete."};
  }catch{return {data:null,reason:"The selected print window could not be retrieved."};}
 });
