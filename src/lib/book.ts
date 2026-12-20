@@ -1,4 +1,5 @@
 import { dollarsOf, recordMove } from "@/lib/moves";
+import { claimBlob, deskOwner, writeBlob } from "@/lib/desk-bind";
 
 export type Bucket = "hold" | "trade" | "send";
 
@@ -39,20 +40,23 @@ const INTENT = "senda.intent.v1";
 
 export function currentIntent(): Bucket {
   if (typeof localStorage === "undefined") return "hold";
-  const value = localStorage.getItem(INTENT);
+  const value = deskOwner() ? claimBlob(INTENT) : localStorage.getItem(INTENT);
   return value === "trade" || value === "send" ? value : "hold";
 }
 
 export function setIntent(bucket: Bucket | null) {
   if (typeof localStorage === "undefined") return;
-  if (!bucket) localStorage.removeItem(INTENT);
+  const key = deskOwner() ? `${INTENT}.${deskOwner()}` : INTENT;
+  if (!bucket) localStorage.removeItem(key);
+  else if (deskOwner()) writeBlob(INTENT, bucket);
   else localStorage.setItem(INTENT, bucket);
 }
 
 export function readFills(): Fill[] {
   if (typeof localStorage === "undefined") return [];
   try {
-    const raw = JSON.parse(localStorage.getItem(FILLS) || "[]") as Fill[];
+    const text = deskOwner() ? claimBlob(FILLS) : localStorage.getItem(FILLS);
+    const raw = JSON.parse(text || "[]") as Fill[];
     return Array.isArray(raw) ? raw.filter((row) => row && typeof row.signature === "string") : [];
   } catch {
     return [];
@@ -64,14 +68,17 @@ export function recordFill(input: Omit<Fill, "id" | "ts">) {
   const all = readFills();
   if (all.some((row) => row.signature === input.signature && row.mint === input.mint && row.side === input.side)) return;
   const row: Fill = { ...input, id: `${Date.now()}-${input.signature.slice(0, 6)}`, ts: Date.now() };
-  localStorage.setItem(FILLS, JSON.stringify([row, ...all].slice(0, 200)));
+  const text = JSON.stringify([row, ...all].slice(0, 200));
+  if (deskOwner()) writeBlob(FILLS, text);
+  else localStorage.setItem(FILLS, text);
   window.dispatchEvent(new Event("senda-book"));
 }
 
 export function readActs(): Act[] {
   if (typeof localStorage === "undefined") return [];
   try {
-    const raw = JSON.parse(localStorage.getItem(ACTS) || "[]") as Act[];
+    const text = deskOwner() ? claimBlob(ACTS) : localStorage.getItem(ACTS);
+    const raw = JSON.parse(text || "[]") as Act[];
     return Array.isArray(raw) ? raw : [];
   } catch {
     return [];
@@ -84,7 +91,9 @@ export function noteAct(input: Omit<Act, "id" | "ts"> & { usd?: number }) {
   const seen = all.some((row) => row.signature === input.signature && row.title === input.title);
   if (!seen) {
     const row: Act = { ...input, id: `${Date.now()}-${input.signature.slice(0, 6)}`, ts: Date.now() };
-    localStorage.setItem(ACTS, JSON.stringify([row, ...all].slice(0, 80)));
+    const text = JSON.stringify([row, ...all].slice(0, 80));
+    if (deskOwner()) writeBlob(ACTS, text);
+    else localStorage.setItem(ACTS, text);
     window.dispatchEvent(new Event("senda-book"));
     window.dispatchEvent(new Event("senda-chain"));
   }
