@@ -7,6 +7,12 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.42",
+    notes: [
+      "A payment one node still calls processed is checked on a second node. It stays processing until a transaction body comes back with no error.",
+    ],
+  },
+  {
     version: "1.0.41",
     notes: [
       "The phone key signs a transaction after Python and Go both admit the message. It is not handed to Phantom.",
@@ -305,7 +311,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "The phone key signs after Python and Go admit the message.",
+  "A processed payment is checked on a second node before it is called confirmed.",
   "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",

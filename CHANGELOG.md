@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.42
+
+- A payment one node still calls processed is checked on a second node. It stays processing until a transaction body comes back with no error.
+
 ## 1.0.41
 
 - The phone key signs a transaction after Python and Go both admit the message. It is not handed to Phantom.

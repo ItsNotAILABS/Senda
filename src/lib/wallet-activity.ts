@@ -93,6 +93,25 @@ export const getWalletActivity=createServerFn({method:"POST"})
   ]) as {value?:Array<{err?:unknown;confirmationStatus?:string|null;slot?:number}|null>}|null;
   if(!Array.isArray(statusResult?.value)||statusResult.value.length!==entries.length)
    throw Error("Solana RPC did not provide matching confirmation statuses");
+  const stuck=entries.filter((x,i)=>{
+   const state=statusResult.value?.[i];
+   if(!state||state.err!=null)return !state;
+   return state.confirmationStatus!=="confirmed"&&state.confirmationStatus!=="finalized";
+  }).map(x=>x.signature);
+  if(stuck.length){
+   try{
+    const {liftStuck}=await import("@/lib/activity-agg");
+    const lifted=await liftStuck(stuck.slice(0,12));
+    entries.forEach((entry,i)=>{
+     const next=lifted[entry.signature];
+     if(next!=="confirmed"&&next!=="finalized"&&next!=="failed")return;
+     const cur=statusResult.value?.[i]||{err:null,confirmationStatus:null};
+     statusResult.value[i]=next==="failed"
+      ?{...cur,err:{aggregate:true},confirmationStatus:null}
+      :{...cur,err:null,confirmationStatus:next};
+    });
+   }catch{/* the first node still stands */}
+  }
   // Transaction metadata is enrichment only; no amount is displayed from an unverified transfer.
   const transactions:Record<string,unknown>={};
   const eligible=entries.filter((x,i)=>{
