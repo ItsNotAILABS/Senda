@@ -31,13 +31,13 @@ export function looksLikeWallet(value: string): boolean {
 }
 
 /**
- * A private key is not written until a wallet is bound.
- * Language and the intro flags stay readable so the desk can open.
+ * Before a wallet is bound, the desk still saves on this phone.
+ * After a wallet is bound, private keys are that wallet's slot.
  */
 export function scopedKey(key: string): string | null {
   if (!key.startsWith("senda.") && !key.startsWith("the-pit.")) return key;
   if (PUBLIC.has(key) || key.endsWith(".claim")) return key;
-  if (!owner) return null;
+  if (!owner) return key;
   if (walletTail(key) === owner) return key;
   return `${key}.${owner}`;
 }
