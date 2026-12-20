@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { bindDesk } from "@/lib/desk-bind";
-import { openDeskUser } from "@/lib/desk-user.server";
+import { openDeskUser } from "@/lib/desk-open";
 import { readLang } from "@/lib/i18n";
 import { sealGrant, unlockSeal } from "@/lib/seal";
 import { useWallet } from "@/lib/use-wallet";
