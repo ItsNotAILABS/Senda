@@ -58,22 +58,68 @@ export function slotKind(key: string): "mine" | "other" | "plain" | "legacy" | "
  * A later wallet does not receive it.
  */
 export function claimBlob(legacyKey: string): string | null {
-  if (!owner || typeof localStorage === "undefined") return null;
-  const scoped = `${legacyKey}.${owner}`;
-  const have = localStorage.getItem(scoped);
-  if (have != null) return have;
-  const claimKey = `${legacyKey}.claim`;
-  const claim = localStorage.getItem(claimKey);
-  if (claim && claim !== owner) return null;
-  const legacy = localStorage.getItem(legacyKey);
-  if (legacy == null) return null;
-  localStorage.setItem(claimKey, owner);
-  localStorage.setItem(scoped, legacy);
-  localStorage.removeItem(legacyKey);
-  return legacy;
+  if (!owner) return null;
+  const bag = rawBag();
+  if (!bag) return null;
+  return claimFor(owner, legacyKey, bag);
 }
 
 export function writeBlob(legacyKey: string, value: string) {
   if (!owner || typeof localStorage === "undefined") return;
   localStorage.setItem(`${legacyKey}.${owner}`, value);
+}
+
+const SCREEN = [
+  "senda.market.order",
+  "senda.tape.watch",
+  "senda.kalshi.watchlist.v1",
+  "senda.pred.pair.v1",
+  "senda.tape.v1",
+  "senda.holdings.v1",
+  "senda.twap.v1",
+  "senda.jup.card",
+  "senda.cardfund.v2",
+  "senda.fills.v1",
+  "senda.acts.v1",
+  "senda.intent.v1",
+];
+
+type Bag = {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  remove(key: string): void;
+};
+
+/** First account takes the unlabeled lists. A later account does not. */
+export function claimFor(next: string, legacyKey: string, bag: Bag): string | null {
+  const scoped = `${legacyKey}.${next}`;
+  const have = bag.get(scoped);
+  if (have != null) return have;
+  const claimKey = `${legacyKey}.claim`;
+  const claim = bag.get(claimKey);
+  if (claim && claim !== next) return null;
+  const legacy = bag.get(legacyKey);
+  if (legacy == null) return null;
+  bag.set(claimKey, next);
+  bag.set(scoped, legacy);
+  bag.remove(legacyKey);
+  return legacy;
+}
+
+function rawBag(): Bag | null {
+  const raw = (globalThis as { __sendaRaw?: Bag }).__sendaRaw;
+  if (raw) return raw;
+  if (typeof localStorage === "undefined") return null;
+  return {
+    get: (key) => localStorage.getItem(key),
+    set: (key, value) => localStorage.setItem(key, value),
+    remove: (key) => localStorage.removeItem(key),
+  };
+}
+
+export function claimScreen(next: string) {
+  const bag = rawBag();
+  if (!next || !bag) return;
+  bindDesk(next);
+  for (const key of SCREEN) claimFor(next, key, bag);
 }

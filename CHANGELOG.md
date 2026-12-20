@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.34
+
+- Sign in, a new wallet on this phone, and a wallet you already have take the lists that were on the phone. A second wallet does not.
+- Look around stays a guest. It does not take those lists and it does not open an account.
+
 ## 1.0.33
 
 - The intro has Look around. That opens the desk as a guest. It does not create an account and it does not connect a wallet.

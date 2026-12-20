@@ -6,6 +6,8 @@ Surgical pass is the protocol in `PROTOCOL.md`. Read it before writing code. A r
 
 The systems that already exist are listed in `AGENTS.project.md`. Read that list before a change. The registry is markets and programs, not a user table. The database tables are named there. The screen lists still save on the phone before a wallet connects. After it connects, those lists are that wallet's. Python, Go, and Rust are named there. The version a person sees is `src/lib/release.ts`. A mistake is not a version.
 
+Before any write, run `python3 py/senda_brief/before.py --plan <file>`. Write the plan first. Do not touch a product file before that command prints.
+
 The same text is copied to `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/senda.mdc`, `.windsurfrules`, `.clinerules`, and `llms.txt`. Trust the code when it disagrees with a memory from another project.
 
 ## What Senda is

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Fingerprint, ArrowLeft } from "lucide-react";
 import { loadWallet, saveWallet, linkChain } from "@/lib/wallet";
 import { unlockSeal } from "@/lib/seal";
+import { claimScreen } from "@/lib/desk-bind";
 import { connectWallet, type WalletId } from "@/lib/wallets";
 import { useLang } from "@/lib/i18n";
 import {
@@ -28,6 +29,7 @@ const RAIN = ["01", "SENDA", "10", "φ", "ア", "カ", "7F", "USDC", "キ", "0x"
 function seatPhone() {
   const address = passportSolana();
   if (!address) return;
+  claimScreen(address);
   const next = linkChain(loadWallet(), address, "This phone", "solana");
   if (!("error" in next)) saveWallet(next);
   window.dispatchEvent(new Event("senda-seal"));
@@ -77,6 +79,7 @@ export function Onboard() {
   function opened() {
     seatPhone();
     try {
+      sessionStorage.setItem("senda.door", "phone");
       sessionStorage.setItem("senda.gate.v2", "1");
     } catch {
       /* the visit still opened */
@@ -148,6 +151,7 @@ export function Onboard() {
       const next = linkChain(loadWallet(), linked.address, linked.label, kind);
       if ("error" in next) throw new Error(next.error);
       saveWallet(next);
+      claimScreen(linked.address);
       if (linked.chain === "solana") void unlockSeal(linked.address).catch(() => undefined);
       try {
         sessionStorage.setItem("senda.door", "wallet");

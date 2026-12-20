@@ -5,6 +5,8 @@ You are working in the Senda repository. This file is the manual. The same text 
 
 The systems that already exist are listed in `AGENTS.project.md`. Read that list before a change. The registry is markets and programs, not a user table. The database tables are named there. The screen lists still save on the phone before a wallet connects. After it connects, those lists are that wallet's. Python, Go, and Rust are named there. The version a person sees is `src/lib/release.ts`. A mistake is not a version.
 
+Before any write, run `python3 py/senda_brief/before.py --plan <file>`. Write the plan first. Do not touch a product file before that command prints.
+
 ## What Senda is
 
 Senda is a desk for tokenized pre-IPO names that already trade on Solana. The wallet the person connects is the account. A buy is a Jupiter route they sign. A holding is the token balance in that wallet, marked at the live print. A payment is a USDC transfer they sign. There is no Senda program and no program id.

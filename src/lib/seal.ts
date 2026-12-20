@@ -179,6 +179,11 @@ async function pushOpen() {
 function install() {
   if (installed || typeof window === "undefined" || !native) return;
   installed = true;
+  (globalThis as { __sendaRaw?: { get(key: string): string | null; set(key: string, value: string): void; remove(key: string): void } }).__sendaRaw = {
+    get: rawGet,
+    set: rawSet,
+    remove: rawRemove,
+  };
   const store = Storage.prototype;
   store.getItem = function (key: string) {
     const slot = scopedKey(key);
