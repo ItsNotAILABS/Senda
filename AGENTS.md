@@ -1,9 +1,8 @@
 # Senda — read this before you edit anything
 
-You are working in the Senda repository. This file is the manual.
+You are working in the Senda repository. This file is the manual. The same text is copied to `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/senda.mdc`, `.windsurfrules`, `.clinerules`, and `llms.txt`. Trust the code when it disagrees with a memory from another project.
 
 Surgical pass is the protocol in `PROTOCOL.md`. Read it before writing code. A rewrite is not a change. A change is the lines that are wrong. Do not land one tree onto another.
- The same text is copied to `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/senda.mdc`, `.windsurfrules`, `.clinerules`, and `llms.txt`. Trust the code when it disagrees with a memory from another project.
 
 ## What Senda is
 
