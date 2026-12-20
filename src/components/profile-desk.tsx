@@ -10,6 +10,7 @@ import { pickOwner } from "@/lib/phantom";
 import { readKit } from "@/lib/profile-kit";
 import { loadWalletAccount } from "@/lib/wallet-account";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
+import { sealOpen } from "@/lib/seal";
 
 function short(s: string): string {
   if (s.length < 12) return s;
@@ -26,7 +27,8 @@ export function ProfileDesk() {
   const [badge, setBadge] = useState("");
   const [accountName, setAccountName] = useState("");
   const title = accountName || (owner ? short(owner) : name);
-  const [bears, setBears] = useState(keptBears(owner));
+  const [bears, setBears] = useState(keptBears(""));
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const pull = () => setBadge(readKit().badge);
     pull();
@@ -39,8 +41,18 @@ export function ProfileDesk() {
     return () => window.removeEventListener("senda-kit", pull);
   }, [owner, user]);
   useEffect(() => {
-    setBears(keptBears(owner));
-  }, [owner]);
+    const pull = () => {
+      setOpen(sealOpen());
+      setBears(keptBears(""));
+    };
+    pull();
+    window.addEventListener("senda-seal", pull);
+    window.addEventListener("focus", pull);
+    return () => {
+      window.removeEventListener("senda-seal", pull);
+      window.removeEventListener("focus", pull);
+    };
+  }, []);
   return (
     <main className="space-y-3 px-3 py-3 lg:px-4">
       <header className="flex items-start gap-3">
@@ -88,8 +100,11 @@ export function ProfileDesk() {
                   <div className="flex items-start gap-3">
                     {row.carrier === "qr" ? <PayQr value={href} /> : null}
                     <div className="min-w-0">
-                      <p className="font-semibold">{opened?.label || "Bearer"}</p>
+                      <p className="font-semibold">{opened?.label || "Bearer"}{row.face ? ` · $${row.face}` : ""}</p>
                       <p className="mt-1 break-all font-mono text-[11px] text-white/45">{opened?.address || "The code did not read."}</p>
+                      {row.signature ? (
+                        <a href={`https://solscan.io/tx/${row.signature}`} className="mt-1 block font-mono text-[11px] text-white/45">{row.signature.slice(0, 8)}…</a>
+                      ) : null}
                       <a href={href} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-accent">Open this code</a>
                     </div>
                   </div>
@@ -98,7 +113,7 @@ export function ProfileDesk() {
             })}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-white/55">None yet. A bearer issued from this wallet stays here after the page reloads.</p>
+          <p className="mt-2 text-sm text-white/55">{open ? "None yet. A bearer issued from this phone stays here after the page reloads." : "Sign in. The codes this phone issued stay in the vault until this visit is open."}</p>
         )}
       </section>
       <BadgeBoard />

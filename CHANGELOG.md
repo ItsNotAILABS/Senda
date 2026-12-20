@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.41
+
+- The phone key signs a transaction after Python and Go both admit the message. It is not handed to Phantom.
+- Bearers issued on this phone stay on the profile. A profile photo is resized instead of dropped.
+
 ## 1.0.40
 
 - After the account opens, the address shows for a moment. Looking around does not.

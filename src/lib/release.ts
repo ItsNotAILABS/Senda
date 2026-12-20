@@ -7,6 +7,13 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.41",
+    notes: [
+      "The phone key signs a transaction after Python and Go both admit the message. It is not handed to Phantom.",
+      "Bearers issued on this phone stay on the profile. A profile photo is resized instead of dropped.",
+    ],
+  },
+  {
     version: "1.0.40",
     notes: ["After the account opens, the address shows for a moment. Looking around does not."],
   },
@@ -298,7 +305,8 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "After the account opens, the address shows for a moment.",
+  "The phone key signs after Python and Go admit the message.",
+  "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",
   "SendaScan price, volume, holders, and NFT floors use the books this desk already pulls.",
