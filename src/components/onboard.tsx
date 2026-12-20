@@ -45,12 +45,13 @@ function doorOpen() {
 
 /** Phone door, or the wallet they already use. */
 export function Onboard() {
-  const [phase, setPhase] = useState<"off" | "rain" | "wall" | "pin" | "wallets">("off");
+  const [phase, setPhase] = useState<"off" | "rain" | "wall" | "pin" | "wallets" | "in">("off");
   const [pinFor, setPinFor] = useState<"create" | "open">("open");
   const [pin, setPin] = useState("");
   const [note, setNote] = useState("");
   const [line, setLine] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [openedAddr, setOpenedAddr] = useState("");
   const { lang, t, setLang } = useLang();
 
   useEffect(() => {
@@ -76,6 +77,12 @@ export function Onboard() {
     setPhase("off");
   }
 
+  function reveal(address: string) {
+    setOpenedAddr(address);
+    setPhase("in");
+    window.setTimeout(() => setPhase("off"), 1300);
+  }
+
   function opened() {
     seatPhone();
     try {
@@ -84,7 +91,7 @@ export function Onboard() {
     } catch {
       /* the visit still opened */
     }
-    setPhase("off");
+    reveal(passportSolana());
   }
 
   async function signIn() {
@@ -160,7 +167,7 @@ export function Onboard() {
         /* the visit still opened */
       }
       window.dispatchEvent(new Event("senda-seal"));
-      setPhase("off");
+      reveal(linked.address);
     } catch (e) {
       setNote(e instanceof Error ? e.message : "That wallet did not connect.");
       setBusy(false);
@@ -189,6 +196,21 @@ export function Onboard() {
           <p className="senda-gate-word">Senda</p>
           <div className="senda-gate-rule" />
           <p className="senda-gate-sub">{words[line]}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === "in") {
+    const shown = openedAddr.length > 12 ? `${openedAddr.slice(0, 4)}…${openedAddr.slice(-4)}` : openedAddr;
+    return (
+      <div className="senda-gate" role="dialog" aria-label="Account open">
+        {rain}
+        <div className="senda-gate-mark">
+          <p className="senda-gate-kicker">02</p>
+          <p className="senda-gate-word">Open</p>
+          <div className="senda-gate-rule" />
+          <p className="senda-gate-sub">{shown || "This address"}</p>
         </div>
       </div>
     );

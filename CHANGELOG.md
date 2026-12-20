@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.40
+
+- After the account opens, the address shows for a moment. Looking around does not.
+
 ## 1.0.39
 
 - The address is the account. Looking around is not. All four doors sit above the browser bar.
