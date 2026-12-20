@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.36
+
+- SendaScan is the chain read. GET /api/sendascan lists it. A read that is not built yet is listed and returns not ready. It does not invent the number.
+- A token name, the largest holders, a wallet's tokens, and a signature's fee and movements come from the chain.
+
 ## 1.0.35
 
 - The receipt reads the token name and the network fee from the chain. It does not ask Solscan.

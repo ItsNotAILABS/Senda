@@ -272,7 +272,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
             h: "The transaction",
             p: [
               "Shop can pay a Solana address in USDC. The mint is EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v, six decimals. Source and destination are the USDC accounts of the two wallets. If the receiver has no USDC account, the same transaction creates it and you pay the rent.",
-              "A memo carries a reference so the payment can be found on chain. The signature opens on Solscan. There is no BIN and no issuer.",
+              "A memo carries a reference so the payment can be found on chain. The signature opens on Solscan. SendaScan reads that chain itself at /api/sendascan. There is no BIN and no issuer.",
             ],
           },
           {

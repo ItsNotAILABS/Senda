@@ -7,6 +7,13 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.36",
+    notes: [
+      "SendaScan is the chain read. GET /api/sendascan lists it. A read that is not built yet is listed and returns not ready. It does not invent the number.",
+      "A token name, the largest holders, a wallet's tokens, and a signature's fee and movements come from the chain.",
+    ],
+  },
+  {
     version: "1.0.35",
     notes: [
       "The receipt reads the token name and the network fee from the chain. It does not ask Solscan.",
@@ -272,6 +279,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
+  "SendaScan reads the chain. A read that is not built yet says so.",
   "The receipt reads the token name and the network fee from the chain.",
   "Sign in and a wallet take the lists on this phone. Look around does not.",
   "Look around opens the desk as a guest. It is not an account and it is not a wallet.",
