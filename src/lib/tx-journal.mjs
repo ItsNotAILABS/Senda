@@ -51,7 +51,7 @@ export function assertNoPendingDuplicate(storage, candidate, now = Date.now()) {
   }
 }
 export function recordSubmission(storage, candidate, now = Date.now()) {
-  const { signature, owner, kind, asset, destination } = candidate;
+  const { signature, owner, kind, asset, destination, lastValidBlockHeight } = candidate;
   const amountRaw = String(candidate.amountRaw);
   if (!SIGNATURE.test(signature) || !ADDRESS.test(owner) || !KINDS.has(kind) ||
       typeof asset !== 'string' || !asset || typeof destination !== 'string' || !destination ||
@@ -62,10 +62,17 @@ export function recordSubmission(storage, candidate, now = Date.now()) {
   const rows = records(storage);
   const existing = rows.find((r) => r.signature === signature);
   if (existing) {
-    if (existing.owner !== owner || existing.amountRaw !== amountRaw) throw new Error('Conflicting signature metadata.');
+    if (existing.owner !== owner || existing.amountRaw !== amountRaw || existing.kind !== kind ||
+        existing.asset !== asset || existing.destination !== destination) {
+      throw new Error('Conflicting signature metadata.');
+    }
     return existing;
   }
   const entry = { signature, owner, kind, asset, destination, amountRaw, submittedAt: now, checkedAt: now, status: 'pending' };
+  // Expiry evidence belongs only to this native, signed submission. Legacy rows can omit it.
+  if (kind === 'send' && Number.isSafeInteger(lastValidBlockHeight) && lastValidBlockHeight > 0) {
+    entry.lastValidBlockHeight = lastValidBlockHeight;
+  }
   try { persist(storage, [entry, ...rows]); }
   catch { throw new Error('Transaction ' + signature + ' was submitted but could not be saved locally. Verify it on-chain before retrying.'); }
   return entry;
@@ -78,12 +85,25 @@ export function observeTransaction(storage, owner, signature, chainStatus, now =
   if (old.status === 'finalized' || old.status === 'failed') return old;
   let next = old.status;
   if (chainStatus && typeof chainStatus === 'object') {
-    if (chainStatus.err != null) next = 'failed';
+    if (chainStatus.err != null && (old.kind !== 'send' || chainStatus.confirmationStatus === 'finalized')) next = 'failed';
     else if (chainStatus.err === null && chainStatus.confirmationStatus === 'finalized') next = 'finalized';
     else if (chainStatus.err === null && chainStatus.confirmationStatus === 'confirmed') next = 'confirmed';
   }
   if (old.status === 'confirmed' && next === 'pending') next = 'confirmed';
   const updated = { ...old, status: next, checkedAt: now };
+  rows[index] = updated;
+  persist(storage, rows);
+  return updated;
+}
+/** Used only after a fresh history-inclusive null beyond the signed send's finalized expiry. */
+export function recordExpiredSend(storage, owner, signature, height, now = Date.now()) {
+  const rows = records(storage);
+  const index = rows.findIndex((r) => r.owner === owner && r.signature === signature && r.kind === 'send');
+  if (index < 0) return null;
+  const row = rows[index];
+  if (row.status !== 'pending' || !Number.isSafeInteger(row.lastValidBlockHeight) || row.lastValidBlockHeight <= 0 ||
+      !Number.isSafeInteger(height) || height <= row.lastValidBlockHeight) return row;
+  const updated = { ...row, status: 'failed', expiredUnseen: true, checkedAt: now };
   rows[index] = updated;
   persist(storage, rows);
   return updated;
@@ -116,7 +136,9 @@ export function mergeRecovered(storage, owner, incoming) {
     }
     const have = rows.find((item) => item.signature === row.signature);
     if (!have) {
-      rows.push({ ...row, amountRaw: String(row.amountRaw) });
+      // An imported file cannot prove the locally signed transaction's blockhash window.
+      const { lastValidBlockHeight: _untrustedExpiry, ...recoverable } = row;
+      rows.push({ ...recoverable, amountRaw: String(row.amountRaw) });
       continue;
     }
     if (have.status === "finalized" || have.status === "failed") continue;

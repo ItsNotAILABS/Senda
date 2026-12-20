@@ -5,7 +5,14 @@
 
 import { Buffer } from "buffer";
 import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
-import { signAndBroadcast, signCovered, rpc as chainRpc } from "@/lib/phantom";
+import { requirePhantom, signAndBroadcast, signCovered, rpc as chainRpc } from "@/lib/phantom";
+import { checkSendRecovery, journaledSend, markNotBroadcast, SendOutcomeUncertain } from "@/lib/journaled-send.mjs";
+import { ataCreateIdempotentData, firstSignatureFromWire, transferCheckedData } from "@/lib/spl-instructions.mjs";
+import { buildUsdcPayLink } from "@/lib/solana-pay-request.mjs";
+import { findVerifiedUsdcRequestPayment } from "@/lib/solana-pay-request-lookup.mjs";
+import { assertCents, centsToDecimalString, centsToUsdcRaw, USDC_DECIMALS } from "@/lib/usdc-amount.mjs";
+import { assertNoPendingDuplicate } from "@/lib/tx-journal.mjs";
+import { withWalletExecutionLock } from "@/lib/wallet-execution-lock.mjs";
 import { coverUsdc } from "@/lib/send-cover";
 import { ensureFeeSol } from "@/lib/jup-sign";
 import { spendCap } from "@/lib/spend-cap";
@@ -30,6 +37,31 @@ export function usdcPayLink(to: string, usd: number, memo: string): string {
     memo: memo.slice(0, 80),
   });
   return `solana:${to.trim()}?${q.toString()}`;
+}
+
+/** Request a newly referenced Solana Pay transfer; no signer or network access. */
+export function usdcPayRequest(to: string, cents: number, memo: string): { url: string; reference: string } {
+  const recipient = new PublicKey(to.trim()).toBase58();
+  const reference = Keypair.generate().publicKey.toBase58();
+  return { url: buildUsdcPayLink({ to: recipient, cents, memo, reference, mint: USDC_MINT.toBase58() }), reference };
+}
+
+export function findReferencedUsdcPayment(to: string, cents: number, reference: string) {
+  return findVerifiedUsdcRequestPayment(rpc, {
+    recipient: new PublicKey(to.trim()).toBase58(),
+    cents: assertCents(cents),
+    recipientAta: ata(new PublicKey(to.trim())).toBase58(),
+    reference: new PublicKey(reference).toBase58(),
+    mint: USDC_MINT.toBase58(),
+  });
+}
+
+/** Amountless SOL / native USDC links support the existing table and clearing QR flows. */
+export function assetPayLink(asset: "USDC" | "SOL", to: string, amount: number, memo: string): string {
+  if (asset !== "USDC" && asset !== "SOL") throw new Error("Unsupported payment asset.");
+  if (!Number.isFinite(amount) || amount < 0) throw new Error("Invalid payment amount.");
+  return transferRequest({ recipient: to, amount, splToken: asset === "USDC" ? USDC_MINT.toBase58() : undefined,
+    memo: memo.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80) });
 }
 
 function cleanAddr(raw: string): string {
@@ -82,6 +114,110 @@ function priced(ix: TransactionInstruction[]): TransactionInstruction[] {
 async function accountExists(address: PublicKey): Promise<boolean> {
   const result = (await rpc("getAccountInfo", [address.toBase58(), { encoding: "base64" }])) as { value?: unknown };
   return Boolean(result?.value);
+}
+
+/**
+ * Journaled, exact-cent friend send. Kept separate from generic/sponsored rails so a
+ * recovery fix does not change their fee, fallback or wallet behavior.
+ */
+export async function payFriendUsdc(input: { owner: string; to: string; cents: number; memo?: string }): Promise<{ signature: string }> {
+  let owner: PublicKey;
+  let destOwner: PublicKey;
+  let raw: bigint;
+  let storage: Storage;
+  let cents: number;
+  try {
+    owner = new PublicKey(input.owner);
+    destOwner = new PublicKey(cleanAddr(input.to));
+    cents = assertCents(input.cents);
+    if (owner.equals(destOwner)) throw new Error("Pay someone else.");
+    if (!isVaultReturn(owner.toBase58(), destOwner.toBase58())) refuseVaultAddress(owner.toBase58());
+    const risk = addressRisk(destOwner.toBase58());
+    if (risk.stop) throw new Error(risk.line);
+    const capCents = Math.floor(spendCap() * 100);
+    if (!Number.isSafeInteger(capCents) || cents > capCents) throw new Error("That is over the spend cap. Send less.");
+    raw = centsToUsdcRaw(cents);
+    storage = window.localStorage;
+  } catch (error) { throw markNotBroadcast(error); }
+
+  return withWalletExecutionLock(owner.toBase58(), async () => {
+    const draft = { owner: owner.toBase58(), kind: "send" as const, asset: "USDC", destination: destOwner.toBase58(), amountRaw: raw.toString() };
+    try { assertNoPendingDuplicate(storage, draft); }
+    catch (error) { throw new SendOutcomeUncertain(error instanceof Error ? error.message : "Could not verify the recovery journal."); }
+
+    let tx: Transaction;
+    let expiry: number;
+    let wallet: Awaited<ReturnType<typeof requirePhantom>>;
+    try {
+      wallet = await requirePhantom();
+      if (typeof wallet.signTransaction !== "function") throw new Error("Connect a wallet that can sign without automatically broadcasting. Nothing was sent.");
+      if (!wallet.publicKey || wallet.publicKey.toString() !== owner.toBase58()) throw new Error("The connected wallet changed. Reconnect the original wallet.");
+      const latest = await slotHash(rpc);
+      expiry = latest.lastValidBlockHeight;
+      if (!Number.isSafeInteger(expiry) || expiry <= 0) throw new Error("Could not verify the signing window.");
+      tx = new Transaction({ feePayer: owner, blockhash: latest.hash, lastValidBlockHeight: expiry });
+      const from = ata(owner);
+      const to = ata(destOwner);
+      tx.add(
+        priorityIx(latest.microLamports),
+        new TransactionInstruction({ programId: ATA_PROGRAM, keys: [
+          { pubkey: owner, isSigner: true, isWritable: true },
+          { pubkey: to, isSigner: false, isWritable: true },
+          { pubkey: destOwner, isSigner: false, isWritable: false },
+          { pubkey: USDC_MINT, isSigner: false, isWritable: false },
+          { pubkey: SYSTEM, isSigner: false, isWritable: false },
+          { pubkey: TOKEN, isSigner: false, isWritable: false },
+        ], data: Buffer.from(ataCreateIdempotentData()) }),
+        new TransactionInstruction({ programId: TOKEN, keys: [
+          { pubkey: from, isSigner: false, isWritable: true },
+          { pubkey: USDC_MINT, isSigner: false, isWritable: false },
+          { pubkey: to, isSigner: false, isWritable: true },
+          { pubkey: owner, isSigner: true, isWritable: false },
+        ], data: Buffer.from(transferCheckedData(raw, USDC_DECIMALS)) }),
+      );
+      const memo = (input.memo ?? `Senda USDC ${centsToDecimalString(cents)}`).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80);
+      if (memo) tx.add(new TransactionInstruction({
+        programId: MEMO, keys: [{ pubkey: owner, isSigner: true, isWritable: false }], data: Buffer.from(memo, "utf8"),
+      }));
+    } catch (error) { throw markNotBroadcast(error); }
+
+    const result = await journaledSend({
+      storage, draft: { ...draft, lastValidBlockHeight: expiry }, rpc,
+      sign: async () => {
+        try {
+          const expected = Buffer.from(tx.serializeMessage());
+          const signed = await wallet.signTransaction(tx);
+          const wire = Buffer.from(signed.serialize());
+          // Bind the original owner, amount, destination and blockhash to the signed bytes.
+          if (!Buffer.from(Transaction.from(wire).serializeMessage()).equals(expected)) {
+            throw new Error("The wallet changed the reviewed transfer. Nothing was sent.");
+          }
+          return { mode: "signed", raw: wire, signature: firstSignatureFromWire(wire) };
+        } catch (error) { throw markNotBroadcast(error); }
+      },
+      preflight: async (wire) => {
+        const result = await rpc("simulateTransaction", [Buffer.from(wire).toString("base64"), {
+          encoding: "base64", sigVerify: true, commitment: "processed",
+        }]) as { value?: { err?: unknown } } | null;
+        if (result?.value?.err !== null) throw new Error("The signed transfer did not pass simulation. Nothing was sent.");
+      },
+      send: async (wire) => {
+        const signature = await rpc("sendTransaction", [Buffer.from(wire).toString("base64"), { encoding: "base64", skipPreflight: false }]);
+        if (typeof signature !== "string") throw new Error("No transaction ID returned.");
+        return signature;
+      },
+    });
+    // Recording ancillary UI state is not authorization to re-send a confirmed transfer.
+    try {
+      fileFill({ owner: draft.owner, symbol: "USDC", side: "send", usd: cents / 100, mint: USDC_MINT.toBase58(), signature: result.signature });
+      rememberPayee(draft.destination);
+    } catch { /* journal already contains confirmation evidence */ }
+    return result;
+  });
+}
+
+export function checkUsdcSendRecovery(owner: string, signature: string | null) {
+  return checkSendRecovery({ owner, signature, rpc, storage: window.localStorage });
 }
 
 /** USDC from the connected wallet to `to`. Memo carries the reference Solana Pay uses. */

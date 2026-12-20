@@ -150,12 +150,8 @@ export function useWallet() {
         saveWallet(wallet);
         return contact;
       },
-      receive: (amount: number, ccy: Ccy, from: string, note: string) => {
-        const next = receiveFrom(w, amount, ccy, from, note);
-        setW(next);
-        saveWallet(next);
-        return { ok: true as const };
-      },
+      receive: (amount: number, ccy: Ccy, from: string, note: string) =>
+        commit(receiveFrom(w, amount, ccy, from, note)),
       convert: (from: Ccy, to: Ccy, amount: number) => {
         const r = rate(from, to, usdPer);
         const amountUsd = amount * (usdPer[from] || 0);
@@ -189,22 +185,12 @@ export function useWallet() {
       claim: (policyId: string) => commit(claimCover(w, policyId)),
       payCover: (amount: number, title: string) => commit(payCover(w, amount, title)),
       playStake: (amount: number, note: string) => commit(playStake(w, amount, note)),
-      playWin: (amount: number, note: string) => {
-        const next = playWin(w, amount, note);
-        setW(next);
-        saveWallet(next);
-        return { ok: true as const };
-      },
+      playWin: (amount: number, note: string) => commit(playWin(w, amount, note)),
       playRound: (stake: number, payout: number, note: string) => commit(playRound(w, stake, payout, note)),
       investOut: (amount: number, name: string) => commit(investDebit(w, amount, name)),
       investFromVault: (vaultId: string, amount: number, name: string) =>
         commit(investFromVault(w, vaultId, amount, name)),
-      investIn: (amount: number, name: string) => {
-        const next = investCredit(w, amount, name);
-        setW(next);
-        saveWallet(next);
-        return { ok: true as const };
-      },
+      investIn: (amount: number, name: string) => commit(investCredit(w, amount, name)),
       createWallet: () => commit(createSenda(w)),
       linkChain: (address: string, label: string, kind: "phantom" | "solana" | "evm") =>
         commit(linkChain(w, address, label, kind)),

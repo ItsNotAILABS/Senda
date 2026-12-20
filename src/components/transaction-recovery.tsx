@@ -110,7 +110,7 @@ export function TransactionRecovery({ owner }: { owner: string }) {
                     {entry.kind === "send" ? "To " : "For "}
                     {entry.destination.slice(0, 5)}…{entry.destination.slice(-5)}
                   </p>
-                  <p className="mt-1 text-[11px] text-muted">{LABELS[entry.status]}</p>
+                  <p className="mt-1 text-[11px] text-muted">{entry.expiredUnseen ? "Signing window expired; not found in chain history" : LABELS[entry.status]}</p>
                   <p className="mt-1 truncate font-mono text-[10px] text-subtle">
                     {new Date(entry.submittedAt).toLocaleString()} · {entry.signature.slice(0, 8)}…{entry.signature.slice(-6)}
                   </p>

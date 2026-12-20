@@ -818,22 +818,10 @@ function SendForm({ w }: { w: ReturnType<typeof useWallet> }) {
 }
 
 function RequestForm({ w }: { w: ReturnType<typeof useWallet> }) {
-  const opened = w.w.opened?.length ? w.w.opened : ["USD"];
   const [tag, setTag] = useState("");
-  const [ccy, setCcy] = useState<Ccy>("USD");
   const [raw, setRaw] = useState("");
-  const amount = Number(raw) || 0;
-
-  function go() {
-    const t = tag.trim();
-    if (!t) {
-      toast.error("Who from?");
-      return;
-    }
-    const who = w.remember(t, t);
-    const r = w.receive(amount, ccy, who.tag, `Paid your request · ${ccy}`);
-    if (r.ok) toast.success(`Recorded in this browser. Nothing arrived on-chain.`);
-  }
+  const amount = Number(raw);
+  const valid = /^\d{1,10}(?:\.\d{1,6})?$/.test(raw.trim()) && Number.isFinite(amount) && amount > 0;
 
   return (
     <div className="flex flex-col gap-3">
@@ -847,32 +835,20 @@ function RequestForm({ w }: { w: ReturnType<typeof useWallet> }) {
           aria-label="Amount"
           className={cn(field, "flex-1 font-mono text-lg tabular-nums")}
         />
-        <select value={ccy} onChange={(e) => setCcy(e.target.value as Ccy)} aria-label="Currency" className={cn(field, "w-28 font-mono")}>
-          {opened.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
+        <span className="self-center text-sm text-subtle">USDC</span>
       </div>
+      <p className="text-sm text-muted">Share a payment request. Nothing is credited until a payment settles.</p>
       <button
         type="button"
-        disabled={!(amount > 0)}
-        onClick={go}
-        className="min-h-12 rounded-full bg-accent text-base font-semibold text-accent-fg disabled:opacity-40"
-      >
-        Request {amount > 0 ? formatMoney(amount, ccy) : ""}
-      </button>
-      <button
-        type="button"
-        disabled={!(amount > 0)}
+        disabled={!valid}
         onClick={() => {
+          if (!valid) return;
           const owner = w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
           if (!owner) {
             toast.error("Connect the wallet they should pay.");
             return;
           }
-          const url = `${window.location.origin}/payments/accept?to=${encodeURIComponent(owner)}&amount=${encodeURIComponent(String(amount))}&memo=${encodeURIComponent(tag.trim() || "Senda")}`;
+          const url = `${window.location.origin}/payments/accept?to=${encodeURIComponent(owner)}&amount=${encodeURIComponent(raw.trim())}&memo=${encodeURIComponent(tag.trim() || "Senda")}`;
           void navigator.clipboard.writeText(url).then(
             () => toast.success("USDC link copied. They open it and sign."),
             () => toast.error("Could not copy the link."),
@@ -884,8 +860,9 @@ function RequestForm({ w }: { w: ReturnType<typeof useWallet> }) {
       </button>
       <button
         type="button"
-        disabled={!(amount > 0)}
+        disabled={!valid}
         onClick={() => {
+          if (!valid) return;
           const owner = w.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address || "";
           void cardLink({ usd: amount, wallet: owner, method: "credit" })
             .then(async (row) => {

@@ -12,7 +12,7 @@ import { loadHouseBook, markHouse } from "@/lib/house-paper";
 import { shortPk } from "@/lib/senda-keys";
 import { RentWidget } from "@/components/rent-widget";
 import { getHouse, formatChg, formatUsd, type HouseListing } from "@/lib/sol-house";
-import { CCY_META, formatMoney, sendaDeposit, type Ccy, type Contact, type Tx, type Wallet } from "@/lib/wallet";
+import { CCY_META, formatMoney, type Ccy, type Contact, type Tx, type Wallet } from "@/lib/wallet";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -370,7 +370,7 @@ function Ledger({ w, onAdd }: { w: Wallet; onAdd: () => void }) {
             ))}
           </ul>
         )}
-        <p className="px-5 pt-3 text-xs text-subtle">ACH in · {sendaDeposit(w.tag).routing} · {sendaDeposit(w.tag).account}</p>
+        <p className="px-5 pt-3 text-xs text-subtle">ACH deposits not available</p>
       </section>
     </>
   );

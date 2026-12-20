@@ -2,9 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { JupRow } from "@/components/jup-ticket";
 import { TokenMark } from "@/components/token-mark";
-import { BIC, sendaIban } from "@/lib/iso20022";
 import { formatChg, formatPremium, formatUsd, getHouse, type HouseListing } from "@/lib/sol-house";
-import { formatMoney, sendaDeposit, type Ccy } from "@/lib/wallet";
+import { formatMoney, type Ccy } from "@/lib/wallet";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +33,6 @@ export function WebDesk() {
   }, []);
 
   const stock = rows.find((r) => r.id === id) ?? rows[0];
-  const ach = sendaDeposit(w.tag);
   const opened = (w.opened?.length ? w.opened : ["USD"]) as Ccy[];
 
   return (
@@ -47,7 +45,7 @@ export function WebDesk() {
           </p>
         </div>
         <p className="hidden min-w-0 truncate font-mono text-[11px] text-subtle md:block">
-          {w.tag} · {BIC} · {ach.routing} {ach.account}
+          {w.tag} · ACH not connected
         </p>
         <p className="ml-auto hidden font-mono text-[11px] text-subtle lg:block">
           {stock ? `${stock.symbol} ${formatUsd(stock.last)}` : "book"}
@@ -154,7 +152,7 @@ export function WebDesk() {
               ))}
             </ul>
             <p className="px-4 py-2 font-mono text-[10px] leading-relaxed break-all text-subtle">
-              {sendaIban(w.tag, "EUR")}
+              Not connected
             </p>
           </Rail>
           <Rail title="Cards">

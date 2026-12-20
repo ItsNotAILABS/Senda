@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {ArrowRight,CheckCircle2,ExternalLink,LockKeyhole,ShieldAlert,Wallet,UserRound} from "lucide-react";
 import {toast} from "sonner";
 import {connectPhantom} from "@/lib/phantom";
-import {payUsdc,checkUsdcSendRecovery} from "@/lib/solana-pay";
+import {payFriendUsdc,checkUsdcSendRecovery} from "@/lib/solana-pay";
 import {spendCap} from "@/lib/spend-cap";
 import {useWalletCtx} from "@/lib/wallet-context";
 import {quoteFriendPayment,validateFriendDestination,buildFriendPayment,FRIEND_RAILS,PUBLIC_MEMO_NOTICE} from "@/lib/friend-payments.mjs";
@@ -59,7 +59,7 @@ export function FriendsMoneyDesk(){
   inFlight.current=true;setBusy(true);setError("");setRecoveryNote("");
   try{
    const payment=buildFriendPayment(quote);
-   const result=await payUsdc(payment);
+   const result=await payFriendUsdc(payment);
    setReceipt({signature:result.signature,cents:payment.cents,to:payment.to});
    clearForm();
    toast.success("USDC transfer confirmed on Solana.");
