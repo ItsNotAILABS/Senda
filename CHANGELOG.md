@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.37
+
+- SendaScan price, trending, markets, and volume come from the tape this desk already pulls. Go pulls pool and NFT books. Python ranks them.
+- Holders are the largest accounts on the chain plus the holder count already on that tape. Stake lists liquid stake in the wallet. Programs are the registry.
+
 ## 1.0.36
 
 - SendaScan is the chain read. GET /api/sendascan lists it. A read that is not built yet is listed and returns not ready. It does not invent the number.

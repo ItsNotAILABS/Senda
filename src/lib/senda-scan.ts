@@ -1,16 +1,22 @@
 /** SendaScan. Python decides the read. This file asks the chain. */
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { PublicKey } from "@solana/web3.js";
 import { askNode } from "@/lib/solana-nodes";
 import { pyPackage } from "@/lib/host-dir";
 import { extensionSymbol, metaplexNames } from "@/lib/chain-scan";
+import { loadTape } from "@/lib/world-book";
+import { CONTRACT_REGISTRY } from "@/lib/contract-registry";
 
 const KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const META = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
+const NFTS = ["mad_lads", "famous_fox_federation", "okay_bears", "degods", "claynosaurz", "tensorians", "smb_gen2", "froganas"];
+const STAKE = "Stake11111111111111111111111111111111111111111";
 const CAP = 6;
 
 type Gate = { ok: boolean; ready?: boolean; id?: string; error?: string; reads?: string; group?: string; source?: string };
@@ -46,6 +52,39 @@ function py(body: unknown): Promise<Record<string, unknown>> {
       }
     });
     child.stdin.write(JSON.stringify(body));
+    child.stdin.end();
+  });
+}
+
+function goBooks(gets: Array<{ name: string; url: string }>): Promise<Array<{ name: string; body: unknown }>> {
+  const bin = join(process.cwd(), "go", "sendamarket", "sendamarket");
+  const cmd = existsSync(bin) ? bin : "go";
+  const args = existsSync(bin) ? [] : ["run", "./go/sendamarket"];
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd: process.cwd() });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on("data", (chunk) => out.push(chunk));
+    child.stderr.on("data", (chunk) => err.push(chunk));
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("The market pull did not finish."));
+    }, 12000);
+    child.on("error", reject);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code !== 0) {
+        reject(new Error(Buffer.concat(err).toString().slice(0, 180) || "The market pull failed."));
+        return;
+      }
+      try {
+        const body = JSON.parse(Buffer.concat(out).toString()) as { ok?: boolean; books?: Array<{ name: string; body: unknown }> };
+        resolve(body.books || []);
+      } catch {
+        reject(new Error("The market pull returned nothing."));
+      }
+    });
+    child.stdin.write(JSON.stringify({ gets }));
     child.stdin.end();
   });
 }
@@ -164,6 +203,8 @@ export async function scan(service: string, input: Ask) {
     ]);
     const rows = ((largest.result as { value?: Array<{ address?: string; uiAmount?: number }> } | null)?.value || []).slice(0, 20);
     const minted = Number((supply.result as { value?: { uiAmount?: number } } | null)?.value?.uiAmount) || 0;
+    const tape = await loadTape().catch(() => []);
+    const known = tape.find((row) => row.id === mint);
     return {
       ok: true,
       ready: true,
@@ -171,7 +212,8 @@ export async function scan(service: string, input: Ask) {
       source: "chain",
       via: largest.via,
       mint,
-      note: "Largest accounts only. Not every holder.",
+      count: known?.holders && known.holders > 0 ? known.holders : null,
+      note: "Largest accounts are this chain read. The count is the holder count already on the tape, when that tape sent one.",
       supply: minted || null,
       holders: rows.map((row) => ({
         account: row.address || "",
@@ -213,6 +255,46 @@ export async function scan(service: string, input: Ask) {
     if (service === "transaction.fees") return { ok: true, ready: true, service, source: "chain", via: tx.via, signature, feeSol: judged.feeSol };
     if (service === "transaction.actions") return { ok: true, ready: true, service, source: "chain", via: tx.via, signature, kind: judged.kind, legs: judged.legs, receivedMint: judged.receivedMint };
     return { ok: true, ready: true, service, source: "chain", via: tx.via, signature, ...judged };
+  }
+  if (service === "token.price" || service === "token.trending" || service === "market.list" || service === "market.volume") {
+    const tape = await loadTape();
+    const ranked = await py({ op: "rank", service, mint: input.mint || "", rows: tape.slice(0, 2000) });
+    return { ...ranked, service };
+  }
+  if (service === "token.markets") {
+    const mint = key(input.mint, "mint");
+    const books = await goBooks([{ name: "pools", url: `https://datapi.jup.ag/v1/pools?assetIds=${mint}` }]);
+    const shaped = await py({ op: "pools", mint, body: books[0]?.body || {} });
+    return { ...shaped, service };
+  }
+  if (service === "token.transfers") {
+    const mint = key(input.mint, "mint");
+    const listed = await askNode("getSignaturesForAddress", [mint, { limit: 12 }]);
+    return { ok: true, ready: true, service, source: "chain", via: listed.via, mint, note: "Signatures that named this mint. Not every transfer.", transactions: listed.result };
+  }
+  if (service === "account.stake") {
+    const address = key(input.address, "address");
+    const tokens = await tokensOf(address);
+    const native = await askNode("getProgramAccounts", [STAKE, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, filters: [{ memcmp: { offset: 44, bytes: address } }] }]).catch(() => null);
+    const accounts = Array.isArray(native?.result) ? (native?.result as Array<{ pubkey?: string }>).map((row) => row.pubkey || "").filter(Boolean) : [];
+    const judged = await py({ op: "stake", tokens, native: accounts });
+    return { ...judged, service, via: native?.via || "", note: accounts.length ? judged.note : "The node did not return native stake accounts. Liquid stake is still listed." };
+  }
+  if (service === "nft.collections") {
+    const books = await goBooks(NFTS.map((name) => ({ name, url: `https://api-mainnet.magiceden.dev/v2/collections/${name}/stats` })));
+    const shaped = await py({ op: "nft-collections", books });
+    return { ...shaped, service };
+  }
+  if (service === "nft.activities") {
+    const symbol = (input.address || "mad_lads").trim();
+    if (!NFTS.includes(symbol)) throw new Error("That collection is not on this desk.");
+    const books = await goBooks([{ name: symbol, url: `https://api-mainnet.magiceden.dev/v2/collections/${encodeURIComponent(symbol)}/listings?offset=0&limit=8` }]);
+    const shaped = await py({ op: "nft-activity", body: books[0]?.body || [] });
+    return { ...shaped, service, symbol };
+  }
+  if (service === "program.list") {
+    const programs = CONTRACT_REGISTRY.filter((row) => row.kind === "program" && row.address);
+    return { ok: true, ready: true, service, source: "registry", programs: programs.map((row) => ({ id: row.id, name: row.name, address: row.address, does: row.does })) };
   }
   return { ok: false, error: "That SendaScan read is not wired." };
 }

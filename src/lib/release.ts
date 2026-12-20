@@ -7,6 +7,13 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.37",
+    notes: [
+      "SendaScan price, trending, markets, and volume come from the tape this desk already pulls. Go pulls pool and NFT books. Python ranks them.",
+      "Holders are the largest accounts on the chain plus the holder count already on that tape. Stake lists liquid stake in the wallet. Programs are the registry.",
+    ],
+  },
+  {
     version: "1.0.36",
     notes: [
       "SendaScan is the chain read. GET /api/sendascan lists it. A read that is not built yet is listed and returns not ready. It does not invent the number.",
@@ -279,6 +286,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
+  "SendaScan price, volume, holders, and NFT floors use the books this desk already pulls.",
   "SendaScan reads the chain. A read that is not built yet says so.",
   "The receipt reads the token name and the network fee from the chain.",
   "Sign in and a wallet take the lists on this phone. Look around does not.",
