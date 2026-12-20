@@ -1,5 +1,16 @@
 /** The wallet is the tenant. An empty owner reads nothing and writes nothing. */
 
+const PUBLIC = new Set([
+  "senda.seen.v1",
+  "senda.howto.v1",
+  "senda.passport.v1",
+  "senda.privacy.v1",
+  "senda.phantom.account",
+  "senda.passkey.v1",
+  "senda.vault.park.v1",
+  "senda.lang",
+]);
+
 let owner = "";
 
 export function bindDesk(next: string) {
@@ -8,6 +19,35 @@ export function bindDesk(next: string) {
 
 export function deskOwner(): string {
   return owner;
+}
+
+function walletTail(key: string): string {
+  const cut = key.lastIndexOf(".");
+  return cut < 0 ? "" : key.slice(cut + 1);
+}
+
+export function looksLikeWallet(value: string): boolean {
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value);
+}
+
+/** Null means do not read and do not write. A public flag stays shared. */
+export function scopedKey(key: string): string | null {
+  if (!key.startsWith("senda.") && !key.startsWith("the-pit.")) return key;
+  if (PUBLIC.has(key) || key.endsWith(".claim")) return key;
+  if (!owner) return null;
+  if (walletTail(key) === owner) return key;
+  return `${key}.${owner}`;
+}
+
+/** mine: this wallet's blob. other: leave it. legacy: an old unscoped key this wallet may claim once. */
+export function slotKind(key: string): "mine" | "other" | "plain" | "legacy" | "closed" {
+  if (!key.startsWith("senda.") && !key.startsWith("the-pit.")) return "plain";
+  if (PUBLIC.has(key) || key.endsWith(".claim")) return "plain";
+  if (!owner) return "closed";
+  const tail = walletTail(key);
+  if (tail === owner) return "mine";
+  if (looksLikeWallet(tail)) return "other";
+  return "legacy";
 }
 
 /**
