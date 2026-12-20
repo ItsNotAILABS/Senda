@@ -7,6 +7,12 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.46",
+    notes: [
+      "Every swap still asks the Jupiter quote, Ultra, Raydium, DFlow, and a curve. The meta-aggregator is now in that same race, so JupiterZ can win.",
+    ],
+  },
+  {
     version: "1.0.45",
     notes: [
       "The intro paints before the desk, and it sits above the page.",
@@ -329,7 +335,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "The intro paints before the desk.",
+  "JupiterZ joins the same race. It does not replace it.",
   "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",

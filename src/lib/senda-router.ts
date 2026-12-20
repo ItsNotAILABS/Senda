@@ -1,10 +1,17 @@
 /** Senda's router.
- * Venues (Jupiter, Raydium, DFlow, Jupiter Ultra, and a launch curve or pool when the coin has one) are asked for the same pair.
- * The router keeps the quote that returns the most tokens.
+ * Every size asks the same venues: the Jupiter quote, Jupiter's meta-aggregator (Metis, JupiterZ, DFlow, OKX), Ultra when it is gasless, Raydium, DFlow, and a launch curve or pool when the coin has one.
+ * The size does not drop a venue. It is only the band on the fill. The venue that returns the most tokens signs.
  * A venue may build the swap instructions. It does not set the priority.
  * Jupiter is asked for a skeleton with priority 0. Senda overwrites the compute budget before the wallet opens.
  * Ultra is the exception: its gasless execute must keep the original transaction, so that lane adds no Senda priority.
+ * The meta-aggregator lane is also unsigned by Senda. Jupiter lands that one.
  */
+
+export function routeBand(usd: number): "tape" | "book" | "block" {
+  if (!(usd > 0) || usd < 50) return "tape";
+  if (usd < 2000) return "book";
+  return "block";
+}
 
 export function venueSwapBody(quote: unknown, userPublicKey: string) {
   return {

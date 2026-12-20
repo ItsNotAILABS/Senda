@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.46
+
+- Every swap still asks the Jupiter quote, Ultra, Raydium, DFlow, and a curve. The meta-aggregator is now in that same race, so JupiterZ can win.
+
 ## 1.0.45
 
 - The intro paints before the desk, and it sits above the page.
