@@ -1,0 +1,8 @@
+[package]
+name = "vault-mandate"
+version = "0.1.0"
+edition = "2021"
+description = "Locked rules versus timelocked rules for the Senda vault. No chain calls."
+license = "MIT"
+
+[dependencies]

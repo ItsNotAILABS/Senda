@@ -1,8 +1,9 @@
-/** An agent the user made. The envelope is the bound. The log is its computer. */
-
-const KEY = "senda.envelopes.v1";
+/** An agent the user made. The envelope is the bound. The log is its computer. One wallet. */
 
 import type { Job, Queue } from "@/lib/agent-shift";
+import { claimBlob, deskOwner, writeBlob } from "@/lib/desk-bind";
+
+const KEY = "senda.envelopes.v1";
 
 export type Envelope = {
   id: string;
@@ -30,9 +31,10 @@ export type Envelope = {
 };
 
 function load(): Envelope[] {
-  if (typeof window === "undefined") return [];
+  if (!deskOwner() || typeof window === "undefined") return [];
   try {
-    const p = JSON.parse(window.localStorage.getItem(KEY) || "[]") as Envelope[];
+    const raw = claimBlob(KEY);
+    const p = JSON.parse(raw || "[]") as Envelope[];
     return Array.isArray(p)
       ? p.map((e) => ({
           ...e,
@@ -58,8 +60,9 @@ function load(): Envelope[] {
 }
 
 function save(rows: Envelope[]) {
+  if (!deskOwner()) return;
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(rows.slice(0, 24)));
+    writeBlob(KEY, JSON.stringify(rows.slice(0, 24)));
   } catch {
     /* quota */
   }

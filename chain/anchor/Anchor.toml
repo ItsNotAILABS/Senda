@@ -4,6 +4,7 @@ skip-lint = false
 
 [programs.devnet]
 senda_fund = "FdcRjiN8GJmibutLtubvDf8hXavsYpBe7ZAHEyV5VjLJ"
+senda_vault = "GWVRxi8nT7WvSTzFNNzUduFgM32kmvrnVexhTwP79eYk"
 
 [provider]
 cluster = "devnet"

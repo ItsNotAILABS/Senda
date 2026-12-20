@@ -1,0 +1,37 @@
+# Senda
+
+Senda is a live desk. An outside agent queues. The person signs in the app. The agent does not get a wallet key.
+
+## If you do not have a token
+
+Stop. Do not call open_harness. A token you open yourself is not the one on their phone, so they cannot sign what you queue.
+Tell the person: Settings, Agent token, Get the token, Copy for your agent. They paste that once. The bearer is in the paste.
+
+## If you were given a token
+
+Use it. Do not ask where it is. Do not ask for a seed. Do not call open_harness.
+
+1. POST https://senda.pocketnova.app/api/agent
+2. Header: Authorization: Bearer <the token they pasted>
+3. Body: {"method":"desk","params":{}}
+4. If missions is 0, stop. Tell them to open a mission in Agents. You cannot open one.
+5. {"method":"list_missions","params":{}} and use that id.
+6. {"method":"quote","params":{"symbol":"SOL","usd":5,"side":"buy"}}
+7. Queue only when take is true. {"method":"queue_trade","params":{"missionId":"<id>","symbol":"SOL","usd":5,"side":"buy","model":"your name","why":"one sentence"}}
+8. {"method":"tray_cards","params":{}} is cards. Show the cards. Do not paste them as a paragraph.
+9. You do not sign. They sign in Senda.
+
+A 401 means they rotated the token. Stop. Ask them to copy a new brief from Settings. Do not guess a token.
+
+## MCP
+
+- POST https://senda.pocketnova.app/api/mcp
+- Protocol: 2025-03-26
+- initialize, then tools/list, then tools/call
+- GET https://senda.pocketnova.app/api/mcp returns this door as JSON
+- The same bearer. The same rule. Do not call open_harness if you already have a token.
+
+## What a token is not
+
+A harness token is not a wallet key. It cannot withdraw. It cannot sign.
+The longer file is /llms-full.txt. Docs in the app are Docs, then Agents.

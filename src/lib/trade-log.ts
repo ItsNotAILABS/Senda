@@ -1,6 +1,7 @@
 /** Signed swaps this browser has sent. The signature is public. The list is not sealed. */
 
 import { confirmSig, invalidateChain, showInPhantom } from "@/lib/phantom";
+import { countRecovery } from "@/lib/desk-fee";
 
 const KEY = "senda.trades.v1";
 const EVENT = "senda-trade";
@@ -91,9 +92,17 @@ export function rememberTrade(row: Omit<TradeFill, "at">) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: next }));
 }
 
+/** Open the receipt for a signature this phone already has. The chain record does not change. */
+export function showReceipt(row: TradeFill) {
+  if (typeof window === "undefined" || !row.signature) return;
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: row }));
+}
+
 /** One signed fill. The blotter hears it now. The host book hears it after the chain has seen the signature. */
 export function fileFill(row: Omit<TradeFill, "at"> & { owner?: string }) {
+  const seen = listTrades().some((item) => item.signature === row.signature);
   rememberTrade(row);
+  if (!seen && row.owner && (row.side === "buy" || row.side === "sell")) countRecovery(row.owner, row.signature);
   if (row.owner) invalidateChain(row.owner);
   if (row.side === "buy" && row.mint && !SKIP_WATCH.has(row.mint)) void showInPhantom(row.mint);
   if (row.owner) watchSpend(row.signature, row.owner, row);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { listTrades, onTrades, type TradeFill } from "@/lib/trade-log";
+import { listTrades, onTrades, showReceipt, type TradeFill } from "@/lib/trade-log";
 import { listChain } from "@/lib/chain-book-fns";
 import { solscanTx } from "@/lib/chain-book";
 
@@ -79,16 +79,19 @@ function Ledger() {
         <ul className="mt-4 flex flex-col gap-2">
           {rows.map((row) => (
             <li key={row.signature} className="glass-dark rounded-[20px] px-4 py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="min-w-0 truncate text-sm font-semibold">{row.title || row.symbol}</p>
-                <p className="shrink-0 font-mono text-sm tabular-nums">{money(row)}</p>
-              </div>
-              <p className="mt-1 text-[11px] text-white/40">
-                {row.side} · {when(row.at)}
-                {row.route ? ` · ${row.route}` : ""}
-              </p>
-              <a href={solscanTx(row.signature)} target="_blank" rel="noreferrer" className="mt-2 inline-flex h-8 items-center rounded-full bg-[#d6ff3a] px-3 text-[11px] font-semibold text-black">
-                Solscan
+              <button type="button" onClick={() => showReceipt(row)} className="w-full text-left">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm font-semibold">{row.title || row.symbol}</p>
+                  <p className="shrink-0 font-mono text-sm tabular-nums">{money(row)}</p>
+                </div>
+                <p className="mt-1 text-[11px] text-white/40">
+                  {row.side} · {when(row.at)}
+                  {row.route ? ` · ${row.route}` : ""}
+                </p>
+                <span className="mt-2 inline-flex text-[11px] font-semibold text-[#d6ff4a]">Open receipt</span>
+              </button>
+              <a href={solscanTx(row.signature)} target="_blank" rel="noreferrer" className="mt-1 block truncate font-mono text-[11px] text-white/70 underline">
+                {solscanTx(row.signature)}
               </a>
             </li>
           ))}

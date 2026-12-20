@@ -263,13 +263,13 @@ function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
       key={listed}
       title={`${symbol} on TradingView`}
       src={src}
-      style={{ display: "block", width: "100%", height: 640, border: 0, background: "#050508" }}
+      className="block h-[64dvh] w-full border-0 bg-[#050508] lg:h-[640px]"
     />
   );
 }
 
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
-export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, source = "pool" }: { mint: string; symbol: string; className?: string; onSeek?: () => void; source?: "pool" | "tv" }) {
+export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, source = "pool", pins = [] }: { mint: string; symbol: string; className?: string; onSeek?: () => void; source?: "pool" | "tv"; pins?: number[] }) {
   const [bars, setBars] = useState<DerivBar[]>([]);
   const [state, setState] = useState<"ask" | "empty" | "ready">("ask");
   const [levels, setLevels] = useState<number[]>([]);
@@ -298,7 +298,8 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
     setPlots(readPlots(mint));
     setDraft(null);
     setTool("");
-  }, [mint]);
+    setLevels(pins.filter((n) => n > 0));
+  }, [mint, pins.join("|")]);
 
   useEffect(() => {
     if (source === "tv" && tvPair(symbol)) setShot("tv");

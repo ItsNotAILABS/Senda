@@ -1,0 +1,18 @@
+{
+  "name": "senda",
+  "protocol": "mcp",
+  "protocolVersion": "2025-03-26",
+  "endpoint": "https://senda.pocketnova.app/api/mcp",
+  "transport": "http",
+  "auth": {
+    "type": "bearer",
+    "header": "Authorization",
+    "open": {
+      "method": "tools/call",
+      "name": "open_harness",
+      "token": false,
+      "returns": "harness token, once"
+    }
+  },
+  "notes": "The token queues a trade or a USDC payment. It does not sign and it is not a wallet key."
+}

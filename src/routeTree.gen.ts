@@ -84,12 +84,15 @@ import { Route as ApiEdgeActionRouteImport } from './routes/api/edge-action'
 import { Route as ApiFundCheckoutRouteImport } from './routes/api/fund-checkout'
 import { Route as ApiGrantsRouteImport } from './routes/api/grants'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiOpenapiRouteImport } from './routes/api/openapi'
+import { Route as ApiOpenapiDotjsonRouteImport } from './routes/api/openapi[.]json'
 import { Route as ApiRailsRouteImport } from './routes/api/rails'
 import { Route as ApiRampsRouteImport } from './routes/api/ramps'
 import { Route as ApiRpcRouteImport } from './routes/api/rpc'
 import { Route as ApiSendaRouteImport } from './routes/api/senda'
 import { Route as ApiTvRouteImport } from './routes/api/tv'
 import { Route as BooksIndexRouteImport } from './routes/books/index'
+import { Route as BooksFeesRouteImport } from './routes/books/fees'
 import { Route as BooksTokensRouteImport } from './routes/books/tokens'
 import { Route as CTokenRouteImport } from './routes/c/$token'
 import { Route as CardsIndexRouteImport } from './routes/cards/index'
@@ -104,6 +107,7 @@ import { Route as CoverOpenRouteImport } from './routes/cover/open'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsAgentsRouteImport } from './routes/docs/agents'
 import { Route as DocsCardsRouteImport } from './routes/docs/cards'
+import { Route as DocsChangelogRouteImport } from './routes/docs/changelog'
 import { Route as DocsConnectRouteImport } from './routes/docs/connect'
 import { Route as DocsContractsRouteImport } from './routes/docs/contracts'
 import { Route as DocsCoverRouteImport } from './routes/docs/cover'
@@ -578,6 +582,16 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
   path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOpenapiRoute = ApiOpenapiRouteImport.update({
+  id: '/api/openapi',
+  path: '/api/openapi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOpenapiDotjsonRoute = ApiOpenapiDotjsonRouteImport.update({
+  id: '/api/openapi.json',
+  path: '/api/openapi.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRailsRoute = ApiRailsRouteImport.update({
   id: '/api/rails',
   path: '/api/rails',
@@ -606,6 +620,11 @@ const ApiTvRoute = ApiTvRouteImport.update({
 const BooksIndexRoute = BooksIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => BooksRoute,
+} as any)
+const BooksFeesRoute = BooksFeesRouteImport.update({
+  id: '/fees',
+  path: '/fees',
   getParentRoute: () => BooksRoute,
 } as any)
 const BooksTokensRoute = BooksTokensRouteImport.update({
@@ -676,6 +695,11 @@ const DocsAgentsRoute = DocsAgentsRouteImport.update({
 const DocsCardsRoute = DocsCardsRouteImport.update({
   id: '/cards',
   path: '/cards',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsChangelogRoute = DocsChangelogRouteImport.update({
+  id: '/changelog',
+  path: '/changelog',
   getParentRoute: () => DocsRoute,
 } as any)
 const DocsConnectRoute = DocsConnectRouteImport.update({
@@ -1239,11 +1263,14 @@ export interface FileRoutesByFullPath {
   '/api/fund-checkout': typeof ApiFundCheckoutRoute
   '/api/grants': typeof ApiGrantsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/openapi': typeof ApiOpenapiRoute
+  '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/rails': typeof ApiRailsRoute
   '/api/ramps': typeof ApiRampsRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
   '/api/tv': typeof ApiTvRoute
+  '/books/fees': typeof BooksFeesRoute
   '/books/tokens': typeof BooksTokensRoute
   '/c/$token': typeof CTokenRoute
   '/cards/chain': typeof CardsChainRoute
@@ -1255,6 +1282,7 @@ export interface FileRoutesByFullPath {
   '/cover/open': typeof CoverOpenRoute
   '/docs/agents': typeof DocsAgentsRoute
   '/docs/cards': typeof DocsCardsRoute
+  '/docs/changelog': typeof DocsChangelogRoute
   '/docs/connect': typeof DocsConnectRoute
   '/docs/contracts': typeof DocsContractsRoute
   '/docs/cover': typeof DocsCoverRoute
@@ -1416,11 +1444,14 @@ export interface FileRoutesByTo {
   '/api/fund-checkout': typeof ApiFundCheckoutRoute
   '/api/grants': typeof ApiGrantsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/openapi': typeof ApiOpenapiRoute
+  '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/rails': typeof ApiRailsRoute
   '/api/ramps': typeof ApiRampsRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
   '/api/tv': typeof ApiTvRoute
+  '/books/fees': typeof BooksFeesRoute
   '/books/tokens': typeof BooksTokensRoute
   '/c/$token': typeof CTokenRoute
   '/cards/chain': typeof CardsChainRoute
@@ -1432,6 +1463,7 @@ export interface FileRoutesByTo {
   '/cover/open': typeof CoverOpenRoute
   '/docs/agents': typeof DocsAgentsRoute
   '/docs/cards': typeof DocsCardsRoute
+  '/docs/changelog': typeof DocsChangelogRoute
   '/docs/connect': typeof DocsConnectRoute
   '/docs/contracts': typeof DocsContractsRoute
   '/docs/cover': typeof DocsCoverRoute
@@ -1611,11 +1643,14 @@ export interface FileRoutesById {
   '/api/fund-checkout': typeof ApiFundCheckoutRoute
   '/api/grants': typeof ApiGrantsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/openapi': typeof ApiOpenapiRoute
+  '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/rails': typeof ApiRailsRoute
   '/api/ramps': typeof ApiRampsRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
   '/api/tv': typeof ApiTvRoute
+  '/books/fees': typeof BooksFeesRoute
   '/books/tokens': typeof BooksTokensRoute
   '/c/$token': typeof CTokenRoute
   '/cards/chain': typeof CardsChainRoute
@@ -1627,6 +1662,7 @@ export interface FileRoutesById {
   '/cover/open': typeof CoverOpenRoute
   '/docs/agents': typeof DocsAgentsRoute
   '/docs/cards': typeof DocsCardsRoute
+  '/docs/changelog': typeof DocsChangelogRoute
   '/docs/connect': typeof DocsConnectRoute
   '/docs/contracts': typeof DocsContractsRoute
   '/docs/cover': typeof DocsCoverRoute
@@ -1807,11 +1843,14 @@ export interface FileRouteTypes {
     | '/api/fund-checkout'
     | '/api/grants'
     | '/api/mcp'
+    | '/api/openapi'
+    | '/api/openapi.json'
     | '/api/rails'
     | '/api/ramps'
     | '/api/rpc'
     | '/api/senda'
     | '/api/tv'
+    | '/books/fees'
     | '/books/tokens'
     | '/c/$token'
     | '/cards/chain'
@@ -1823,6 +1862,7 @@ export interface FileRouteTypes {
     | '/cover/open'
     | '/docs/agents'
     | '/docs/cards'
+    | '/docs/changelog'
     | '/docs/connect'
     | '/docs/contracts'
     | '/docs/cover'
@@ -1984,11 +2024,14 @@ export interface FileRouteTypes {
     | '/api/fund-checkout'
     | '/api/grants'
     | '/api/mcp'
+    | '/api/openapi'
+    | '/api/openapi.json'
     | '/api/rails'
     | '/api/ramps'
     | '/api/rpc'
     | '/api/senda'
     | '/api/tv'
+    | '/books/fees'
     | '/books/tokens'
     | '/c/$token'
     | '/cards/chain'
@@ -2000,6 +2043,7 @@ export interface FileRouteTypes {
     | '/cover/open'
     | '/docs/agents'
     | '/docs/cards'
+    | '/docs/changelog'
     | '/docs/connect'
     | '/docs/contracts'
     | '/docs/cover'
@@ -2178,11 +2222,14 @@ export interface FileRouteTypes {
     | '/api/fund-checkout'
     | '/api/grants'
     | '/api/mcp'
+    | '/api/openapi'
+    | '/api/openapi.json'
     | '/api/rails'
     | '/api/ramps'
     | '/api/rpc'
     | '/api/senda'
     | '/api/tv'
+    | '/books/fees'
     | '/books/tokens'
     | '/c/$token'
     | '/cards/chain'
@@ -2194,6 +2241,7 @@ export interface FileRouteTypes {
     | '/cover/open'
     | '/docs/agents'
     | '/docs/cards'
+    | '/docs/changelog'
     | '/docs/connect'
     | '/docs/contracts'
     | '/docs/cover'
@@ -2368,6 +2416,8 @@ export interface RootRouteChildren {
   ApiFundCheckoutRoute: typeof ApiFundCheckoutRoute
   ApiGrantsRoute: typeof ApiGrantsRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiOpenapiRoute: typeof ApiOpenapiRoute
+  ApiOpenapiDotjsonRoute: typeof ApiOpenapiDotjsonRoute
   ApiRailsRoute: typeof ApiRailsRoute
   ApiRampsRoute: typeof ApiRampsRoute
   ApiRpcRoute: typeof ApiRpcRoute
@@ -2910,6 +2960,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/openapi': {
+      id: '/api/openapi'
+      path: '/api/openapi'
+      fullPath: '/api/openapi'
+      preLoaderRoute: typeof ApiOpenapiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/openapi.json': {
+      id: '/api/openapi.json'
+      path: '/api/openapi.json'
+      fullPath: '/api/openapi.json'
+      preLoaderRoute: typeof ApiOpenapiDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/rails': {
       id: '/api/rails'
       path: '/api/rails'
@@ -2950,6 +3014,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/books/'
       preLoaderRoute: typeof BooksIndexRouteImport
+      parentRoute: typeof BooksRoute
+    }
+    '/books/fees': {
+      id: '/books/fees'
+      path: '/fees'
+      fullPath: '/books/fees'
+      preLoaderRoute: typeof BooksFeesRouteImport
       parentRoute: typeof BooksRoute
     }
     '/books/tokens': {
@@ -3048,6 +3119,13 @@ declare module '@tanstack/react-router' {
       path: '/cards'
       fullPath: '/docs/cards'
       preLoaderRoute: typeof DocsCardsRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/docs/changelog': {
+      id: '/docs/changelog'
+      path: '/changelog'
+      fullPath: '/docs/changelog'
+      preLoaderRoute: typeof DocsChangelogRouteImport
       parentRoute: typeof DocsRoute
     }
     '/docs/connect': {
@@ -3754,11 +3832,13 @@ const AgentsRouteWithChildren =
   AgentsRoute._addFileChildren(AgentsRouteChildren)
 
 interface BooksRouteChildren {
+  BooksFeesRoute: typeof BooksFeesRoute
   BooksTokensRoute: typeof BooksTokensRoute
   BooksIndexRoute: typeof BooksIndexRoute
 }
 
 const BooksRouteChildren: BooksRouteChildren = {
+  BooksFeesRoute: BooksFeesRoute,
   BooksTokensRoute: BooksTokensRoute,
   BooksIndexRoute: BooksIndexRoute,
 }
@@ -3802,6 +3882,7 @@ const CoverRouteWithChildren = CoverRoute._addFileChildren(CoverRouteChildren)
 interface DocsRouteChildren {
   DocsAgentsRoute: typeof DocsAgentsRoute
   DocsCardsRoute: typeof DocsCardsRoute
+  DocsChangelogRoute: typeof DocsChangelogRoute
   DocsConnectRoute: typeof DocsConnectRoute
   DocsContractsRoute: typeof DocsContractsRoute
   DocsCoverRoute: typeof DocsCoverRoute
@@ -3820,6 +3901,7 @@ interface DocsRouteChildren {
 const DocsRouteChildren: DocsRouteChildren = {
   DocsAgentsRoute: DocsAgentsRoute,
   DocsCardsRoute: DocsCardsRoute,
+  DocsChangelogRoute: DocsChangelogRoute,
   DocsConnectRoute: DocsConnectRoute,
   DocsContractsRoute: DocsContractsRoute,
   DocsCoverRoute: DocsCoverRoute,
@@ -4168,6 +4250,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFundCheckoutRoute: ApiFundCheckoutRoute,
   ApiGrantsRoute: ApiGrantsRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiOpenapiRoute: ApiOpenapiRoute,
+  ApiOpenapiDotjsonRoute: ApiOpenapiDotjsonRoute,
   ApiRailsRoute: ApiRailsRoute,
   ApiRampsRoute: ApiRampsRoute,
   ApiRpcRoute: ApiRpcRoute,

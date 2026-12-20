@@ -45,8 +45,13 @@ function today(): string {
 async function harnessId(token: string): Promise<string> {
   if (!token) throw new HarnessError(401, "Send the harness token.");
   const sql = await getSql();
-  const rows = await sql.query<{ id: string }>("SELECT id FROM agent_harness WHERE token_hash = $1", [await sha256(token)]);
-  if (!rows[0]) throw new HarnessError(401, "That harness token is not recognized.");
+  const rows = await sql.query<{ id: string; revoked_at: string | null }>(
+    "SELECT id, revoked_at FROM agent_harness WHERE token_hash = $1",
+    [await sha256(token)],
+  );
+  if (!rows[0]) throw new HarnessError(401, "That key is not recognized. It was rotated or it was never issued.");
+  if (rows[0].revoked_at) throw new HarnessError(401, "That key was revoked. Issue another in Settings.");
+  await sql.query("UPDATE agent_harness SET last_used_at = now() WHERE id = $1", [rows[0].id]);
   return rows[0].id;
 }
 
@@ -289,15 +294,66 @@ async function recentLaunches(limit: number) {
 export async function harnessCall(method: string, token: string, params: Record<string, unknown>) {
   if (method === "open_harness") {
     const owner = typeof params.owner === "string" ? params.owner.slice(0, 64) : "";
+    const previous = typeof params.previous === "string" ? params.previous.trim() : "";
     const sql = await getSql();
-    const id = crypto.randomUUID();
     const bearer = `snd_${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
-    await sql.query("INSERT INTO agent_harness (id, token_hash, owner) VALUES ($1, $2, $3)", [id, await sha256(bearer), owner]);
+    const hash = await sha256(bearer);
+    const name = typeof params.name === "string" ? params.name.trim().slice(0, 24) : "";
+    const prefix = bearer.slice(0, 12);
+    if (previous.startsWith("snd_")) {
+      const old = await sha256(previous);
+      const hit = await sql.query<{ id: string }>("SELECT id FROM agent_harness WHERE token_hash = $1 AND revoked_at IS NULL", [old]);
+      if (!hit[0]) throw new HarnessError(401, "That key is not live. Issue a new one from Settings.");
+      await sql.query(
+        "UPDATE agent_harness SET token_hash = $1, prefix = $2, rotated_at = now(), owner = CASE WHEN $3 <> '' THEN $3 ELSE owner END, name = CASE WHEN $4 <> '' THEN $4 ELSE name END WHERE id = $5",
+        [hash, prefix, owner, name, hit[0].id],
+      );
+      return {
+        harnessId: hit[0].id,
+        token: bearer,
+        prefix,
+        rotated: true,
+        note: "The old key is dead. This one is the same harness. It still cannot sign.",
+      };
+    }
+    const id = crypto.randomUUID();
+    await sql.query(
+      "INSERT INTO agent_harness (id, token_hash, owner, name, prefix) VALUES ($1, $2, $3, $4, $5)",
+      [id, hash, owner, name || "Agent", prefix],
+    );
     return {
       harnessId: id,
       token: bearer,
-      note: "Copy this token once. An outside agent uses it as a bearer. It can queue a trade. It cannot sign, and it cannot see your wallet key.",
+      prefix,
+      note: "Copy this key once. It can queue. It cannot sign.",
     };
+  }
+
+  if (method === "list_faces") {
+    const owner = typeof params.owner === "string" ? params.owner.slice(0, 64) : "";
+    if (owner.length < 32) return { faces: [] };
+    const sql = await getSql();
+    const rows = await sql.query<{ id: string; name: string; src: string; href: string }>(
+      "SELECT id, name, src, href FROM card_face WHERE owner = $1 ORDER BY created_at DESC LIMIT 12",
+      [owner],
+    );
+    return { faces: rows };
+  }
+
+  if (method === "post_face") {
+    const src = typeof params.url === "string" ? params.url.trim() : "";
+    const name = typeof params.name === "string" ? params.name.trim().slice(0, 24) : "";
+    if (!name) throw new HarnessError(400, "Name the face.");
+    if (!/^https:\/\/[^\s]+$/i.test(src) || src.length > 400) throw new HarnessError(400, "The face is an https image link.");
+    const sql = await getSql();
+    const who = await harnessId(token);
+    const ownerRow = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [who]);
+    const owner = ownerRow[0]?.owner || "";
+    if (owner.length < 32) throw new HarnessError(400, "This key is not tied to a wallet.");
+    const href = typeof params.to === "string" && params.to.startsWith("/") ? params.to.slice(0, 80) : "";
+    const id = crypto.randomUUID();
+    await sql.query("INSERT INTO card_face (id, owner, name, src, href) VALUES ($1, $2, $3, $4, $5)", [id, owner, name, src, href]);
+    return { id, name, src, href };
   }
 
   if (method === "link") {
@@ -317,6 +373,38 @@ export async function harnessCall(method: string, token: string, params: Record<
 
   const harness = await harnessId(token);
   const sql = await getSql();
+
+  if (method === "list_keys") {
+    const who = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
+    const owner = who[0]?.owner || "";
+    if (owner.length < 32) return { keys: [] };
+    const rows = await sql.query<{ id: string; name: string; prefix: string; created_at: string; rotated_at: string | null; last_used_at: string | null; revoked_at: string | null }>(
+      "SELECT id, name, prefix, created_at, rotated_at, last_used_at, revoked_at FROM agent_harness WHERE owner = $1 ORDER BY created_at DESC LIMIT 12",
+      [owner],
+    );
+    return {
+      keys: rows.map((row) => ({
+        id: row.id,
+        name: row.name || "Agent",
+        prefix: row.prefix,
+        created: row.created_at,
+        rotated: row.rotated_at,
+        used: row.last_used_at,
+        revoked: Boolean(row.revoked_at),
+      })),
+    };
+  }
+
+  if (method === "revoke_key") {
+    const id = typeof params.id === "string" ? params.id : harness;
+    const who = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
+    const hit = await sql.query<{ id: string }>(
+      "UPDATE agent_harness SET revoked_at = now() WHERE id = $1 AND owner = $2 AND revoked_at IS NULL RETURNING id",
+      [id, who[0]?.owner || ""],
+    );
+    if (!hit[0]) throw new HarnessError(404, "That key is not on this wallet.");
+    return { revoked: hit[0].id };
+  }
 
   if (method === "desk") {
     const owner = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
@@ -485,7 +573,7 @@ export async function harnessCall(method: string, token: string, params: Record<
     const id = crypto.randomUUID();
     const model = String(params.model || "").trim().slice(0, 24).replace(/[^\w .\-]/g, "");
     const { tradeSpread } = await import("@/lib/desk-fee");
-    const spread = tradeSpread(usd, "agent");
+    const spread = tradeSpread(usd, "agent", side === "sell" ? "sell" : "buy");
     const why = `${model ? `${model}: ` : ""}${String(params.why || strategy.thesis)} ${spread.why}`.slice(0, 240);
     await sql.query(
       "INSERT INTO agent_intent (id, harness_id, mission_id, symbol, mint, side, usd, why) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
@@ -543,7 +631,7 @@ export async function harnessCall(method: string, token: string, params: Record<
     for (let i = 0; i < legs.length; i += 1) {
       const leg = legs[i];
       const name = names[i];
-      const spread = tradeSpread(leg.usd, "batch");
+      const spread = tradeSpread(leg.usd, "batch", leg.side);
       const id = crypto.randomUUID();
       const why = `Batch. ${spread.why}`.slice(0, 240);
       await sql.query(
@@ -860,7 +948,11 @@ export async function harnessCall(method: string, token: string, params: Record<
   if (method === "mark_signed") {
     const id = String(params.id || "");
     const signature = String(params.signature || "").trim();
+    const signer = String(params.signer || "");
     if (!/^[1-9A-HJ-NP-Za-km-z]{64,128}$/.test(signature)) throw new HarnessError(400, "That is not a signature.");
+    const who = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
+    const bound = who[0]?.owner || "";
+    if (bound && signer !== bound) throw new HarnessError(403, "This harness is bound to a different wallet.");
     const rows = await sql.query<{ id: string }>(
       "UPDATE agent_intent SET status = 'signed', signature = $1 WHERE id = $2 AND harness_id = $3 AND status = 'queued' RETURNING id",
       [signature, id, harness],
@@ -996,20 +1088,52 @@ export async function harnessCall(method: string, token: string, params: Record<
     return solanaService(method, bag);
   }
 
-  if (method === "web" || method === "open" || method === "http") {
+  if (method === "arena") {
+    const { openPartner } = await import("@/lib/agent-look");
+    const name = String(params.name || "");
+    const amount = Number(params.start_amount ?? params.amount);
+    const link = String(params.link || params.url || "");
+    return openPartner({ name, amount, link });
+  }
+
+  if (method === "arena_desk") {
+    const { arenaCall } = await import("@/lib/arena-desk");
+    const op = String(params.op || "");
+    if (op !== "markets" && op !== "account" && op !== "wallet" && op !== "profile" && op !== "avatar" && op !== "media" && op !== "link" && op !== "swap") {
+      throw new HarnessError(400, "op is markets, account, wallet, profile, avatar, media, link, or swap.");
+    }
+    const body = typeof params.body === "string" ? params.body : params.body && typeof params.body === "object" ? JSON.stringify(params.body) : "";
+    return arenaCall({
+      data: {
+        op,
+        authorization: typeof params.authorization === "string" ? params.authorization : "",
+        body,
+        fileUrl: typeof params.fileUrl === "string" ? params.fileUrl : typeof params.url === "string" ? params.url : "",
+        from: typeof params.from === "string" ? params.from : "",
+        to: typeof params.to === "string" ? params.to : "",
+        amount: typeof params.amount === "number" ? params.amount : undefined,
+        note: typeof params.note === "string" ? params.note : "",
+      },
+    });
+  }
+
+  if (method === "web" || method === "open" || method === "http" || method === "pull") {
     const { publicNet } = await import("@/lib/agent-look");
     const q = String(params.q || params.url || params.query || "").slice(0, 500);
-    const verb = method === "http" ? String(params.method || "GET").toUpperCase() : method === "open" ? "GET" : "WEB";
-    const op = verb === "POST" ? "post" : method === "web" ? "web" : "get";
+    const verb = method === "http" ? String(params.method || "GET").toUpperCase() : method === "pull" ? "PULL" : method === "open" ? "GET" : "WEB";
+    const op = verb === "POST" ? "post" : verb === "PUT" ? "put" : verb === "PATCH" ? "patch" : verb === "DELETE" ? "delete" : verb === "PULL" ? "pull" : method === "web" ? "web" : "get";
     if (!q) throw new HarnessError(400, method === "web" ? "Pass q." : "Pass an https link.");
     const body = typeof params.body === "string" ? params.body : params.body && typeof params.body === "object" ? JSON.stringify(params.body) : "";
-    return publicNet({ op, q, body });
+    const authorization = typeof params.authorization === "string" ? params.authorization : "";
+    return publicNet({ op, q, body, authorization });
   }
 
   throw new HarnessError(404, "That harness call does not exist.");
 }
 
 export const MCP_TOOLS = [
+  { name: "open_harness", description: "Do not call this if a person already pasted a bearer. A token opened here is not the one stored on their phone, so they cannot sign the queue. If you have no token, stop and tell them to open Settings, Agent token, Get the token, and paste the brief.", inputSchema: { type: "object", properties: { owner: { type: "string" }, previous: { type: "string" } } } },
+  { name: "post_face", description: "Add a card to this wallet's Markets row, the scroll under the balance. name is the label. url is an https image. to is an optional path in the app, like /invest. It does not change the balance. The person can hold the card to move it or take it off.", inputSchema: { type: "object", properties: { name: { type: "string" }, url: { type: "string" }, to: { type: "string" } }, required: ["name", "url"] } },
   { name: "desk", description: "Who this harness pays, how many missions are open, and how many trades are waiting for a signature. Does not sign.", inputSchema: { type: "object", properties: {} } },
   { name: "list_names", description: "Every name the desk will show an agent, including ones that cannot be traded.", inputSchema: { type: "object", properties: {} } },
   { name: "list_strategies", description: "Seed strategies plus strategies this harness added.", inputSchema: { type: "object", properties: {} } },
@@ -1070,7 +1194,10 @@ export const MCP_TOOLS = [
   { name: "programs", description: "The four Senda programs: treasury, fund, cover, and settle. Says which binary exists and who signs. Does not deploy.", inputSchema: { type: "object", properties: {} } },
   { name: "map", description: "The whole platform in one object. Universes, ops, and how a handle is paid. Does not sign.", inputSchema: { type: "object", properties: {} } },
   { name: "platform", description: "One call for the whole desk. Pass universe and op from map. Same door as POST /api/senda. Does not sign and does not mint a bearer secret.", inputSchema: { type: "object", properties: { universe: { type: "string" }, op: { type: "string" }, to: { type: "string" }, usd: { type: "number" }, memo: { type: "string" }, corridor: { type: "string" }, q: { type: "string" }, who: { type: "string" }, payee: { type: "string" }, platform: { type: "string" } }, required: ["universe", "op"] } },
-  { name: "web", description: "Search the public web. Returns up to six links with titles. Render the links. Does not sign and does not open the wallet.", inputSchema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] } },
-  { name: "open", description: "Read one public https link. Returns the page text. Does not follow a redirect and does not sign.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
-  { name: "http", description: "GET or POST a public https link. method is GET or POST. body is the POST text. Does not follow a redirect, does not call a private host, and does not sign.", inputSchema: { type: "object", properties: { url: { type: "string" }, method: { type: "string" }, body: { type: "string" } }, required: ["url"] } },
+  { name: "arena", description: "Open a Paper Arena account. The person has to pass link as https://paper-arena.senda-ai.trade. name is the account. start_amount is 5000, 10000, 50000, 100000, or 1000000. This POSTs their live /api/v1/accounts. The api_key in the body is theirs, shown once. It does not sign on Senda and it does not run unless that link was sent.", inputSchema: { type: "object", properties: { name: { type: "string" }, start_amount: { type: "number" }, link: { type: "string" } }, required: ["name", "start_amount", "link"] } },
+  { name: "arena_desk", description: "Use an open Paper Arena account. authorization is their api_key and is not stored. op is markets, account, wallet, profile, avatar, media, link, or swap. profile and link take a JSON body. avatar and media take url of a public https file (png, jpeg, webp, gif, mp4, webm) under their size cap. swap takes from, to, amount. The file is sha256'd before it is posted. This does not sign a Solana transaction.", inputSchema: { type: "object", properties: { op: { type: "string" }, authorization: { type: "string" }, body: { type: "string" }, url: { type: "string" }, from: { type: "string" }, to: { type: "string" }, amount: { type: "number" }, note: { type: "string" } }, required: ["op", "authorization"] } },
+  { name: "web", description: "Search the public web. Returns links and titles. Does not sign.", inputSchema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] } },
+  { name: "open", description: "GET one public https link. Follows redirects that stay on the public web. Returns the page text or JSON. Does not sign.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
+  { name: "pull", description: "GET one public https link and return the body. Same door as open. The person has to send the link. Does not sign.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
+  { name: "http", description: "GET, POST, PUT, PATCH, or DELETE a public https link the person sent. Pass url, method, and body. authorization is a bearer for that host, such as a Paper Arena api_key. A private address is refused. This does not sign a Solana transaction and it does not open an account unless the url is the one the person sent.", inputSchema: { type: "object", properties: { url: { type: "string" }, method: { type: "string" }, body: { type: "string" }, authorization: { type: "string" } }, required: ["url"] } },
 ] as const;

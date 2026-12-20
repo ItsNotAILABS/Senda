@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { readHarnessToken } from "@/lib/harness-token";
+import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { toast } from "sonner";
 
-const TOKEN = "senda.harness.token";
-
-const BRIEF = `Do not generate a Solana wallet. Do not ask for a seed phrase. Do not save a key to a file.
+const BRIEF = `Do not list tool names back to me. Call tray_cards and pool_cards and show those cards.
 I use Senda. My Phantom wallet is the only signer.
+The token is in Settings, under Agent token. Do not ask me to hunt for it. Do not call open_harness. The paste already has the bearer.
 Call POST /api/agent with header Authorization: Bearer <the token I paste>.
 First call: {"method":"desk","params":{}}
 If missions is 0, stop and tell me to open a mission. You cannot open the wallet.
@@ -35,12 +36,14 @@ type Coin = {
 
 /** The open kit. An outside agent can look, quote, and queue. It cannot hold a key. */
 export function AgentKit() {
+  const wallet = useWallet();
+  const owner = wallet.w.links.find((link) => link.kind === "phantom" || link.kind === "solana")?.address ?? "";
   const [query, setQuery] = useState("");
   const [coin, setCoin] = useState<Coin | null>(null);
   const [refused, setRefused] = useState("");
   const [thin, setThin] = useState(false);
   const [busy, setBusy] = useState(false);
-  const token = typeof window === "undefined" ? "" : window.localStorage.getItem(TOKEN) || "";
+  const token = readHarnessToken(owner);
 
   async function look() {
     if (!token) {
@@ -97,7 +100,7 @@ export function AgentKit() {
             {busy ? "Looking" : "Check"}
           </button>
         </div>
-        {!token ? <p className="mt-2 text-xs text-white/40">No harness token on this phone yet. Open Harness and start one. The token is not a seed.</p> : null}
+        {!token ? <p className="mt-2 text-xs text-white/40">The token is in Settings, under Agent token. It is not a seed.</p> : null}
         {coin ? (
           <div className="mt-3 space-y-1 text-sm">
             <p className="font-semibold">{coin.symbol} · {coin.name}</p>

@@ -1,5 +1,7 @@
 /** Isolated actor runtimes. A definition is not an instance. An instance is not a session. */
 
+import { claimBlob, deskOwner, writeBlob } from "@/lib/desk-bind";
+
 export const ACTOR_RUNTIMES = [
   { id: "cloudflare-do", name: "Cloudflare DO", line: "One durable object. The loop stays inside it." },
   { id: "pi-durable", name: "Pi-Durable", line: "Extensions sit next to the loop and survive the turn." },
@@ -113,9 +115,9 @@ export function emptyWorld(): ActorWorld {
 }
 
 export function loadWorld(): ActorWorld {
-  if (typeof localStorage === "undefined") return emptyWorld();
+  if (!deskOwner() || typeof localStorage === "undefined") return emptyWorld();
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = claimBlob(KEY);
     if (!raw) return emptyWorld();
     const parsed = JSON.parse(raw) as ActorWorld;
     if (!parsed?.definitions || !parsed.computers || !parsed.files) return emptyWorld();
@@ -142,8 +144,8 @@ export function loadWorld(): ActorWorld {
 }
 
 export function saveWorld(world: ActorWorld) {
-  if (typeof localStorage === "undefined") return;
-  localStorage.setItem(KEY, JSON.stringify(world));
+  if (!deskOwner() || typeof localStorage === "undefined") return;
+  writeBlob(KEY, JSON.stringify(world));
 }
 
 export function canTouch(file: FsFile, who: string, as: "agent" | "initiator"): boolean {

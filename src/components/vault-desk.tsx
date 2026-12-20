@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { LiveChart } from "@/components/price-chart";
+import { PrintChart } from "@/components/print-chart";
+import { listTrades } from "@/lib/trade-log";
+import { armRecovery, notePeak, recoveryOf, stopRecovery } from "@/lib/desk-fee";
+import { readSeats, readTag, setTag, tieAccount } from "@/lib/wallet-tag";
 import { TabLead } from "@/components/tab-lead";
 import { readChain, type ChainWallet } from "@/lib/phantom";
 import { markHolds, SOL_MINT, type HoldMark } from "@/lib/hold-marks";
 import { listFills } from "@/lib/account-book";
-import { MarkFace } from "@/components/holding-cards";
+import { MarkFace, ValueLine, bookLine } from "@/components/holding-cards";
+import { loadMarks } from "@/lib/token-mark";
 import { MarginBook } from "@/components/fdv-desk";
 import { setSpendCap, spendCap } from "@/lib/spend-cap";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
@@ -33,6 +37,18 @@ function bookUsd(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
+function tradeMarks(mint: string): { buys: number; sells: number; pins: number[] } {
+  const rows = listTrades().filter((row) => row.mint === mint && (row.side === "buy" || row.side === "sell"));
+  const buys = rows.filter((row) => row.side === "buy");
+  const sells = rows.filter((row) => row.side === "sell");
+  const avg = (list: typeof rows) => {
+    const priced = list.map((row) => row.executed || row.refPrice || 0).filter((n) => n > 0);
+    if (!priced.length) return 0;
+    return priced.reduce((sum, n) => sum + n, 0) / priced.length;
+  };
+  return { buys: buys.length, sells: sells.length, pins: [avg(buys), avg(sells)].filter((n) => n > 0) };
+}
+
 function tokenQty(n: number): string {
   if (n >= 1000) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (n >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
@@ -41,6 +57,114 @@ function tokenQty(n: number): string {
 
 function asPct(n: number) {
   return Math.abs(n) <= 2 ? n * 100 : n;
+}
+
+function Recovery({ owner, equity }: { owner: string; equity: number }) {
+  const [n, setN] = useState(0);
+  const row = recoveryOf(owner, equity);
+  void n;
+  if (row.on) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          stopRecovery(owner);
+          setN((v) => v + 1);
+        }}
+        className="mt-3 text-left text-sm text-[#c6f56a]"
+      >
+        Recovery is on. Fees are 70% off for {row.left} more opens and closes. Turn it off.
+      </button>
+    );
+  }
+  if (row.eligible) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          const done = armRecovery(owner, equity);
+          if (!done.ok) toast.error(done.error || "Recovery did not arm.");
+          setN((v) => v + 1);
+        }}
+        className="mt-3 text-left text-sm text-[#d7e36a]"
+      >
+        This account is at 5% of its high. Turn on recovery. Fees drop 70% for the next 10 opens and closes.
+      </button>
+    );
+  }
+  if (row.lock > Date.now()) {
+    return <p className="mt-3 text-xs text-white/40">Recovery was used. It opens again Monday.</p>;
+  }
+  return <p className="mt-3 text-xs text-white/35">Recovery opens at 5% of this account's high. Then fees drop 70% for 10 opens and closes.</p>;
+}
+
+function DeskName({ owner, seats }: { owner: string; seats: { address: string; label: string }[] }) {
+  const [tag, setName] = useState("");
+  const [saved, setSaved] = useState("");
+  const [seatTag, setSeatTag] = useState("");
+  const [seat, setSeat] = useState(seats[0]?.address || "");
+  useEffect(() => {
+    setSaved(readTag(owner));
+    setName(readTag(owner));
+    setSeat(seats[0]?.address || owner);
+  }, [owner, seats.length]);
+  return (
+    <div className="mt-4 rounded-2xl bg-black/30 px-4 py-4">
+      <p className="text-xs text-subtle">Tag on this wallet</p>
+      <p className="mt-1 font-mono text-lg">{saved ? `@${saved}` : "No tag yet"}</p>
+      <div className="mt-3 flex gap-2">
+        <input value={tag} onChange={(e) => setName(e.target.value)} placeholder="desk" className="min-h-11 flex-1 rounded-full bg-black/40 px-4 text-sm outline-none" />
+        <button
+          type="button"
+          onClick={() => {
+            const done = setTag(owner, tag);
+            if (!done.ok) {
+              toast.error(done.error || "That tag was not saved.");
+              return;
+            }
+            setSaved(done.tag);
+            toast.success(`@${done.tag} is this wallet.`);
+          }}
+          className="min-h-11 rounded-full bg-[#d6ff3a] px-4 text-sm font-semibold text-black"
+        >
+          Save
+        </button>
+      </div>
+      {seats.length ? (
+        <div className="mt-4">
+          <p className="text-xs text-subtle">An account inside it</p>
+          <select value={seat} onChange={(e) => setSeat(e.target.value)} className="mt-2 min-h-11 w-full rounded-full bg-black/40 px-3 text-sm">
+            {seats.map((row) => (
+              <option key={row.address} value={row.address}>{row.label} · {row.address.slice(0, 4)}…{row.address.slice(-4)}</option>
+            ))}
+          </select>
+          <div className="mt-2 flex gap-2">
+            <input value={seatTag} onChange={(e) => setSeatTag(e.target.value)} placeholder="agent" className="min-h-11 flex-1 rounded-full bg-black/40 px-4 text-sm outline-none" />
+            <button
+              type="button"
+              onClick={() => {
+                const done = tieAccount(owner, seat, seatTag);
+                if (!done.ok) {
+                  toast.error(done.error || "That account was not tagged.");
+                  return;
+                }
+                toast.success("That account is tied to this wallet.");
+                setSeatTag("");
+              }}
+              className="min-h-11 rounded-full border border-white/15 px-4 text-sm"
+            >
+              Tie
+            </button>
+          </div>
+          <ul className="mt-2">
+            {readSeats(owner).map((row) => (
+              <li key={row.address} className="py-1 font-mono text-xs text-white/55">@{row.tag} · {row.address.slice(0, 4)}…{row.address.slice(-4)}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function holdUsd(n: number) {
@@ -108,6 +232,7 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
   const [dust, setDust] = useState(false);
   const [folios, setFolios] = useState<Folio[]>(() => loadFolios());
   const [folioName, setFolioName] = useState("");
+  const [lines, setLines] = useState<Record<string, number[]>>({});
   const chain = snap && snap.owner === owner ? snap.chain : null;
   const usdc = chain?.tokens.find((t) => t.symbol === "USDC")?.ui ?? 0;
   const rows = useMemo(() => positionsOf(names, chain, marks), [names, chain, marks]);
@@ -115,6 +240,11 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
   const day = rows.reduce((sum, row) => sum + (row.change == null ? 0 : row.value * (asPct(row.change) / 100)), 0);
   const waiting = Boolean(owner) && reading && !chain;
   const sleeve = view === "sleeve";
+  const lineKey = rows.map((row) => row.mint).slice(0, 12).join(",");
+  const points = bookLine(
+    rows.filter((row) => row.tokens > 0 && row.symbol !== "USDC").map((row) => ({ qty: row.tokens, line: lines[row.mint] })),
+    usdc,
+  );
 
   useEffect(() => {
     setCap(spendCap());
@@ -143,6 +273,9 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
       for (const id of timers) window.clearTimeout(id);
     };
   }, []);
+  useEffect(() => {
+    if (owner && total > 0) notePeak(owner, total);
+  }, [owner, total]);
   useEffect(() => {
     if (!owner) {
       setSnap(null);
@@ -179,6 +312,22 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
       live = false;
     };
   }, [chain]);
+
+  useEffect(() => {
+    if (!lineKey) return;
+    let live = true;
+    loadMarks({ data: { mints: lineKey.split(",") } })
+      .then((list) => {
+        if (!live) return;
+        const next: Record<string, number[]> = {};
+        for (const row of list) if (row.line.length > 1) next[row.mint] = row.line;
+        setLines(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [lineKey]);
 
   return (
     <main className="space-y-3 px-3 py-3 lg:px-4">
@@ -231,12 +380,9 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
       {sleeve ? <TabLead kicker="Park" title="A second address." accent="" line="Swaps and agents will not spend this address." live={["Phantom signs the park"]} coming={[]} /> : null}
       {sleeve ? null : (
       <>
-      <Link to="/vault/lens" className="glass-dark flex items-center justify-between gap-3 rounded-[22px] px-4 py-3">
-        <span>
-          <span className="block text-sm font-semibold">Position</span>
-          <span className="block text-xs text-muted">Bought, sold, and a 100% sell. Cost stays blank when this browser has no fill.</span>
-        </span>
-        <span className="text-accent">→</span>
+      <Link to="/vault/lens" className="flex items-center justify-between py-2">
+        <span className="text-sm font-semibold">Position</span>
+        <span className="text-white/40">→</span>
       </Link>
 
       <section className="glass-dark rounded-[22px] p-5 lg:p-8">
@@ -245,7 +391,8 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
         <p className={cn("mt-2 font-mono text-sm tabular-nums", waiting || day === 0 ? "text-subtle" : day < 0 ? "text-down" : "text-up")}>
           {waiting ? "Reading the wallet…" : `${day >= 0 ? "+" : "−"}$${Math.abs(day).toFixed(2)} today`}
         </p>
-        <p className="mt-1 font-mono text-[11px] tracking-[0.16em] text-subtle uppercase">Tokens × last print{owner ? ` · ${owner.slice(0, 4)}…${owner.slice(-4)}` : ""}</p>
+        {!waiting && points.length > 1 ? <ValueLine points={points} down={day < 0} className="mt-4 h-28" /> : null}
+        {owner ? <Recovery owner={owner} equity={total} /> : null}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Stat k="Day move" v={waiting ? "—" : `${day >= 0 ? "+" : "−"}$${Math.abs(day).toFixed(2)}`} tone={waiting ? undefined : day < 0 ? "down" : "up"} />
           <Stat k="Cash" v={waiting ? "—" : formatUsd(usdc)} />
@@ -286,19 +433,27 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
           <div className="mt-4">
             {(() => {
               const listed = dust ? rows : rows.filter((row) => row.value >= 1);
-              const picked = listed.find((row) => row.mint === openMint) ?? listed[0];
+              const picked = listed.find((row) => row.mint === openMint) ?? null;
               const hidden = rows.length - listed.length;
+              const marks = picked ? tradeMarks(picked.mint) : null;
               return (
                 <>
-                  {picked?.mint ? (
-                    <div className="mb-3 overflow-hidden rounded-2xl bg-black/30 p-2">
-                      <p className="px-1 text-sm font-semibold">{picked.symbol} · {formatUsd(picked.value)}</p>
-                      <LiveChart compact mint={picked.mint} symbol={picked.symbol} live={picked.last} />
+                  {picked && marks ? (
+                    <div className="mb-3 overflow-hidden rounded-2xl bg-black/40">
+                      <div className="flex items-center justify-between gap-3 px-3 pt-3">
+                        <p className="text-sm font-semibold">{picked.symbol} · {tokenQty(picked.tokens)}</p>
+                        <button type="button" onClick={() => setOpenMint("")} className="text-xs text-white/45">Close</button>
+                      </div>
+                      <p className="px-3 pb-2 font-mono text-[11px] text-white/45">
+                        {marks.buys} opens · {marks.sells} closes
+                        {marks.pins.length ? " · lines are the average entry and exit" : " · no signed entry on this phone yet"}
+                      </p>
+                      <PrintChart mint={picked.mint} symbol={picked.symbol} source="pool" pins={marks.pins} className="h-[360px]" />
                     </div>
                   ) : null}
                   <ul className="grid gap-2 sm:grid-cols-2">
                     {listed.map((row, index) => {
-                      const on = (openMint || listed[0]?.mint) === row.mint;
+                      const on = openMint === row.mint;
                       const weight = total > 0 ? Math.round((row.value / total) * 100) : 0;
                       return (
                         <li
@@ -354,7 +509,7 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
                                   ))}
                                 </>
                               ) : (
-                                <span className="text-[11px] text-white/30">{weight}% · tap to trade</span>
+                                <span className="text-[11px] text-white/30">{weight}% · tap for the candles</span>
                               )}
                             </div>
                           </div>
@@ -397,6 +552,12 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
             ))}
           </div>
         </div>
+        {owner ? (
+          <DeskName
+            owner={owner}
+            seats={wallet.w.links.filter((row) => row.address && row.address !== owner).map((row) => ({ address: row.address, label: row.label || "Account" }))}
+          />
+        ) : null}
       </section>
     </main>
   );

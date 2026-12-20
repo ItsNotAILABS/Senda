@@ -335,9 +335,9 @@ export function PitFloor({
         </div>
         {about[desk] && !CHART_DESK.has(desk) ? <p className="mt-2 text-[13px] leading-snug text-white/55">{about[desk]}</p> : null}
       </div>
-    <main className={cn("min-h-0 flex-1", CHART_DESK.has(desk) ? "mx-2 mt-1 mb-2" : "m-3")}>
+    <main className={cn("min-h-0 flex-1", CHART_DESK.has(desk) ? "mx-0 mt-0 mb-1 lg:mx-2 lg:mt-1 lg:mb-2" : "m-3")}>
       {addOpen ? <AddMoneyScreen onClose={() => setAddOpen(false)} /> : null}
-      <div className="min-h-0 rounded-[22px] border border-white/10 bg-[#10131c]">
+      <div className={cn("min-h-0 bg-[#10131c]", CHART_DESK.has(desk) ? "lg:rounded-[22px] lg:border lg:border-white/10" : "rounded-[22px] border border-white/10")}>
 
       {desk === "term" ? <TradeTerminal names={pre} /> : null}
       {desk === "spot" || desk === "tape" || desk === "xstock" || desk === "pre" || desk === "world" || desk === "comms" || desk === "poly" ? (lane === "solana" && desk === "spot" ? <SolanaFloor house={pre} /> : <TradeBoard find={find} focus={desk === "tape" ? "Crypto" : desk === "xstock" ? "Listed" : desk === "pre" ? "PreStocks" : desk === "world" ? "Metals" : desk === "comms" ? "Commodities" : desk === "poly" ? "Predict" : market} />) : null}

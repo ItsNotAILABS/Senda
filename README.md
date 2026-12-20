@@ -26,5 +26,5 @@ A note is a blind signature. The book stores a spent hash and a count. It does n
 
 `POST /api/senda` is the same directory. The response says who signs. Senda does not hold the key.
 
-What is not connected: BlindPay, Bridge, LI.FI, a Visa BIN, and a confidential SPL transfer. A house quote is not a completed bank payout. MoneyGram Ramps is the cash pickup. It opens only when `MONEYGRAM_RAMPS_SECRET` is set. A reference number is shown after their status read says `completed`. `paid_out` means the cash was collected. The pages are under Docs, then Money, and the refusals are under Limits.
+What is not a bank payout: BlindPay, a Visa BIN, and a confidential SPL transfer. Bridge is the move desk. It reads live catalogs from deBridge, Relay, LI.FI, Mayan, Across, and Axelar. A marked venue can be signed. A listed name is not a completed transfer by itself. A house quote is not a completed bank payout. MoneyGram Ramps is the cash pickup. It opens only when `MONEYGRAM_RAMPS_SECRET` is set. A reference number is shown after their status read says `completed`. `paid_out` means the cash was collected. The pages are under Docs. The version list is Docs, then Changes. The refusals are under Limits.
 

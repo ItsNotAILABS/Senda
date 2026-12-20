@@ -19,7 +19,6 @@ import { MoneyLife } from "@/components/money-life";
 import { TransferAgent } from "@/components/transfer-agent";
 import { BearMake } from "@/components/bear-make";
 import { SendFlight } from "@/components/send-flight";
-import { PersonSend } from "@/components/person-send";
 import { PrivateRail } from "@/components/private-rail";
 import { SpaceDesk } from "@/components/space-desk";
 import { NearbyDesk } from "@/components/nearby-desk";
@@ -194,9 +193,8 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
             </div>
             {sendLane === "wallet" ? (
             <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">Wallet</p>
-              <h2 className="mt-1 text-2xl font-semibold tracking-tight">Send to a wallet.</h2>
-              <p className="mt-1 text-sm text-white/55">Their Solana address. USDC leaves unless you pick another token you already hold. That token is what they receive. This does not make a bearer.</p>
+              <h2 className="text-2xl font-semibold tracking-tight">Send</h2>
+              <p className="mt-1 text-sm text-white/45">Their Solana address. You pick the token they receive.</p>
               <ChainPay w={w} cashOut={false} />
             </div>
             ) : sendLane === "bearer" ? (
@@ -209,9 +207,8 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
             ) : (
             <div className="space-y-4">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">Apps</p>
-                <h2 className="mt-1 text-xl font-semibold tracking-tight">Venmo, Cash App, and the rest.</h2>
-                <p className="mt-1 text-sm text-white/55">They pay in the app they already use. You fund Base USDC. Senda does not see that payment. Wallet send and bearer are the other two tabs. Simple, Bearer, and Notes used to repeat those here. Cash, house, and a shop bill are under Other rails on To a wallet.</p>
+                <h2 className="text-2xl font-semibold tracking-tight">Apps</h2>
+                <p className="mt-1 text-sm text-white/45">They pay in the app they already use. You fund Base USDC.</p>
               </div>
               <PersonSend />
               <TransferAgent

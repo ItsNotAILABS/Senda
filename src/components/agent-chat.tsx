@@ -18,8 +18,22 @@ import { printBook } from "@/lib/print-bars";
 import { barSpan, pullback } from "@/lib/trade-algo";
 import { pocketAsk, sampleTradable } from "@/lib/desk-protocol";
 import { UNIVERSE } from "@/lib/universe";
-import { AgentTray } from "@/components/agent-tray";
-import { AgentComputer } from "@/components/agent-computer";
+import { Link } from "@tanstack/react-router";
+import {
+  ConfirmFace,
+  liveShow,
+  liveTrade,
+  NoticeFace,
+  RiskFace,
+  ShowFace,
+  TerminalFace,
+  TradeFace,
+  TripFace,
+  PayFace,
+  LimitFace,
+  type ConfirmCard,
+  type ThreadCard,
+} from "@/components/agent-thread-cards";
 
 type Proposal = {
   symbol: string;
@@ -44,6 +58,7 @@ type Msg = {
   proposal?: Proposal | null;
   image?: string;
   research?: ResearchTurn | null;
+  card?: ThreadCard | null;
 };
 type Thread = { id: string; title: string; msgs: Msg[] };
 
@@ -68,6 +83,52 @@ function keepHarness(token: string | null | undefined) {
 }
 const BUILD = /\b(strateg|simulat|backtest|pullback|algorithm|algo)\b/i;
 
+function mentionedSymbol(text: string, names: HouseListing[]): string | undefined {
+  const lower = text.toLowerCase();
+  return names.find((row) => row.symbol && lower.includes(row.symbol.toLowerCase()))?.symbol;
+}
+
+function cardsFrom(text: string, names: HouseListing[]): ThreadCard[] {
+  const lower = text.toLowerCase();
+  const symbol = mentionedSymbol(text, names);
+  const out: ThreadCard[] = [];
+  if (/\bshow\b/.test(lower)) {
+    const show = liveShow(names, symbol);
+    if (show) out.push(show);
+  }
+  if (/\b(buy|sell|long|short)\b/.test(lower) && !/\blimit\b/.test(lower)) {
+    const side = /\b(sell|short)\b/.test(lower) && !/\b(buy|long)\b/.test(lower) ? "sell" : "buy";
+    const usd = Number(text.match(/\$\s*(\d+(?:\.\d{1,2})?)/)?.[1] || 0);
+    const trade = liveTrade(names, symbol, side, usd);
+    if (trade) out.push(trade);
+  }
+  if (/\brisk\b/.test(lower)) out.push({ kind: "risk", equity: 0, riskPct: Number(text.match(/(\d+(?:\.\d+)?)\s*%/)?.[1] || 0), stopPct: 0 });
+  if (/\blimit\b/.test(lower)) {
+    const trade = liveTrade(names, symbol, /\b(sell|short)\b/.test(lower) ? "sell" : "buy", Number(text.match(/\$\s*(\d+(?:\.\d{1,2})?)/)?.[1] || 0));
+    if (trade) out.push({ kind: "limit", symbol: trade.symbol, side: trade.side, usd: trade.usd, mint: trade.mint, last: trade.last, limit: trade.last });
+  }
+  if (/\b(notify|notification|alert)\b/.test(lower)) out.push({ kind: "notice", title: "", body: text });
+  if (/\b(send|pay|transfer)\b/.test(lower)) {
+    const to = text.match(/\b([1-9A-HJ-NP-Za-km-z]{32,44})\b/)?.[1] || "";
+    const usd = Number(text.match(/\$\s*(\d+(?:\.\d{1,2})?)/)?.[1] || 0);
+    out.push({ kind: "pay", to, usd });
+  }
+  if (/\btrip\b/.test(lower)) {
+    const where = text.replace(/.*\btrip\b\s*(to\s+)?/i, "").trim();
+    out.push({ kind: "trip", where, when: "", note: "" });
+  }
+  if (/\bterminal\b/.test(lower)) out.push({ kind: "terminal", line: "" });
+  return out;
+}
+
+function TokenLine() {
+  return (
+    <Link to="/more" hash="agent-token" className="mx-3 mb-2 block text-[12px] text-white/45">
+      The agent token is in Settings. It is not a wallet key.
+    </Link>
+  );
+}
+
 function clock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
@@ -77,10 +138,11 @@ function threadTitle(msgs: Msg[], fallback: string): string {
   return first ? first.slice(0, 36) : fallback;
 }
 
-function loadThreads(agentId = "desk"): Thread[] {
+function loadThreads(agentId = "desk", owner = ""): Thread[] {
   if (typeof window === "undefined") return [{ id: "main", title: "New chat", msgs: [] }];
+  const slot = owner || "signed-out";
   try {
-    const raw = JSON.parse(window.localStorage.getItem(`${BOOK}:${agentId}`) || "[]") as Thread[];
+    const raw = JSON.parse(window.localStorage.getItem(`${BOOK}:${slot}:${agentId}`) || "[]") as Thread[];
     if (Array.isArray(raw) && raw.length) return raw.slice(0, 20);
   } catch {
     /* a bad cache is an empty desk */
@@ -88,12 +150,13 @@ function loadThreads(agentId = "desk"): Thread[] {
   return [{ id: "main", title: "New chat", msgs: [] }];
 }
 
-function saveThreads(agentId: string, rows: Thread[]) {
+function saveThreads(agentId: string, rows: Thread[], owner = "") {
+  const slot = owner || "signed-out";
   const slim = rows.slice(0, 20).map((row) => ({
     ...row,
     msgs: row.msgs.slice(-40).map(({ image: _image, ...rest }) => rest),
   }));
-  window.localStorage.setItem(`${BOOK}:${agentId}`, JSON.stringify(slim));
+  window.localStorage.setItem(`${BOOK}:${slot}:${agentId}`, JSON.stringify(slim));
 }
 
 function asResearch(row: DeskStrategy): ResearchTurn {
@@ -192,6 +255,7 @@ export function AgentChat({
   const [shot, setShot] = useState<string | null>(null);
   const [mode, setMode] = useState<"desk" | "research">("desk");
   const [withAgent, setWithAgent] = useState("desk");
+  const [seat, setSeat] = useState<"send" | "build">("send");
   const [auto, setAuto] = useState(false);
   const [bag, setBag] = useState<PayBag[]>([]);
   const end = useRef<HTMLDivElement>(null);
@@ -200,8 +264,10 @@ export function AgentChat({
   const skipSave = useRef(true);
   const openRef = useRef(openId);
   const agentRef = useRef("desk");
+  const ownerRef = useRef(owner);
   openRef.current = openId;
   agentRef.current = withAgent;
+  ownerRef.current = owner;
 
   useEffect(() => {
     const book = loadThreads();
@@ -217,6 +283,15 @@ export function AgentChat({
     setAuto(readDaemon().on);
     return () => window.removeEventListener("senda-model", sync);
   }, []);
+
+  useEffect(() => {
+    if (!ready.current) return;
+    skipSave.current = true;
+    const book = loadThreads(agentRef.current, owner);
+    setThreads(book);
+    setOpenId(book[0]?.id || "main");
+    setMsgs(book[0]?.msgs || []);
+  }, [owner]);
 
   useEffect(() => {
     const fromBook: PayBag[] = names.map((row) => ({
@@ -264,7 +339,7 @@ export function AgentChat({
       const id = openRef.current;
       const next = cur.map((row) => (row.id === id ? { ...row, msgs, title: threadTitle(msgs, row.title) } : row));
       try {
-        saveThreads(agentRef.current, next);
+        saveThreads(agentRef.current, next, ownerRef.current);
       } catch {
         /* private mode */
       }
@@ -293,7 +368,7 @@ export function AgentChat({
       const chosen = next.find((row) => row.id === id);
       setMsgs(chosen?.msgs || []);
       try {
-        saveThreads(agentRef.current, next);
+        saveThreads(agentRef.current, next, ownerRef.current);
       } catch {
         /* private mode */
       }
@@ -310,7 +385,7 @@ export function AgentChat({
       const kept = cur.map((item) => (item.id === openRef.current ? { ...item, msgs, title: threadTitle(msgs, item.title) } : item));
       const next = [row, ...kept].slice(0, 20);
       try {
-        saveThreads(agentRef.current, next);
+        saveThreads(agentRef.current, next, ownerRef.current);
       } catch {
         /* private mode */
       }
@@ -324,15 +399,15 @@ export function AgentChat({
   function openAgent(id: string) {
     const kept = threads.map((item) => (item.id === openRef.current ? { ...item, msgs, title: threadTitle(msgs, item.title) } : item));
     try {
-      saveThreads(agentRef.current, kept);
+      saveThreads(agentRef.current, kept, ownerRef.current);
     } catch {
       /* private mode */
     }
-    const next = loadThreads(id);
+    const next = loadThreads(id, ownerRef.current);
     const first = next[0] ?? { id: `${id}-main`, title: "New chat", msgs: [] };
     if (!next.length) {
       try {
-        saveThreads(id, [first]);
+        saveThreads(id, [first], ownerRef.current);
       } catch {
         /* private mode */
       }
@@ -347,6 +422,30 @@ export function AgentChat({
   async function send(textIn?: string) {
     const text = (textIn ?? draft).trim();
     if (!text || asking) return;
+    const built = cardsFrom(text, names);
+    if (built.length) {
+      setDraft("");
+      setShot(null);
+      const now = Date.now();
+      setMsgs((rows) => [
+        ...rows,
+        { id: `${now}-you`, role: "you", text, at: now },
+        ...built.map((card, i) => ({ id: `${now}-card-${i}`, role: "agent" as const, text: "", at: now + i + 1, model: "desk", card })),
+      ]);
+      return;
+    }
+    const tool = await deskCommand(text, { names, owner, envelopeId: withAgent !== "desk" ? withAgent : null });
+    if (tool) {
+      setDraft("");
+      setShot(null);
+      const now = Date.now();
+      setMsgs((rows) => [
+        ...rows,
+        { id: `${now}-you`, role: "you", text, at: now },
+        { id: `${now}-tool`, role: "agent", text: "", at: now + 1, model: "desk", card: { kind: "terminal", line: tool } },
+      ]);
+      return;
+    }
     const now = Date.now();
     const spokenBase = shot ? `${text}\n\nAn image is attached. Read the words. You cannot see the picture.` : text;
     const build = BUILD.test(text);
@@ -591,8 +690,25 @@ export function AgentChat({
             <button type="button" onClick={() => setModels(true)} className="truncate text-[11px] font-semibold text-[#d6ff4a]">{modelLabel(lane)}</button>
           </div>
           <button type="button" onClick={() => { setRail(false); setCrew((open) => !open); }} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${crew ? "bg-white text-black" : "bg-white/10"}`}>Crew</button>
-          <button type="button" onClick={onTools} className="h-8 shrink-0 rounded-full bg-white/10 px-3 text-[12px] font-semibold text-white/80">Tools</button>
+          <button
+            type="button"
+            onClick={() => {
+              const have = workers.some((row) => row.name === "Senda");
+              const n = workers.filter((row) => row.name === "Senda" || row.name.startsWith("Senda ")).length;
+              const name = have ? `Senda ${n + 1}` : "Senda";
+              onMake(name, "The desk agent. It reads the book and queues a trade. You sign.");
+              toast.success(`${name} is on this desk. It cannot sign.`);
+            }}
+            className="h-8 shrink-0 rounded-full bg-white/10 px-3 text-[12px] font-semibold"
+          >
+            {workers.some((row) => row.name === "Senda") ? "Another" : "Senda"}
+          </button>
+          <button type="button" onClick={() => {
+            const now = Date.now();
+            setMsgs((rows) => [...rows, { id: `${now}-term`, role: "agent", text: "", at: now, model: "desk", card: { kind: "terminal", line: "" } }]);
+          }} className="h-8 shrink-0 rounded-full bg-white/10 px-3 text-[12px] font-semibold text-white/80">Tools</button>
         </header>
+        <TokenLine />
         <ModelSheet open={models} onClose={() => setModels(false)} />
         <div className="flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2">
           {bench.map(([name, desk, line]) => (
@@ -608,17 +724,40 @@ export function AgentChat({
             </button>
           ))}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <AgentTray beat={msgs.length} />
-          <AgentComputer names={names} envelopeId={withAgent !== "desk" ? withAgent : null} />
-          {msgs.length === 0 ? (
-            <div className="mx-auto grid max-w-md gap-2 pb-4">
-              <p className="text-sm text-white/55">Ask the desk. Nothing here signs for you.</p>
-              {["What is cheap on the book?", "Which name is furthest from its mark?", "Read the risk before a size.", "Make a sub-agent that watches SOL."].map((idea) => (
-                <button key={idea} type="button" onClick={() => void send(idea)} className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-3 text-left text-sm text-white/80">
-                  {idea}
-                </button>
-              ))}
+        {seat === "build" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <LaunchSeat />
+          </div>
+        ) : null}
+        <div className={seat === "send" ? "min-h-0 flex-1 overflow-y-auto px-4 py-3" : "hidden"}>
+          {!msgs.some((row) => row.card) ? (
+            <div className="mx-auto flex max-w-md flex-col gap-3 pb-4">
+              {liveShow(names) ? <ShowFace card={liveShow(names)!} /> : null}
+              {liveTrade(names) ? (
+                <TradeFace
+                  card={liveTrade(names)!}
+                  busy={busy}
+                  onSign={onSign}
+                  onConfirm={(card) => setMsgs((rows) => [...rows, { id: `${Date.now()}-ok`, role: "agent", text: "", at: Date.now(), card }])}
+                />
+              ) : null}
+              <RiskFace
+                card={{ kind: "risk", equity: 0, riskPct: 0, stopPct: 0 }}
+                onTrade={(usd) => {
+                  const trade = liveTrade(names, undefined, "buy", usd);
+                  if (!trade) return;
+                  setMsgs((rows) => [...rows, { id: `${Date.now()}-risk-trade`, role: "agent", text: "", at: Date.now(), card: trade }]);
+                }}
+              />
+              <NoticeFace card={{ kind: "notice", title: "", body: "" }} />
+              <TripFace card={{ kind: "trip", where: "", when: "", note: "" }} />
+              <PayFace
+                card={{ kind: "pay", to: "", usd: 0 }}
+                busy={busy}
+                onSign={onSign}
+                onConfirm={(card) => setMsgs((rows) => [...rows, { id: `${Date.now()}-ok`, role: "agent", text: "", at: Date.now(), card }])}
+              />
+              <TerminalFace card={{ kind: "terminal", line: "" }} names={names} owner={owner} envelopeId={withAgent !== "desk" ? withAgent : null} />
             </div>
           ) : null}
           <div className="flex flex-col gap-1.5">
@@ -628,12 +767,49 @@ export function AgentChat({
               return (
                 <div key={msg.id}>
                   {showTime ? <p className="py-2 text-center text-[11px] text-white/35">{clock(msg.at)}</p> : null}
+                  {msg.card ? (
+                    <div className="flex justify-start">
+                      {msg.card.kind === "show" ? <ShowFace card={msg.card} /> : null}
+                      {msg.card.kind === "trade" ? (
+                        <TradeFace
+                          card={msg.card}
+                          busy={busy}
+                          onSign={onSign}
+                          onConfirm={(card: ConfirmCard) => setMsgs((rows) => [...rows, { id: `${Date.now()}-ok`, role: "agent", text: "", at: Date.now(), card }])}
+                        />
+                      ) : null}
+                      {msg.card.kind === "notice" ? <NoticeFace card={msg.card} /> : null}
+                      {msg.card.kind === "confirm" ? <ConfirmFace card={msg.card} /> : null}
+                      {msg.card.kind === "risk" ? (
+                        <RiskFace
+                          card={msg.card}
+                          onTrade={(usd) => {
+                            const trade = liveTrade(names, undefined, "buy", usd);
+                            if (!trade) return;
+                            setMsgs((rows) => [...rows, { id: `${Date.now()}-risk-trade`, role: "agent", text: "", at: Date.now(), card: trade }]);
+                          }}
+                        />
+                      ) : null}
+                      {msg.card.kind === "trip" ? <TripFace card={msg.card} /> : null}
+                      {msg.card.kind === "pay" ? (
+                        <PayFace
+                          card={msg.card}
+                          busy={busy}
+                          onSign={onSign}
+                          onConfirm={(card: ConfirmCard) => setMsgs((rows) => [...rows, { id: `${Date.now()}-ok`, role: "agent", text: "", at: Date.now(), card }])}
+                        />
+                      ) : null}
+                      {msg.card.kind === "limit" ? <LimitFace card={msg.card} /> : null}
+                      {msg.card.kind === "terminal" ? <TerminalFace card={msg.card} names={names} owner={owner} envelopeId={withAgent !== "desk" ? withAgent : null} /> : null}
+                    </div>
+                  ) : (
                   <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[80%] rounded-[18px] px-3 py-2 text-[16px] leading-snug ${mine ? "glass-dark rounded-br-md text-[#f3fff0]" : "rounded-bl-md border border-[#1a3d2a] bg-[#0e2418] text-[#d7f5c4]"}`}>
                       {msg.image ? <img src={msg.image} alt="" className="mb-2 max-h-40 rounded-xl" /> : null}
                       {msg.text}
                     </div>
                   </div>
+                  )}
                   {!mine && msg.model ? <p className="ml-1 mt-0.5 text-[10px] text-white/35">{msg.model}</p> : null}
                   {!mine && msg.trace && msg.trace.length > 0 ? (
                     <button type="button" onClick={() => setOpenTrace(openTrace === msg.id ? null : msg.id)} className="mt-1 ml-1 text-left text-[11px] text-white/35">
@@ -676,6 +852,8 @@ export function AgentChat({
         </div>
         <div className="shrink-0 border-t border-white/10 bg-[#070a08]">
           <div className="flex items-center gap-2 px-3 pt-2">
+            <button type="button" onClick={() => setSeat("send")} className={`h-8 rounded-full px-3 text-xs font-semibold ${seat === "send" ? "bg-white text-black" : "border border-white/15 text-white/70"}`}>Send</button>
+            <button type="button" onClick={() => setSeat("build")} className={`h-8 rounded-full px-3 text-xs font-semibold ${seat === "build" ? "bg-white text-black" : "border border-white/15 text-white/70"}`}>Build</button>
             <button
               type="button"
               onClick={() => {
@@ -763,6 +941,21 @@ export function AgentChat({
   );
 }
 
+function LaunchSeat() {
+  const [Desk, setDesk] = useState<typeof import("@/components/launch-desk").LaunchDesk | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import("@/components/launch-desk").then((mod) => {
+      if (live) setDesk(() => mod.LaunchDesk);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!Desk) return <p className="px-4 py-6 text-sm text-white/50">Opening the build.</p>;
+  return <Desk />;
+}
+
 function SignCard({
   proposal,
   busy,
@@ -779,18 +972,31 @@ function SignCard({
 }) {
   const usd = Number(shown);
   return (
-    <div className="mt-2 ml-1 max-w-[80%] rounded-2xl border border-white/10 px-3 py-2">
-      <p className="text-[12px] text-white/50">{proposal.why}</p>
-      <div className="mt-2 flex items-center gap-2">
-        <input value={shown} onChange={(event) => onShown(event.target.value)} inputMode="decimal" className="h-9 w-24 rounded-full bg-white/10 px-3 font-mono text-sm outline-none" />
-        <button
-          type="button"
-          disabled={busy || !(usd > 0)}
-          onClick={() => onSign({ ...proposal, usd })}
-          className="h-9 rounded-full bg-[#d6ff4a] px-3 text-sm font-semibold text-black disabled:opacity-40"
-        >
-          Sign
-        </button>
+    <div className="send-glass mt-2 ml-1 w-full max-w-[24rem] overflow-hidden rounded-[24px]">
+      <p className="px-4 pt-3 text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Proposed trade</p>
+      <div className="px-4 py-3">
+        {[
+          ["Ticker", proposal.symbol],
+          ["Direction", proposal.side === "sell" ? "Sell" : proposal.side === "send" ? "Send" : "Buy"],
+          ["Size", `$${usd > 0 ? usd : proposal.usd}`],
+        ].map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3 border-b border-white/10 py-2 text-sm">
+            <span className="text-white/45">{label}</span>
+            <span className="font-medium">{value}</span>
+          </div>
+        ))}
+        {proposal.why ? <p className="pt-3 text-[13px] leading-snug text-white/70">{proposal.why}</p> : null}
+        <div className="mt-3 flex items-center gap-2">
+          <input value={shown} onChange={(event) => onShown(event.target.value)} inputMode="decimal" className="h-10 w-24 rounded-full bg-white/10 px-3 font-mono text-sm outline-none" />
+          <button
+            type="button"
+            disabled={busy || !(usd > 0)}
+            onClick={() => onSign({ ...proposal, usd })}
+            className="h-10 flex-1 rounded-full bg-[#d6ff4a] text-sm font-semibold text-black disabled:opacity-40"
+          >
+            Sign
+          </button>
+        </div>
       </div>
     </div>
   );

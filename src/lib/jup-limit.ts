@@ -8,15 +8,16 @@ const CREATE = "https://lite-api.jup.ag/trigger/v1/createOrder";
 const EXECUTE = "https://lite-api.jup.ag/trigger/v1/execute";
 
 function limitBody(
-  input: { maker: string; inputMint: string; outputMint: string; makingAmount: string; takingAmount: string },
+  input: { maker: string; inputMint: string; outputMint: string; makingAmount: string; takingAmount: string; expiredAt?: number },
   withFee: boolean,
 ) {
   const fee = withFee ? orderFeeAttach(input.outputMint) : {};
-  const params: { makingAmount: string; takingAmount: string; feeBps?: string } = {
+  const params: { makingAmount: string; takingAmount: string; feeBps?: string; expiredAt?: string } = {
     makingAmount: input.makingAmount,
     takingAmount: input.takingAmount,
   };
   if (fee.feeBps) params.feeBps = fee.feeBps;
+  if (input.expiredAt && input.expiredAt > Math.floor(Date.now() / 1000)) params.expiredAt = String(Math.floor(input.expiredAt));
   return {
     maker: input.maker,
     payer: input.maker,
@@ -36,6 +37,7 @@ export const jupLimitCreate = createServerFn({ method: "POST" })
       outputMint: z.string().min(32).max(48),
       makingAmount: z.string().regex(/^\d+$/),
       takingAmount: z.string().regex(/^\d+$/),
+      expiredAt: z.number().int().optional(),
     }).parse(input),
   )
   .handler(async ({ data }) => {
@@ -96,10 +98,17 @@ export async function placeLimit(input: {
   outputMint: string;
   makingAmount: string;
   takingAmount: string;
+  expiredAt?: number;
 }): Promise<{ signature: string; order: string }> {
   const { Buffer } = await import("buffer");
   const { VersionedTransaction } = await import("@solana/web3.js");
   const { requirePhantom, broadcastSigned } = await import("@/lib/phantom");
+  const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  if (input.inputMint === USDC) {
+    const { takeCut } = await import("@/lib/fee-take");
+    const { chargedBps, ORDER_FEE_BPS } = await import("@/lib/desk-fee");
+    await takeCut({ owner: input.maker, usd: Number(input.makingAmount) / 1_000_000, bps: chargedBps(ORDER_FEE_BPS, input.maker), lane: "order" });
+  }
   const res = await fetch(CREATE, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -107,16 +116,7 @@ export async function placeLimit(input: {
   });
   let body = (await res.json()) as { transaction?: string; order?: string; error?: string; message?: string };
   if ((!res.ok || !body.transaction) && orderFeeAttach(input.outputMint).feeAccount) {
-    noteSkippedFee(body.error || body.message || `Jupiter limit ${res.status}`);
-    const again = await fetch(CREATE, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(limitBody(input, false)),
-    });
-    body = (await again.json()) as { transaction?: string; order?: string; error?: string; message?: string };
-    if (!again.ok || !body.transaction) {
-      throw new Error(body.error || body.message || `Jupiter did not build the limit order (${again.status}).`);
-    }
+    throw new Error(body.error || body.message || "Jupiter did not take the 0.05% on this sell. The order was not opened.");
   } else if (!res.ok || !body.transaction) {
     throw new Error(body.error || body.message || `Jupiter did not build the limit order (${res.status}).`);
   }

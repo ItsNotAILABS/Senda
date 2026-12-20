@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { CashPickup } from "@/components/cash-pickup";
+import { CounterCash } from "@/components/counter-cash";
 import { DflowEquities } from "@/components/dflow-equities";
 import { IssueCard } from "@/components/issue-card";
 import { connectPhantom } from "@/lib/phantom";
@@ -99,7 +100,12 @@ export function SendapayOut() {
           </Link>
         ))}
       </div>
-      {lane === "cash" ? <CashPickup /> : null}
+      {lane === "cash" ? (
+        <>
+          <CounterCash />
+          <CashPickup />
+        </>
+      ) : null}
       {lane === "fiat" ? (
         <>
           <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">

@@ -64,10 +64,11 @@ export function FillPaint() {
         <p className="text-center text-sm text-white/70">
           {verb} {big}
         </p>
-        <div className={`mx-auto mt-8 grid size-[72px] place-items-center rounded-full ${land === "rejected" ? "bg-white text-black" : "bg-[#d6ff4a] text-[#10140a]"}`}>
-          <Check className="size-9" strokeWidth={2.5} />
+        <div className={`mx-auto mt-8 grid size-[88px] place-items-center rounded-full border ${land === "rejected" ? "border-white/40 bg-white/10" : "border-[#d6ff4a]/70 bg-[#d6ff4a]/10 shadow-[0_0_36px_rgba(214,255,74,0.28)]"}`}>
+          <Check className={`size-9 ${land === "rejected" ? "text-white" : "text-[#d6ff4a]"}`} strokeWidth={2.4} />
         </div>
         <h1 className="mt-5 text-center text-[28px] font-semibold tracking-tight">{title}</h1>
+        {fill.title ? <p className="mt-1 text-center text-sm text-white/55">{fill.title}</p> : null}
         <p className="mt-2 text-center font-mono text-4xl tabular-nums tracking-tight">{big}</p>
         <p className="mt-2 text-center text-sm text-white/45">{note}</p>
         <div className="mt-6 flex items-center justify-center gap-3">
@@ -111,8 +112,8 @@ export function FillPaint() {
         </dl>
         {copied ? <p className="mt-2 text-right text-[11px] text-[#d6ff4a]">Signature copied.</p> : null}
         {safe ? (
-          <a href={scan} target="_blank" rel="noreferrer" className="mt-6 flex h-12 items-center justify-center rounded-full border border-[#d6ff4a] text-sm font-semibold text-[#d6ff4a]">
-            View on Solscan
+          <a href={scan} target="_blank" rel="noreferrer" className="mt-6 block break-all text-center font-mono text-[12px] text-[#d6ff4a] underline">
+            {scan}
           </a>
         ) : null}
         <button type="button" onClick={() => setFill(null)} className="mt-3 h-12 rounded-full bg-[#d6ff4a] text-sm font-semibold text-[#10140a]">
@@ -155,7 +156,7 @@ function onTradesFromDetail(setFill: (row: TradeFill) => void) {
     const row = (ev as CustomEvent<TradeFill>).detail;
     if (row?.signature && isSig(row.signature)) {
       setFill(row);
-      ping(row);
+      if (Date.now() - (row.at || 0) < 20_000) ping(row);
     }
   };
   window.addEventListener("senda-trade", fn);

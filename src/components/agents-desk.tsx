@@ -1085,7 +1085,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
                   {s.symbols.length ? ` · ${s.symbols.join(" ")}` : ""}
                 </p>
                 <button type="button" onClick={() => armStrategy(s)} className="mt-3 min-h-11 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg">
-                  {on ? "Update" : "Arm"}
+                  {on ? "Update" : "Accept"}
                 </button>
               </div>
             );

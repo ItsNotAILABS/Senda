@@ -642,6 +642,27 @@ function AgentDetail({
         </div>
       </div>
 
+      <dl className="mt-7 grid gap-px overflow-hidden rounded-3xl border border-white/10 bg-white/10 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["Status", row.status],
+          ["Side", row.side],
+          ["Cap", "$" + row.maxUsd],
+          ["Runs", String(row.runs)],
+          ["Trigger", TRIGGER_LABELS[row.trigger]],
+          ["Autonomy", AUTONOMY_LABELS[row.autonomy]],
+          ["Names", row.symbols.length ? row.symbols.join(" ") : "None pinned"],
+          ["Wallet", row.coffer?.address ? row.coffer.address.slice(0, 4) + "…" + row.coffer.address.slice(-4) : "Not opened"],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-[#0c0e14] px-4 py-3">
+            <dt className="text-[10px] tracking-[0.14em] text-white/35 uppercase">{label}</dt>
+            <dd className="mt-1 truncate text-sm font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {row.queue ? (
+        <p className="mt-3 text-sm text-white/70">Waiting on you. {row.queue.side} {row.queue.symbol} ${row.queue.usd}. {row.queue.why}</p>
+      ) : null}
+
       <dl className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat icon={<Clock3 className="size-4" />} label="Trigger" value={TRIGGER_LABELS[row.trigger]} />
         <Stat icon={<ShieldCheck className="size-4" />} label="Autonomy" value={AUTONOMY_LABELS[row.autonomy]} />

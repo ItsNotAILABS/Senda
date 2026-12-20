@@ -26,6 +26,8 @@ export type MeteoraDepth = {
   tvl: number;
   volume24h: number;
   top: string;
+  topX: string;
+  topY: string;
   topTvl: number;
   topFee: number;
   topVol: number;
@@ -53,6 +55,8 @@ export async function readMeteoraPair(input: { mintA: string; mintB: string; sym
     tvl: rows.reduce((sum, pool) => sum + (Number(pool.tvl) || 0), 0),
     volume24h: rows.reduce((sum, pool) => sum + (Number(pool.volume?.["24h"]) || 0), 0),
     top: top.address || "",
+    topX: top.token_x?.address || "",
+    topY: top.token_y?.address || "",
     topTvl: Number(top.tvl) || 0,
     topFee: Number(top.dynamic_fee_pct) || 0,
     topVol: Number(top.volume?.["24h"]) || 0,

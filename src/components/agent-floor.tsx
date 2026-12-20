@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { runInstruction } from "@/lib/agent-run";
 import { parseSpawn } from "@/lib/agent-spawn";
@@ -51,6 +50,9 @@ import type { AdvisorOrder } from "@/lib/advisors";
 import { ActorDesk } from "@/components/actor-desk";
 import { ChainComputer } from "@/components/chain-computer";
 import { AgentChat } from "@/components/agent-chat";
+import { readHarnessToken, writeHarnessToken } from "@/lib/harness-token";
+import { AgentComputer } from "@/components/agent-computer";
+import { AgentTray } from "@/components/agent-tray";
 import { ModelSheet } from "@/components/model-sheet";
 import { askDesk, deskRead, type DeskAct } from "@/lib/agent-talk";
 import { pocketAsk } from "@/lib/desk-protocol";
@@ -273,6 +275,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
   }, []);
 
   useEffect(() => {
+    if (desk === "studio") return;
     let live = true;
     const pull = () => {
       loadClearing()
@@ -291,12 +294,13 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       live = false;
       window.clearInterval(t);
     };
-  }, [owner, selected?.name]);
+  }, [owner, selected?.name, desk]);
 
   useEffect(() => {
+    if (desk === "studio") return;
     let live = true;
     const pull = () => {
-      const token = window.localStorage.getItem("senda.harness.token") || "";
+      const token = readHarnessToken(owner);
       if (!token) {
         if (live) setQueued(0);
         return;
@@ -691,11 +695,11 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
           seat: { name: row.name, purpose: row.purpose.slice(0, 400), kind: "kind" in row && typeof row.kind === "string" ? row.kind : "desk" },
           pockets: snap.pockets,
           holdings: snap.holdings,
-          harness: window.localStorage.getItem("senda.harness.token") || "",
+          harness: readHarnessToken(owner),
           owner,
         },
       });
-      if (answer.harnessToken) window.localStorage.setItem("senda.harness.token", answer.harnessToken);
+      if (answer.harnessToken) writeHarnessToken(owner, answer.harnessToken);
       if (!answer.ok) {
         const local = deskRead(clean, namesOnBook, spendCap(), [], snap);
         if (local.act || local.proposal) {
@@ -733,6 +737,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     if (!row.queue) return;
     const heldDesk = frozenWhy();
     if (heldDesk) return toast.error(heldDesk);
+    if (row.status === "paused") return toast.error("This agent is paused. Nothing was signed.");
     const name = book.find((n) => n.symbol === row.queue?.symbol);
     if (!name) return toast.error("That name is not on the book.");
     setBusy(true);
@@ -1228,17 +1233,13 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       {tools ? (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50" role="dialog" aria-label="Agent tools">
           <button type="button" className="absolute inset-0" aria-label="Close" onClick={() => setTools(false)} />
-          <div className="glass-sheet relative mb-[max(5.5rem,env(safe-area-inset-bottom))] max-h-[70vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-[15px] font-semibold">What this agent can use</p>
+          <div className="glass-sheet relative mb-[max(5.5rem,env(safe-area-inset-bottom))] max-h-[78vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-3">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <p className="text-[15px] font-semibold">Tools</p>
               <button type="button" onClick={() => setTools(false)} className="text-sm text-white/50">Close</button>
             </div>
-            <ul className="mt-3 space-y-2 text-sm leading-snug text-white/70">
-              <li className="rounded-2xl bg-white/5 px-3 py-2">Reads the book, your pockets, and the send cap. It does not invent a balance.</li>
-              <li className="rounded-2xl bg-white/5 px-3 py-2">Opens a pocket or sets the cap when you say so. You do not name a function.</li>
-              <li className="rounded-2xl bg-white/5 px-3 py-2">Knows the park, the cash sleeve, and Coffer. The key stays at Coffer.</li>
-              <li className="rounded-2xl bg-white/5 px-3 py-2">Queues a buy, a sell, or a USDC send only when you name it. You sign.</li>
-            </ul>
+            <AgentComputer names={names} envelopeId={id} />
+            <AgentTray beat={rows.length} />
           </div>
         </div>
       ) : null}

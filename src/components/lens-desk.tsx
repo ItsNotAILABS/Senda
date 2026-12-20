@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { ContractAddress } from "@/components/contract-address";
 import { MarkFace } from "@/components/holding-cards";
+import { sealCapsule, type Capsule } from "@/lib/capsule";
+import { readMintFlags } from "@/lib/mint-flags";
 import { LiveChart } from "@/components/price-chart";
 import { markHolds, SOL_MINT, type HoldMark } from "@/lib/hold-marks";
 import { signStockSwap } from "@/lib/jup-sign";
@@ -135,6 +138,7 @@ export function LensDesk() {
   const [lensNote, setLensNote] = useState("");
   const [tab, setTab] = useState<"pools" | "largest" | "missing">("pools");
   const [share, setShare] = useState(false);
+  const [cap, setCap] = useState<Capsule | null>(null);
   const [paste, setPaste] = useState("");
   const [busy, setBusy] = useState("");
   const [marks, setMarks] = useState<Record<string, HoldMark>>({});
@@ -144,6 +148,24 @@ export function LensDesk() {
     pull();
     return onTrades(pull);
   }, []);
+
+  useEffect(() => {
+    if (!mint) {
+      setCap(null);
+      return;
+    }
+    let on = true;
+    readMintFlags(mint)
+      .then((flags) => {
+        if (on) setCap(sealCapsule({ mint, token2022: flags.ok ? flags.token2022 : null }));
+      })
+      .catch(() => {
+        if (on) setCap(sealCapsule({ mint }));
+      });
+    return () => {
+      on = false;
+    };
+  }, [mint]);
 
   useEffect(() => {
     if (!owner) {
@@ -482,6 +504,7 @@ export function LensDesk() {
               </button>
             </div>
           </div>
+          {cap ? <ContractAddress cap={cap} /> : null}
           {lens?.name ? <p className="text-xs text-muted">{lens.name}{lens.supply ? ` · supply ${qty(lens.supply)}` : ""}{lens.holders ? ` · Jupiter holders ${lens.holders.toLocaleString("en-US")}` : ""}</p> : null}
           {lens?.dev ? (
             <p className="text-xs text-muted">

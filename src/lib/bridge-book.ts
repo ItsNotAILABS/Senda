@@ -2,9 +2,9 @@
 
 import { createServerFn } from "@tanstack/react-start";
 
-export type CatalogBridge = { name: string; key: string; signs: boolean };
-export type CatalogChain = { name: string; key: string; id: number; signs: boolean };
-export type CatalogProtocol = { name: string; from: string };
+export type CatalogBridge = { name: string; key: string; signs: boolean; logo: string };
+export type CatalogChain = { name: string; key: string; id: number; signs: boolean; logo: string };
+export type CatalogProtocol = { name: string; from: string; logo: string };
 export type BridgeCatalog = {
   bridges: CatalogBridge[];
   chains: CatalogChain[];
@@ -36,12 +36,12 @@ const ALIAS: Record<string, string> = {
 const OO = ["eth", "bsc", "polygon", "avax", "arbitrum", "base", "optimism", "fantom", "linea", "scroll", "zksync", "mantle", "cronos"] as const;
 
 const VENUES: CatalogBridge[] = [
-  { name: "deBridge", key: "debridge", signs: true },
-  { name: "Relay", key: "relay", signs: true },
-  { name: "LI.FI", key: "lifi", signs: true },
-  { name: "Mayan", key: "mayan", signs: true },
-  { name: "Across", key: "across", signs: false },
-  { name: "Axelar", key: "axelar", signs: false },
+  { name: "deBridge", key: "debridge", signs: true, logo: "" },
+  { name: "Relay", key: "relay", signs: true, logo: "" },
+  { name: "LI.FI", key: "lifi", signs: true, logo: "" },
+  { name: "Mayan", key: "mayan", signs: true, logo: "" },
+  { name: "Across", key: "across", signs: false, logo: "" },
+  { name: "Axelar", key: "axelar", signs: false, logo: "" },
 ];
 
 let cached: { at: number; book: BridgeCatalog } | null = null;
@@ -89,33 +89,42 @@ async function readCatalog(): Promise<BridgeCatalog> {
 
   const bridges: CatalogBridge[] = [];
   const seenBridge = new Set<string>();
-  const addBridge = (name: string, key: string, signs: boolean) => {
+  const addBridge = (name: string, key: string, signs: boolean, logo = "") => {
     const clean = name.trim();
     const id = clean.toLowerCase();
-    if (!clean || seenBridge.has(id)) return;
+    if (!clean) return;
+    if (seenBridge.has(id)) {
+      const prev = bridges.find((row) => row.name.toLowerCase() === id);
+      if (prev && !prev.logo && logo) prev.logo = logo;
+      return;
+    }
     seenBridge.add(id);
-    bridges.push({ name: clean, key, signs: signs || signsName(clean) });
+    bridges.push({ name: clean, key, signs: signs || signsName(clean), logo });
   };
-  for (const row of VENUES) addBridge(row.name, row.key, row.signs);
-  const toolBody = tools as { bridges?: { name?: string; key?: string }[]; exchanges?: { name?: string; key?: string }[] } | null;
-  for (const row of toolBody?.bridges || []) addBridge(row.name || "", row.key || row.name || "", false);
+  for (const row of VENUES) addBridge(row.name, row.key, row.signs, row.logo);
+  const toolBody = tools as { bridges?: { name?: string; key?: string; logoURI?: string }[]; exchanges?: { name?: string; key?: string; logoURI?: string }[] } | null;
+  for (const row of toolBody?.bridges || []) addBridge(row.name || "", row.key || row.name || "", false, row.logoURI || "");
 
   const chains = new Map<string, CatalogChain>();
-  const addChain = (name: unknown, id: unknown, key?: unknown) => {
+  const addChain = (name: unknown, id: unknown, key?: unknown, logo?: unknown) => {
     if (typeof name !== "string") return;
     const slot = chainKey(name);
     if (!slot) return;
     const num = typeof id === "number" ? id : Number(id);
     const chainId = Number.isFinite(num) && num > 0 && num < 1e15 ? num : 0;
+    const mark = typeof logo === "string" ? logo : "";
     const prev = chains.get(slot);
     const signs = SIGN_CHAINS.has(slot);
-    if (!prev) chains.set(slot, { name: name.trim(), key: typeof key === "string" && key ? key : slot, id: chainId, signs });
-    else if (!prev.id && chainId) prev.id = chainId;
+    if (!prev) chains.set(slot, { name: name.trim(), key: typeof key === "string" && key ? key : slot, id: chainId, signs, logo: mark });
+    else {
+      if (!prev.id && chainId) prev.id = chainId;
+      if (!prev.logo && mark) prev.logo = mark;
+    }
   };
-  for (const row of (lifiChains as { chains?: { id?: number; key?: string; name?: string }[] } | null)?.chains || []) addChain(row.name, row.id, row.key);
-  for (const row of (relay as { chains?: { id?: number; name?: string; displayName?: string; disabled?: boolean }[] } | null)?.chains || []) {
+  for (const row of (lifiChains as { chains?: { id?: number; key?: string; name?: string; logoURI?: string }[] } | null)?.chains || []) addChain(row.name, row.id, row.key, row.logoURI);
+  for (const row of (relay as { chains?: { id?: number; name?: string; displayName?: string; disabled?: boolean; logoUrl?: string; iconUrl?: string }[] } | null)?.chains || []) {
     if (row.disabled) continue;
-    addChain(row.displayName || row.name, row.id, row.name);
+    addChain(row.displayName || row.name, row.id, row.name, row.logoUrl || row.iconUrl);
   }
   for (const row of (debridge as { chains?: { chainName?: string; originalChainId?: number; chainId?: number }[] } | null)?.chains || []) {
     addChain(row.chainName, row.originalChainId || row.chainId);
@@ -130,16 +139,16 @@ async function readCatalog(): Promise<BridgeCatalog> {
 
   const protocols: CatalogProtocol[] = [];
   const seenProto = new Set<string>();
-  const addProto = (name: string | undefined, from: string) => {
+  const addProto = (name: string | undefined, from: string, logo = "") => {
     const clean = name?.trim();
     if (!clean) return;
     const key = clean.toLowerCase();
     if (seenProto.has(key)) return;
     seenProto.add(key);
-    protocols.push({ name: clean, from });
+    protocols.push({ name: clean, from, logo });
   };
-  for (const row of toolBody?.exchanges || []) addProto(row.name, "LI.FI");
-  for (const row of toolBody?.bridges || []) addProto(row.name, "LI.FI");
+  for (const row of toolBody?.exchanges || []) addProto(row.name, "LI.FI", row.logoURI || "");
+  for (const row of toolBody?.bridges || []) addProto(row.name, "LI.FI", row.logoURI || "");
   const dexes = await Promise.all(
     OO.map(async (chain) => {
       try {

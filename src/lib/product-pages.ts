@@ -141,10 +141,12 @@ export const MAKE_PAGES: ProductPage[] = [
 export const BOOK_PAGES: ProductPage[] = [
   { href: "/books", label: "Journal", hint: "Lines this account wrote" },
   { href: "/books/tokens", label: "Tokens", hint: "The books, by instrument" },
+  { href: "/books/fees", label: "Fees", hint: "What this desk took" },
 ];
 
 export const DOCS_PAGES: ProductPage[] = [
   { href: "/docs", label: "Start", hint: "What this desk is" },
+  { href: "/docs/changelog", label: "Changes", hint: "The numbered builds" },
   { href: "/docs/wallets", label: "Wallets", hint: "Who signs" },
   { href: "/docs/prestocks", label: "PreStocks", hint: "The names" },
   { href: "/docs/pay", label: "Pay", hint: "USDC" },

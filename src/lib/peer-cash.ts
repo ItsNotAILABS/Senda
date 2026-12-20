@@ -118,6 +118,11 @@ export async function bridgeClaim(input: { secret: Uint8Array; from: string; usd
 }
 
 export async function sendToPerson(input: { usd: number; platform: string; payee: string; currency?: string; solanaOwner: string; premiumBps?: number }): Promise<{ depositId: string; txHash: string }> {
+  const premium = input.premiumBps && input.premiumBps > 0 ? Math.min(100, Math.round(input.premiumBps)) : 0;
+  const speed = premium >= 100 ? "fastest" : premium >= 50 ? "faster" : "standard";
+  const { railBps } = await import("@/lib/desk-fee");
+  const { takeCut } = await import("@/lib/fee-take");
+  await takeCut({ owner: input.solanaOwner, usd: input.usd, bps: railBps(speed), lane: `rail-${speed}` });
   const account = await baseAccount();
   let have = await baseUsdc(account);
   if (have + 0.02 < input.usd) {

@@ -17,6 +17,9 @@ export type RouteSpectrum = {
 
 const EPS = 1e-12;
 
+/** A pair of quotes under this is not both kept. One quote is left alone. */
+export const CPL_FLOOR = 0.85;
+
 export function cosineSimilarity(a: number[], b: number[]): number {
   let dot = 0;
   let na = 0;
@@ -89,6 +92,12 @@ export function readRoutes(rows: RouteBin[]): RouteSpectrum {
   const distance = amp.length >= 2 ? logSpectralDistance(amp[0], amp[1]) : 0;
   const peaks = amp.map(resonance);
   const flatter = peaks.some((n) => n < 2);
-  const keep = peaks.map((n) => (flatter ? n < 2 : true));
-  return { coherence: coherence(amp), cosine: pair, logDistance: distance, resonance: peaks, keep };
+  let keep = peaks.map((n) => (flatter ? n < 2 : true));
+  const score = coherence(amp);
+  if (amp.length >= 2 && score < CPL_FLOOR) {
+    let best = 0;
+    for (let i = 1; i < peaks.length; i += 1) if (peaks[i] < peaks[best]) best = i;
+    keep = peaks.map((_, i) => i === best);
+  }
+  return { coherence: score, cosine: pair, logDistance: distance, resonance: peaks, keep };
 }

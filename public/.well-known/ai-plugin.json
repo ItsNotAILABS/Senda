@@ -1,0 +1,11 @@
+{
+  "schema_version": "v1",
+  "name_for_human": "Senda",
+  "name_for_model": "senda",
+  "description_for_human": "Queue a trade or a USDC payment. You still sign in Senda.",
+  "description_for_model": "Call open_harness once. Send the token as Authorization: Bearer. Then quote, then queue_trade or queue_pay. Do not sign. Do not ask for a seed.",
+  "auth": { "type": "user_http", "authorization_type": "bearer" },
+  "api": { "type": "openapi", "url": "https://senda.pocketnova.app/openapi.json" },
+  "logo_url": "https://senda.pocketnova.app/favicon.svg",
+  "legal_info_url": "https://senda.pocketnova.app/docs"
+}

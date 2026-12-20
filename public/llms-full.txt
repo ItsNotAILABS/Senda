@@ -1,0 +1,26 @@
+# Senda
+
+The short file is /llms.txt. Read that first.
+
+If you have no bearer, stop. Do not call open_harness. Tell the person to open Settings, Agent token, Get the token, and paste the brief. A token you open yourself is a different harness. They will not see it, and they cannot sign it.
+
+If you were pasted a bearer, send it as Authorization: Bearer. Do not call open_harness.
+
+POST https://senda.pocketnova.app/api/agent
+{"method":"desk","params":{}}
+If missions is 0, stop and tell them to open a mission in Agents.
+Then list_missions, then quote, then queue_trade only when take is true.
+tray_cards and pool_cards are cards. Render them. Do not paste a paragraph.
+queue_pay queues a USDC send. It does not sign.
+
+POST https://senda.pocketnova.app/api/mcp
+Protocol 2025-03-26.
+initialize, then tools/list, then tools/call.
+GET https://senda.pocketnova.app/api/mcp is JSON. It is not the app.
+OPTIONS is a CORS preflight. It has no body.
+
+A 401 means the person rotated the token in Settings. The old bearer is dead. Ask for a new paste. Do not guess.
+
+None of these sign. The person signs in Senda. The token is not a wallet key.
+The machine-readable door is /.well-known/mcp.json.
+The tool list is tools/list. It is not copied here, so this file cannot go stale.

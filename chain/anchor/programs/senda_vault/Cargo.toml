@@ -1,0 +1,17 @@
+[package]
+name = "senda_vault"
+version = "0.1.0"
+edition = "2021"
+description = "Vault mandate. Locked rules stay. The rest wait out the redemption."
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+no-entrypoint = []
+idl-build = ["anchor-lang/idl-build"]
+
+[dependencies]
+anchor-lang = "0.31.1"
+vault-mandate = { path = "../../../vault-mandate" }

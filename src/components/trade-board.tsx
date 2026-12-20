@@ -30,6 +30,7 @@ import { leadName, leadWallet, connectWallet, rememberWallet, signingAddress, wa
 import { frozenWhy } from "@/lib/desk-freeze";
 import { ensurePasskey } from "@/lib/passkey";
 import { nextAsk, planLegs, readTradeSeats } from "@/lib/seat-trade";
+import { readHarnessToken } from "@/lib/harness-token";
 import { cn } from "@/lib/utils";
 
 type Name = { symbol: string; name: string; mint: string; price: number; change: number; book: string; href?: string; depthId?: string };
@@ -371,7 +372,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
     } catch {
       /* a missing rail just stays open */
     }
-    const token = window.localStorage.getItem(HARNESS) || "";
+    const token = readHarnessToken(owner);
     if (!token) return;
     harness(token, "list_missions")
       .then((row) => setMissions(((row.missions as Mission[]) || []).filter((m) => m.status === "open")))
@@ -992,7 +993,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
       const mission = missions.find((row) => row.id === actor);
       let intentId = "";
       if (mission) {
-        const token = window.localStorage.getItem(HARNESS) || "";
+        const token = readHarnessToken(who);
         if (!token) throw new Error("No harness on this phone. Trade with this wallet, or open a mission under Agents.");
         const queued = await harness(token, "queue_trade", {
           missionId: mission.id,
@@ -1006,14 +1007,14 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
       }
       const done = await runPrestock({ owner: who, mint: chosen.mint, side: sideNow, usd, price: chosen.price }).catch(async (err: unknown) => {
         if (intentId) {
-          const token = window.localStorage.getItem(HARNESS) || "";
+          const token = readHarnessToken(who);
           if (token) await harness(token, "release", { id: intentId }).catch(() => undefined);
         }
         throw err;
       });
       if (intentId) {
-        const token = window.localStorage.getItem(HARNESS) || "";
-        if (token) await harness(token, "mark_signed", { id: intentId, signature: done.signature });
+        const token = readHarnessToken(who);
+        if (token) await harness(token, "mark_signed", { id: intentId, signature: done.signature, signer: who });
       }
       keepBracket(sideNow, done.signature);
       const watched = Number(sl) > 0 || Number(tp) > 0;
@@ -1182,7 +1183,7 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
             </p>
           </div>
         </div>
-        <div className="px-1 pt-2">
+        <div className="px-0 pt-1 lg:px-1 lg:pt-2">
           {chosen && isMark(chosen.book) ? (
             <div className="flex h-[min(46dvh,380px)] flex-col justify-end bg-[#0c0f16] p-6 lg:h-[calc(100dvh-8.5rem)]">
               <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">{chosen.book === "JupPerps" ? "Jupiter perps · Solana" : chosen.book === "Pacifica" ? "Pacifica · Solana" : chosen.book === "Phoenix" ? "Phoenix · Solana" : chosen.book === "Hyperliquid" ? "Hyperliquid" : chosen.book === "Okx" ? "OKX swap" : "dYdX"}</p>
@@ -1332,14 +1333,14 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
             <p className="mt-1 font-mono text-[10px] leading-snug text-[#c6a36a]">
               {priority === "off"
                 ? "Senda’s router writes this. Off is 0.000045 SOL. The venue builds the swap and does not set the fee. Senda takes $0."
-                : "Senda’s router writes this. On is 0.000165 SOL when Senda’s 0.00004 fits. If the fee wallet cannot take SOL, you pay 0.000125 to the chain and Senda takes nothing. The trade is still 0%."}
+                : "Senda’s router writes this. On is 0.000165 SOL when Senda’s 0.00004 fits. If the fee wallet cannot take SOL, you pay 0.000125 to the chain and Senda takes no extra SOL. A market buy is still 0.10%."}
             </p>
             <p className="mt-2 text-[10px] leading-snug text-[#787b86]">
               {order === "twap"
-                ? `One signature opens the TWAP. Jupiter runs the slices. This wallet is not asked again. A maker order is 0.05%. Jupiter's time order has no partner-fee field, so this signature does not add one. A market fill is 0.10%.`
+                ? `One signature opens the TWAP. Jupiter runs the slices. This wallet is not asked again. A market buy is 0.10%. A sell to USDC is free. Jupiter's time order has no partner-fee field, so this signature does not add one.`
                 : market
-                ? "One print. Jupiter, Ultra, Raydium, and DFlow are asked. The wallet signs the quote that returns the most. The market fee is 0.10%. Picking the better quote is not a second fee. Stop and take profit stay on this phone. When price hits, tap Close and the wallet opens. They are not a pool order."
-                : "Buy limit, sell limit, buy stop, and sell stop rest on Jupiter at the price in the box. A maker order is 0.05%. A limit that pays USDC asks Jupiter to take it when the order fills. The wallet signs that order. This page does not invent a fill."}
+                ? "One print. Jupiter, Ultra, Raydium, and DFlow are asked. The wallet signs the quote that returns the most. A market buy is 0.10%. A sell to USDC is free. Stop and take profit stay on this phone. A hit asks you to close. That close is free. They are not a pool order."
+                : "Buy limit, sell limit, buy stop, and sell stop rest on Jupiter at the price in the box, until the expiry if one is set. A resting buy is 0.05% when the fill pays USDC. A token limit cannot pay the USDC fee account, so it rests without that cut. A sell to USDC is free. The wallet signs that order. This page does not invent a fill."}
               {actor === "wallet" ? " This wallet signs." : " The mission queues, then this wallet signs. The aim returns if you refuse."}
             </p>
             {brackets.filter((row) => !chosen || row.mint === chosen.mint).length ? (

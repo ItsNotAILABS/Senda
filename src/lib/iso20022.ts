@@ -82,23 +82,8 @@ export function uetr(): string {
   });
 }
 
-/** ISO 7064 mod-97 check digits for a virtual BBAN. Not a licensed IBAN country. */
-export function sendaIban(tag: string, ccy: string): string {
-  const bban = `SENDA${ccy}${(tag.replace(/\W/g, "").toUpperCase() + "YOU").slice(0, 12).padEnd(12, "0")}`;
-  const rearranged = `${bban}SD00`;
-  let exp = "";
-  for (const ch of rearranged) {
-    const c = ch.charCodeAt(0);
-    exp += c >= 65 ? String(c - 55) : ch;
-  }
-  let rem = 0;
-  for (const d of exp) rem = (rem * 10 + Number(d)) % 97;
-  const check = String(98 - rem).padStart(2, "0");
-  return `SD${check}${bban}`;
-}
-
+/** A tag plus a currency. Not an IBAN. */
 export function sendaAcct(tag: string, ccy: string, pubkey?: string | null): AccountId {
-  if (ccy === "EUR" || ccy === "GBP") return { Id: { IBAN: sendaIban(tag, ccy) }, Ccy: ccy };
   const id = pubkey || `${SCHEME}:${tag}:${ccy}`;
   return { Id: { Othr: { Id: id, SchmeNm: { Prtry: SCHEME } } }, Ccy: ccy };
 }

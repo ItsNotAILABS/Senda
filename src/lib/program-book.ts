@@ -1,7 +1,7 @@
-/** The four programs. Source is here. A binary is not a deploy. */
+/** The programs. Source is here. A binary is not a deploy. */
 
 export type ProgramRow = {
-  id: "treasury" | "fund" | "cover" | "settle";
+  id: "treasury" | "fund" | "vault" | "cover" | "settle";
   programId: string;
   cluster: "devnet" | "source";
   binary: boolean;
@@ -27,6 +27,14 @@ export const PROGRAMS: ProgramRow[] = [
     signs: "The funder signs. There is no built binary in this desk, so it is not deployed from here.",
   },
   {
+    id: "vault",
+    programId: "GWVRxi8nT7WvSTzFNNzUduFgM32kmvrnVexhTwP79eYk",
+    cluster: "source",
+    binary: false,
+    line: "Locked rules cannot be proposed. A desk key cannot withdraw. Anything else waits seven days, and a fee change does not rewrite shares already minted.",
+    signs: "Governance signs a change. There is no built binary, so this desk does not take a deposit into it.",
+  },
+  {
     id: "cover",
     programId: "4Zsghb1rMfxbM3hAECdTfZBq1wiRNi19V5J3Bm2A4Kta",
     cluster: "devnet",
@@ -49,11 +57,12 @@ export type ProgramKind = "Program" | "Market" | "Pool" | "Mint" | "API";
 const PROGRAM_NAME: Record<ProgramRow["id"], string> = {
   treasury: "Treasury",
   fund: "Fund",
+  vault: "Vault",
   cover: "Cover",
   settle: "Settle",
 };
 
-/** The same four programs, in the shape the registry page reads. An undeployed source row has no address. */
+/** The same programs, in the shape the registry page reads. An undeployed source row has no address. */
 export const PROGRAM_BOOK: Array<{
   id: string;
   name: string;

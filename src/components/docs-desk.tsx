@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CHANGELOG, RELEASE } from "@/lib/release";
 import { cn } from "@/lib/utils";
 import {
   BOOK_BROKEN,
@@ -59,13 +60,108 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "Where to go",
             p: [
-              "Home is the money and the book. PreStocks is the names. Convert is the route. Play is the print. Shop is a number and a USDC payment. Agents is the workspace. Send moves cash in this browser. Portfolio is what the wallet holds. Make is work other people can pay for in USDC. Cover is a drop. Docs is this set.",
+              "Home is the money and the book. Markets is the tape, with a pulse of what is already up. Bridge is every move to and from Solana, in one place. PreStocks is the names. Convert is the route. Currency is a peso, euro, pound, or franc in the same wallet, separate from a trade. Play is the print. Shop is a number and a USDC payment. Agents is the workspace, and the computer on that session. Send moves cash. Pay names a speed before the wallet opens. Portfolio is what the wallet holds, including the Kamino cards. Make is work other people can pay for in USDC. Cover is a drop. Docs is this set. Changes is the numbered builds, and this one is " +
+                RELEASE +
+                ".",
               "A chart has three books. Desk is the pool, with candles and studies. Price is that same pool drawn as a line. Mark is a DefiLlama price, so you can see a second number. Phantom’s chart stays inside Phantom. None of the three is a TradingView session.",
             ],
           },
         ],
       },
     ],
+  },
+  {
+    id: "desk",
+    label: "Desk",
+    lede: "Fees, a conversion, a rail, a strategy, and how long a call took.",
+    pages: [
+      {
+        id: "fees",
+        title: "Fees",
+        body: [
+          {
+            h: "One schedule",
+            p: [
+              "The rates live in the desk fee. A market buy is 0.10%, taken in USDC on the quote. If the venue drops the fee account, the same cut signs before the swap. A limit, a stop, a TWAP, and a DCA are 0.05%, taken in USDC before the order rests. A sell whose output is USDC also asks the venue for 0.05% on the fill. A market sell to USDC is free.",
+              "A send, a card fund, a work payout, and a crew payout are 0.10%. The person receives the full amount. You pay the cut on top.",
+              "Leaving Solana is not one rate. Standard is 0.05%. Faster is 0.15%. Fastest is 0.40%. Those are this desk. On Faster the buyer then takes 0.50% off what they receive. On Fastest the buyer takes 1%. Books, then Fees, lists what this browser signed and the signatures already on the fee account.",
+            ],
+          },
+          {
+            h: "A pool of our own",
+            p: [
+              "A position in someone else's Meteora pool earns their fee. Open our pool on the DLMM ticket creates a pool this wallet owns. The pool fee is 0.25%, and it is paid to the position.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "convert",
+        title: "Conversion",
+        body: [
+          {
+            h: "A currency is not a trade",
+            p: [
+              "Dollars in the wallet are USDC. A peso, a euro, a pound, or a franc is a swap in that same wallet, on the currency account. It is not a position on the book, and it is not a PreStock.",
+              "A trade is a name. The ticket quotes Jupiter and Raydium and signs the better one. Comparing them costs nothing. The entry fee is separate, and it is the fee above.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "rails",
+        title: "Pay",
+        body: [
+          {
+            h: "A username",
+            p: [
+              "Pay to an app is Peer. You type the handle they already have. X Money, Venmo, Cash App, Zelle, Revolut, Wise, PayPal, Chime, Monzo, and UPI are that list when Peer returns them. You sign USDC. A buyer pays them in the app. They do not open a wallet.",
+              "A Solana address is a USDC transfer. It is not a cash-out. A card, work, and a crew payout use that same transfer, with the send fee on.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "strategies",
+        title: "Strategies",
+        body: [
+          {
+            h: "The library",
+            p: [
+              "An agent does not invent a rule. The playbook is the library. Discount buys a name at least 2% under the mark, in a pool of at least $2,000, and cuts the size when the day is already down 8%. Rich sells a name at least 2% over the mark. Pullback uses a 20-bar average and a 50-bar average, RSI under 45, a stop at 1.5 times the range, and a target at 3.3 times.",
+              "Accept puts that rule on the agent. It still does not sign. The card asks, and the wallet signs.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "calls",
+        title: "Calls",
+        body: [
+          {
+            h: "What is measured",
+            p: [
+              "The wallet bar and the money rail share one chain read for twelve seconds. The tape is shared for fifteen. Books, then Fees, shows how long the last one took. Mini Senda stays on the page. It is the computer: the page you are on, a box for swap, send, trade, and portfolio, and the same commands the agent computer runs.",
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "log",
+    label: "Changes",
+    lede: `Senda ${RELEASE}. A version is a build people can see. The newest is first.`,
+    pages: CHANGELOG.map((rel) => ({
+      id: rel.version.replace(/\./g, "-"),
+      title: rel.version,
+      body: [
+        {
+          h: rel.version === RELEASE ? "This build" : "In this build",
+          p: [...rel.notes],
+        },
+      ],
+    })),
   },
   {
     id: "wallets",
@@ -181,6 +277,12 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "The cap",
             p: ["A payment cannot exceed the spend cap on this browser. The default is $100. The ceiling is $5,000. Raise it on the wallet before you send a larger amount."],
+          },
+          {
+            h: "A speed, then a person",
+            p: [
+              "Pay is a handle they already have. Standard, Faster, and Fastest are on the same screen. Faster is 50 basis points. Fastest is 100. The amount they receive is shown before the wallet opens. Venmo, Cash App, Zelle, Revolut, Wise, PayPal, Chime, Monzo, UPI, and X Money stay on that rail. The wallet still signs.",
+            ],
           },
         ],
       },
@@ -306,8 +408,9 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "Open the door",
             p: [
-              "Agents, then Harness. Open a harness once. Copy the desk call. That token is a bearer for this browser’s harness. It is not a wallet key and it is not a seed.",
-              "The model posts to POST /api/agent, or the same tools at POST /api/mcp. First call is desk. If missions is 0, it stops and tells you to open a mission. It cannot open the wallet.",
+              "The token is in Settings, under Agent token. Connect the wallet that will sign, tap Get the token, then Copy for your agent. Paste that once into Gemini, ChatGPT, Claude, or Muse. The token stays on that wallet on this phone. It is not a seed and it is not a wallet key.",
+              "The agent must not call open_harness. A token it opens itself is not the one on the phone, so the mission never shows up for you to sign. If it has no token, it stops and tells you to copy the brief from Settings.",
+              "Rotate in Settings replaces the bearer on the same harness. The old token starts returning 401. Copy the brief again. The agent does not guess a new one.",
             ],
           },
           {
@@ -321,6 +424,19 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
             h: "What the model does not get",
             p: [
               "It does not get a key. It cannot trade a mint that is not on the catalog, except a new mint that already passed the launch gate, and that is still a queue. It does not see other people’s wallets. Marking a trade signed is the phone, after the signature, not the model.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "computer",
+        title: "The computer",
+        body: [
+          {
+            h: "A window on the session",
+            p: [
+              "The agent session has a computer. The prompt is on the desk. It reads the book, quotes a symbol, opens a link, posts, and can look at memory and the vault. Every command calls something the app already does.",
+              "The computer does not hold a key. A quote is not a fill. You still sign.",
             ],
           },
         ],
@@ -387,6 +503,19 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
         ],
       },
       {
+        id: "currency",
+        title: "Currency",
+        body: [
+          {
+            h: "Its own account",
+            p: [
+              "Currency is not the investing desk. Dollars stay USDC in this wallet. Moving in swaps to the peso, euro, pound, or franc token. Moving out swaps it back. The yen and the real are not a button until a Solana token quotes.",
+              "Pay sits beside that idea. Standard is the market rate. Faster is 50 basis points. Fastest is 100. The screen shows what they receive before anything is signed.",
+            ],
+          },
+        ],
+      },
+      {
         id: "bearer",
         title: "The bearer",
         body: [
@@ -412,7 +541,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "A quote is not a payout",
             p: [
-              "Mexico, Guatemala, El Salvador, the United States, Brazil, Colombia, Argentina, and Peru are corridors with a fee and a limit. The house can quote one. You still sign USDC. A stored order is not a credit that already arrived in a bank. BlindPay, Bridge, and LI.FI are not connected. MoneyGram Ramps is a separate door: a server session, their widget, your USDC signature, then a status read. completed means the pickup reference is live. paid_out means the cash was collected. Without MONEYGRAM_RAMPS_SECRET this desk opens neither a session nor a reference. Sandbox references cannot be redeemed. Fees are inside the widget, not on this page.",
+              "Mexico, Guatemala, El Salvador, the United States, Brazil, Colombia, Argentina, and Peru are corridors with a fee and a limit. The house can quote one. You still sign USDC. A stored order is not a credit that already arrived in a bank. BlindPay is not a bank payout on this desk. Bridge is the move desk: live catalogs, and a mark on the venues this wallet can sign. A listed name is not a completed transfer by itself. MoneyGram Ramps is a separate door: a server session, their widget, your USDC signature, then a status read. completed means the pickup reference is live. paid_out means the cash was collected. Without MONEYGRAM_RAMPS_SECRET this desk opens neither a session nor a reference. Sandbox references cannot be redeemed. Fees are inside the widget, not on this page.",
             ],
           },
         ],
@@ -431,7 +560,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "What runs",
             p: [
-              "Prints. A Jupiter quote and a signature. Portfolio from token accounts. A USDC payment. A bearer that can pay part of itself or split a new code. Blinded notes. A network that routes a handle, a CLABE, or an address onto a rail that already exists. Practice and real play. A shop number against browser cash. A cover premium you sign. An agent that runs and waits. A board you can pay.",
+              "Prints. A Jupiter quote and a signature. Portfolio from token accounts, and Kamino vaults as cards. A USDC payment, with a speed and the amount they receive. A currency account in the same wallet. Bridge, as live catalogs with a mark on what this wallet can sign. A pulse on the market tape. A bearer that can pay part of itself or split a new code. Blinded notes. A network that routes a handle, a CLABE, or an address onto a rail that already exists. Practice and real play. A shop number against browser cash. A cover premium you sign. An agent that runs, waits, and can use the computer on the session. A board you can pay.",
             ],
           },
         ],
@@ -443,7 +572,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           {
             h: "Do not read these as done",
             p: [
-              "A brokerage account. Margin. A completed bank payout through BlindPay or Bridge. Those two, and LI.FI, are not configured. MoneyGram Ramps is the cash pickup, and it stays closed until MONEYGRAM_RAMPS_SECRET is set. A webhook from them is a hint. The status read is what confirms completed or paid_out. Samsung publishes no payout API. A Stablecoin Account payout is a USDC send to the Solana address in Samsung Wallet. Stripe USDC leaves only from a financial account, via outbound setup and an outbound transfer. There is no Visa partnership. A Visa or Mastercard BIN. Apple Pay. An agent key. A shift after the tab closes. Limit orders. A login that carries this browser’s cash to another computer. Confidential SPL transfers. The bearer is a key in the link, and a note is a blind signature. Neither one hides the funding transfer that put USDC in. A handle on Venmo, Cash App, Revolut, Wise, PayPal, or Zelle is a Base escrow plan. Senda does not sign it and does not see the fiat payment. A house quote is a quote, not a payout that already landed. Cross-chain send to an address on another chain is not proven here. A ZelleUSD mainnet mint is not this desk. The Zelle desk is a devnet drill: the amount is hidden, a bank can be frozen, and the auditor cannot move the dollars. It does not sign, and it does not pay India. Jupiter’s verified identity, credit score, and proof of wealth are not called. The passport on this phone is a key, not a document. Jupiter Lend’s BLSH market was announced and is not open, so there is no borrow. USDPT is not a mint on this desk. Polymarket prices are live, and the trade stays on their site.",
+              "A brokerage account. Margin. A completed bank payout through BlindPay. The Bridge desk lists live catalogs. It is not a bank payout, and a name on the list is not a fill by itself. MoneyGram Ramps is the cash pickup, and it stays closed until MONEYGRAM_RAMPS_SECRET is set. A webhook from them is a hint. The status read is what confirms completed or paid_out. Samsung publishes no payout API. A Stablecoin Account payout is a USDC send to the Solana address in Samsung Wallet. Stripe USDC leaves only from a financial account, via outbound setup and an outbound transfer. There is no Visa partnership. A Visa or Mastercard BIN. Apple Pay. An agent key. A shift after the tab closes. Limit orders. A login that carries this browser’s cash to another computer. Confidential SPL transfers. The bearer is a key in the link, and a note is a blind signature. Neither one hides the funding transfer that put USDC in. A handle on Venmo, Cash App, Revolut, Wise, PayPal, or Zelle is a Base escrow plan. Senda does not sign it and does not see the fiat payment. A house quote is a quote, not a payout that already landed. Cross-chain send to an address on another chain is not proven here. A ZelleUSD mainnet mint is not this desk. The Zelle desk is a devnet drill: the amount is hidden, a bank can be frozen, and the auditor cannot move the dollars. It does not sign, and it does not pay India. Jupiter’s verified identity, credit score, and proof of wealth are not called. The passport on this phone is a key, not a document. Jupiter Lend’s BLSH market was announced and is not open, so there is no borrow. USDPT is not a mint on this desk. Polymarket prices are live, and the trade stays on their site.",
             ],
           },
         ],
@@ -591,6 +720,12 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
             h: "The ticket",
             p: [
               "Pick a row and the chart follows that mint. Buy and sell still ask the wallet. A quote on the ticket is not a fill. Search only filters the cabinet that is open.",
+            ],
+          },
+          {
+            h: "The pulse",
+            p: [
+              "Markets opens on a pulse of the tape already on the page. The ring is the share of that tape that is up. Three movers sit beside it. It is not a second fetch and it is not a fear index. The book stays underneath.",
             ],
           },
         ],
@@ -764,12 +899,12 @@ export function DocsDesk({ bookId }: { bookId?: string }) {
           <p className="font-mono text-[10px] tracking-[0.16em] text-accent uppercase">{book.label}</p>
           <h1 className="mt-2 max-w-3xl font-display text-4xl tracking-tight">{page.title}</h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/50">{book.lede}</p>
-          <div key={page.id} className="senda-in mt-8 max-w-3xl space-y-4">
+          <div key={page.id} className="senda-in mt-10 max-w-2xl">
             {page.body.map((block) => (
-              <section key={block.h} id={block.h.toLowerCase().replace(/[^a-z0-9]+/g, "-")} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4">
-                <h2 className="text-base font-semibold">{block.h}</h2>
+              <section key={block.h} id={block.h.toLowerCase().replace(/[^a-z0-9]+/g, "-")} className="border-t border-white/10 py-8">
+                <h2 className="font-display text-[1.65rem] leading-tight tracking-tight">{block.h}</h2>
                 {block.p.map((para) => (
-                  <p key={para.slice(0, 48)} className="mt-2 text-sm leading-relaxed text-white/70">
+                  <p key={para.slice(0, 48)} className="mt-4 text-[17px] leading-8 text-white/78">
                     {para}
                   </p>
                 ))}

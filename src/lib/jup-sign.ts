@@ -1,5 +1,6 @@
-/** Senda's router asks Jupiter, Raydium, DFlow, and Ultra for the same pair. The wallet signs the quote that returns the most tokens. Senda writes the priority. A venue does not. A refusal stops. Senda never holds the key. */
+/** Senda's router asks Jupiter twice for the same pair. The capsule gate keeps a route. The faster kept quote is the one the wallet signs. Senda never holds the key. */
 
+import { keepRoute } from "./capsule.ts";
 import { impactFromRaw, relayQuote, USDC } from "@/lib/jup-exec";
 import { deskFeeAccount, feeQuoteParam, feeSwapBody, noteSkippedFee, routeEarn, sendaFeeAta, tradeSpread } from "@/lib/desk-fee";
 import { checkBook } from "@/lib/book-check";
@@ -14,6 +15,8 @@ import { jupAuthHeaders } from "@/lib/jup-key";
 import { raydiumSwap } from "@/lib/raydium";
 import { routerRoute, routerToast, venueSwapBody } from "@/lib/senda-router";
 import { routePro } from "@/lib/route-pro";
+import { refuseVaultAddress } from "@/lib/vault-park";
+import { requireFunds } from "@/lib/passport";
 
 let quoteMs = 0;
 
@@ -300,6 +303,7 @@ export type RouteQuote = {
   minUi: number;
   impact: number;
   route: string;
+  quoteMs?: number;
   /** The Jupiter body this quote was checked against. The swap is built from this, not a second fetch. */
   raw?: RawQuote;
 };
@@ -359,6 +363,7 @@ export async function quoteRoute(input: {
   };
   const pull = async (restrict: boolean): Promise<RouteQuote | null> => {
     const qs = `${base}${restrict ? "&restrictIntermediateTokens=true" : ""}`;
+    const started = performance.now();
     let lane = "Jupiter did not quote.";
     for (const url of QUOTE_URLS) {
       try {
@@ -376,7 +381,8 @@ export async function quoteRoute(input: {
           lane = res.status === 429 ? "Jupiter is busy. Wait a moment." : quote.error || `Jupiter quote ${res.status}`;
           continue;
         }
-        return finish(quote);
+        const done = finish(quote);
+        return { ...done, quoteMs: Math.round(performance.now() - started) };
       } catch (error) {
         if (error instanceof Error && /impact/i.test(error.message)) throw error;
         lane = error instanceof Error && error.message && !/failed to fetch/i.test(error.message) ? error.message : "Jupiter did not quote.";
@@ -388,7 +394,11 @@ export async function quoteRoute(input: {
   try {
     const lanes = input.onlyDirect ? [pull(true)] : [pull(true), pull(false)];
     const rows = (await Promise.all(lanes)).filter((row): row is RouteQuote => Boolean(row));
-    if (rows.length) return rows.sort((a, b) => Number(b.outAmount) - Number(a.outAmount))[0];
+    if (rows.length) {
+      const bins = rows.map((row) => ({ out: Number(row.outAmount) || 0, impact: row.impact, ms: row.quoteMs ?? 0 }));
+      const kept = keepRoute(bins);
+      return rows[kept ? bins.indexOf(kept) : 0] ?? rows[0];
+    }
   } catch (error) {
     if (error instanceof Error && /impact/i.test(error.message)) throw error;
     last = error instanceof Error ? error.message : last;
@@ -812,6 +822,7 @@ export async function signRoute(input: {
   curveQuote?: string;
 }): Promise<{ signature: string; outUi: number }> {
   refuseVaultAddress(input.owner);
+  requireFunds();
   if (!(input.usd > 0)) throw new Error("Enter an amount.");
   assertPrestockRoute(input.inputMint, input.outputMint);
   const cap = spendCap();
@@ -830,7 +841,9 @@ export async function signRoute(input: {
   const startSlip = Math.min(100, Math.max(1, choice.slippageBps));
   const maxImpact = Math.min(1, choice.maxImpact);
   const steps = [startSlip, 50, 80, 100].filter((n, i, all) => n >= startSlip && all.indexOf(n) === i);
-  const spread = tradeSpread(input.usd, input.asSwap ? "convert" : input.batch ? "batch" : input.agent ? "agent" : "hand");
+  const sellingNow = input.outputMint === USDC || input.outputMint === CASH;
+  const laneNow = input.batch ? "batch" : input.agent ? "agent" : "hand";
+  const spread = tradeSpread(input.usd, laneNow, sellingNow ? "sell" : "buy", input.owner);
   let usedSlip = startSlip;
   let quoteError: Error | null = null;
   const flags = Promise.all([readMintFlags(input.outputMint), readMintFlags(input.inputMint)]);
@@ -928,7 +941,9 @@ export async function signRoute(input: {
       sign: async () => {
         const quote = held.raw;
         if (!quote?.outAmount) throw new Error("Jupiter did not quote.");
-        const spreadNow = tradeSpread(input.usd, input.asSwap ? "convert" : input.batch ? "batch" : input.agent ? "agent" : "hand");
+        const sellingNow = input.outputMint === USDC || input.outputMint === CASH;
+        const laneNow = input.batch ? "batch" : input.agent ? "agent" : "hand";
+        const spreadNow = tradeSpread(input.usd, laneNow, sellingNow ? "sell" : "buy", input.owner);
         const feeBody = feeSwapBody(spreadNow.bps);
         const feeAccount = feeBody.feeAccount || deskFeeAccount() || sendaFeeAta();
         let swapTx = "";
@@ -963,8 +978,10 @@ export async function signRoute(input: {
           }
         };
         await pull(asks, quote);
-        if (!swapTx && feeAccount) {
-          noteSkippedFee(swapErr || "Jupiter did not take the fee account. Asking again without it.");
+        if (!swapTx && feeAccount && spread.bps > 0) {
+          const { takeCut } = await import("@/lib/fee-take");
+          await takeCut({ owner: input.owner, usd: input.usd, bps: spread.bps, lane: laneNow });
+          noteSkippedFee(swapErr || "Jupiter did not take the fee account. The USDC cut was signed first.");
           try {
             const bare = await quoteRoute({
               inputMint: input.inputMint,

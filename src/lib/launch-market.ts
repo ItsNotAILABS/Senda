@@ -54,6 +54,7 @@ export async function launchCurve(input: {
   name: string;
   symbol: string;
   buyLamports: string;
+  lockSeconds?: number;
 }): Promise<{ signature: string; mint: string; poolId: string }> {
   const name = input.name.trim().slice(0, 32);
   const symbol = input.symbol.trim().toUpperCase();
@@ -71,6 +72,7 @@ export async function launchCurve(input: {
   const { Keypair } = await import("@solana/web3.js");
   const mint = Keypair.generate();
   const slip = new BN(routePro().slippageBps);
+  const lock = input.lockSeconds ?? 0;
   const built = await raydium.launchpad.createLaunchpad({
     mintA: mint.publicKey,
     name,
@@ -86,10 +88,22 @@ export async function launchCurve(input: {
     skipCheckMintB: true,
     txVersion: sdk.TxVersion.V0,
     computeBudgetConfig: { units: 600_000, microLamports: 100_000 },
+    ...(lock > 0 ? { cliffPeriod: new BN(String(lock)), unlockPeriod: new BN(String(lock)) } : {}),
   });
   const signature = await sendBuilt(built as Built);
   const poolId = sdk.getPdaLaunchpadPoolId(sdk.LAUNCHPAD_PROGRAM, mint.publicKey, new PublicKey(WSOL)).publicKey.toBase58();
   return { signature, mint: mint.publicKey.toBase58(), poolId };
+}
+
+/** Pays the Raydium creator fee vault out to the wallet that launched. Nothing is claimed if the vault is empty. */
+export async function claimCurveFee(input: { owner: string }): Promise<string> {
+  const { sdk, PublicKey, raydium } = await kit(input.owner);
+  const built = await raydium.launchpad.claimCreatorFee({
+    mintB: new PublicKey(WSOL),
+    txVersion: sdk.TxVersion.V0,
+    computeBudgetConfig: { units: 200_000, microLamports: 100_000 },
+  });
+  return sendBuilt(built as unknown as Built);
 }
 
 /** Buys the bonding curve. `amountRaw` is lamports when the quote is SOL, or the quote's raw units otherwise. */

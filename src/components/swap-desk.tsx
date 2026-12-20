@@ -168,8 +168,7 @@ function RaceBoard() {
 
   return (
     <section className="rounded-2xl border border-white/10 p-3">
-      <p className="text-sm font-semibold">Same move, four quotes</p>
-      <p className="mt-1 text-xs text-muted">Solana USDC to Ethereum USDC. Relay, deBridge, Mayan, and LI.FI. The figure is what that API returned just now. The order under this is the best of Relay, LI.FI, and deBridge that actually returned a transaction. Mayan is a price here, not a signature. The other chain has not settled when you sign.</p>
+      <p className="text-sm font-semibold">Four quotes</p>
       <div className="mt-2 flex gap-2">
         <input value={usd} onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-black px-3 text-white" />
         <button type="button" disabled={busy} onClick={() => void run()} className="h-11 rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">{busy ? "Quoting" : "Quote"}</button>
@@ -189,12 +188,12 @@ function RaceBoard() {
   );
 }
 
-export function SwapDesk() {
+export function SwapDesk({ from, to }: { from?: string; to?: string } = {}) {
   const wallet = useWallet();
   const sol = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
   const evm = wallet.w.links.find((l) => l.kind === "evm")?.address ?? "";
-  const [srcId, setSrcId] = useState("solana");
-  const [dstId, setDstId] = useState("base");
+  const [srcId, setSrcId] = useState(BRIDGE.some((row) => row.id === from) ? from! : "solana");
+  const [dstId, setDstId] = useState(BRIDGE.some((row) => row.id === to) ? to! : "base");
   const [inSym, setInSym] = useState("USDC");
   const [outSym, setOutSym] = useState("USDC");
   const [amount, setAmount] = useState("5");
@@ -273,11 +272,6 @@ export function SwapDesk() {
   return (
     <main className="mx-auto max-w-xl space-y-4 px-3 py-3">
       <SolPair />
-      <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Swap</p>
-      <h1 className="font-display text-3xl tracking-tight">Across chains</h1>
-      <p className="text-sm text-muted">
-        Leaving Solana races deBridge, Relay, LI.FI, and Mayan. Arriving from an Ethereum wallet races deBridge and LI.FI. The wallet signs the order that pays more. Mayan is only in that race for USDC to USDC, and only when its fee is attached. A stablecoin quote more than 5% light is refused. The other chain has not settled when the source signature lands.
-      </p>
       <RaceBoard />
       <label className="block text-xs text-muted">
         From

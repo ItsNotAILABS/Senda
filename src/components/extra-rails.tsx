@@ -143,7 +143,7 @@ export function ExtraRails({
       <button type="button" disabled={busy !== "" || usd < 5} onClick={() => void placeLimit()} className="min-h-11 w-full rounded-full bg-white/10 text-sm font-semibold disabled:opacity-40">
         {busy === "limit" ? "Waiting for the wallet…" : "Place Jupiter limit"}
       </button>
-      <p className="text-[11px] text-white/40">The market button above is still Jupiter, Ultra, Raydium, and DFlow. That fill is 0.10%. A limit is 0.05% and rests until the pool reaches this price. A sell that pays USDC asks Jupiter to take it on the fill. It is not a fill when you sign.</p>
+      <p className="text-[11px] text-white/40">The market button above is still Jupiter, Ultra, Raydium, and DFlow. A buy is 0.10%. A sell to USDC is free. A resting buy is 0.05% when the fill pays USDC. It is not a fill when you sign.</p>
     </div>
   );
 }

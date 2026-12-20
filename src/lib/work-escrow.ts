@@ -154,7 +154,7 @@ function onlyPoster(job: WorkJob, owner: string, verb: "release" | "cancel"): Pu
 async function payOut(feePayer: PublicKey, to: PublicKey, usd: number, memo: string): Promise<string> {
   const vault = workKey();
   if (!vault) {
-    const paid = await payUsdc({ owner: feePayer.toBase58(), to: to.toBase58(), usd, memo, deskFee: false });
+    const paid = await payUsdc({ owner: feePayer.toBase58(), to: to.toBase58(), usd, memo, deskFee: true });
     return paid.signature;
   }
   const source = ata(vault.publicKey);
@@ -162,7 +162,7 @@ async function payOut(feePayer: PublicKey, to: PublicKey, usd: number, memo: str
   const raw = atoms(usd);
   const held = await splHolding(vault.publicKey.toBase58(), USDC_MINT.toBase58());
   if (BigInt(held.raw || "0") < raw) {
-    const paid = await payUsdc({ owner: feePayer.toBase58(), to: to.toBase58(), usd, memo, deskFee: false });
+    const paid = await payUsdc({ owner: feePayer.toBase58(), to: to.toBase58(), usd, memo, deskFee: true });
     return paid.signature;
   }
   const ix: TransactionInstruction[] = [];

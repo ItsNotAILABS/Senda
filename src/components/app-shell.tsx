@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { postNotice } from "@/lib/notices";
 import { ArticleHost } from "@/components/article-sheet";
+import { MiniSenda } from "@/components/mini-senda";
 import { FundSheet } from "@/components/fund-sheet";
 import { WalletMark } from "@/components/wallet-mark";
 import { TransactionRecovery } from "@/components/transaction-recovery";
@@ -54,14 +55,15 @@ import { WalletPicker } from "@/components/wallet-picker";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { SignedIn, UserButton } from "@/lib/auth/gates";
 import { listWorkers } from "@/lib/agent-workspace";
-import { MiniSenda } from "@/components/mini-senda";
 import { readChain, connectPhantom, phantomProvider, waitForInjected, pickOwner, liveSolAddress, invalidateChain, rememberPhantom, rememberedPhantom } from "@/lib/phantom";
 import { humanWalletError, injectedWallet, insideWalletApp, isPhoneBrowser, phantomBrowseHref, takeBuyAgain } from "@/lib/mobile-wallet";
 import { chosenAccount, connectWallet, seatLabel, watchAccount } from "@/lib/wallets";
 import { loadClearing } from "@/lib/clearing";
 import { buildPicture, quoteHeld, type Picture } from "@/lib/money-picture";
 import { loadPulse } from "@/lib/universe";
-import { listTrades, onTrades, type TradeFill } from "@/lib/trade-log";
+import { notePace } from "@/lib/pace";
+import { solscanTx } from "@/lib/chain-book";
+import { listTrades, onTrades, showReceipt, type TradeFill } from "@/lib/trade-log";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -369,8 +371,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ReclaimHost>
-    <div className="flex min-h-dvh bg-bg text-fg">
-      <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border bg-[#050508] transition-[width] duration-200 lg:flex", rail ? "w-56" : "w-[68px]")}>
+    <div className="flex h-dvh overflow-hidden bg-black text-fg">
+      <aside className={cn("hidden h-full shrink-0 flex-col border-r border-white/10 bg-black lg:flex", rail ? "w-56" : "w-[68px]")}>
         <div className={cn("flex items-center pt-4 pb-3", rail ? "gap-2 px-3" : "justify-center px-2")}>
           <Link to="/" className="grid size-8 shrink-0 place-items-center rounded-xl bg-accent text-accent-fg" title="Senda">
             <Zap className="size-4" />
@@ -425,6 +427,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           ))}
           <div className="mt-3 border-t border-white/8 pt-2">
+            <Link to="/more" hash="deposit" className={cn("block rounded-lg px-2 py-1.5 text-sm text-subtle hover:text-fg", rail ? "" : "truncate text-center text-[10px]")}>
+              {rail ? "Deposit" : "Dep"}
+            </Link>
             {MORE.map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} quiet compact={!rail} />
             ))}
@@ -651,6 +656,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Account</p>
             <NavLink to="/ledger" label="Ledger" icon={Activity} on={tabOn(pathname, "/ledger")} close={() => setMoreOpen(false)} />
             <NavLink to="/finance" label="Finance" icon={PieChart} on={tabOn(pathname, "/finance")} close={() => setMoreOpen(false)} />
+            <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Deposit</p>
+            <Link to="/more" hash="deposit" onClick={() => setMoreOpen(false)} className="flex h-11 items-center rounded-xl px-3 text-sm font-semibold">
+              More ways to pay
+            </Link>
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Markets</p>
             <button type="button" onClick={() => setTradeBooks((open) => !open)} className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-semibold">
               Trading books
@@ -810,6 +819,25 @@ function NavLink({
   );
 }
 
+let tapeAt = 0;
+let tapeFlight: ReturnType<typeof loadPulse> | null = null;
+
+function shellTape() {
+  if (tapeFlight && Date.now() - tapeAt < 15_000) return tapeFlight;
+  tapeAt = Date.now();
+  const started = tapeAt;
+  tapeFlight = loadPulse()
+    .then((row) => {
+      notePace("tape", Date.now() - started);
+      return row;
+    })
+    .catch((error) => {
+      tapeFlight = null;
+      throw error;
+    });
+  return tapeFlight;
+}
+
 function RailMoney({ owner, cash }: { owner: string; cash: number }) {
   const [pic, setPic] = useState<Picture | null>(null);
   useEffect(() => {
@@ -832,7 +860,7 @@ function RailMoney({ owner, cash }: { owner: string; cash: number }) {
       void chainP.then((chain) => paint(chain, [], null)).catch(() => undefined);
       void Promise.all([
         chainP,
-        loadPulse().catch(() => ({ rows: [] })),
+        shellTape().catch(() => ({ rows: [] })),
         loadClearing().catch(() => null),
       ]).then(async ([chain, pulse, house]) => {
         paint(chain, pulse.rows, house);
@@ -881,7 +909,7 @@ function ChainChip({ owner, cash }: { owner: string; cash: number }) {
     const pull = () => {
       Promise.all([
         readChain(owner),
-        loadPulse().catch(() => ({ rows: [] })),
+        shellTape().catch(() => ({ rows: [] })),
       ]).then(async ([chain, pulse]) => {
         if (!live) return;
         const tape = await quoteHeld(chain.tokens.map((t) => t.mint), pulse.rows).catch(() => pulse.rows);
@@ -933,12 +961,12 @@ function TradeNotices({ owner, fills, onClose }: { owner: string; fills: TradeFi
         <p className="mt-1 text-sm text-white/50">A trade you sign opens the confirmation, then stays in this list on this browser.</p>
         <ul className="mt-3 max-h-64 divide-y divide-white/10 overflow-y-auto">
           {fills.slice(0, 8).map((row) => (
-            <li key={row.signature} className="flex items-baseline justify-between gap-3 py-2">
-              <span>
+            <li key={row.signature} className="py-2">
+              <button type="button" onClick={() => { showReceipt(row); onClose(); }} className="flex w-full items-baseline justify-between gap-3 text-left">
                 <span className="block text-sm font-semibold">{row.title || `${row.side === "sell" ? "Sold" : row.side === "send" ? "Sent" : "Bought"} ${row.symbol}`}</span>
-                <a className="block truncate font-mono text-[11px] text-[#c6f56a]" href={`https://solscan.io/tx/${row.signature}`} target="_blank" rel="noreferrer">{row.signature.slice(0, 12)}…</a>
-              </span>
-              <span className="font-mono text-sm">${row.usd.toFixed(2)}</span>
+                <span className="font-mono text-sm">${row.usd.toFixed(2)}</span>
+              </button>
+              <a href={solscanTx(row.signature)} target="_blank" rel="noreferrer" className="mt-1 block truncate font-mono text-[11px] text-[#c6f56a] underline">{solscanTx(row.signature)}</a>
             </li>
           ))}
           {fills.length === 0 ? <li className="py-4 text-sm text-white/45">Nothing signed in this browser yet.</li> : null}

@@ -1,32 +1,70 @@
 import { useEffect, useMemo, useState } from "react";
-import { bridgeCatalog, type BridgeCatalog } from "@/lib/bridge-book";
+import { bridgeCatalog, type BridgeCatalog, type CatalogBridge, type CatalogChain, type CatalogProtocol } from "@/lib/bridge-book";
+import { BRIDGE } from "@/lib/bridge-swap";
 import { SwapDesk } from "@/components/swap-desk";
-import { MoveWidget } from "@/components/move-widget";
-import { CctpLane } from "@/components/cctp-lane";
-import { BridgeMechanics } from "@/components/bridge-mechanics";
-import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 
 const EMPTY: BridgeCatalog = { bridges: [], chains: [], protocols: [], missed: [] };
+const TRUST: Record<string, string> = {
+  solana: "solana",
+  ethereum: "ethereum",
+  bsc: "smartchain",
+  polygon: "polygon",
+  arbitrum: "arbitrum",
+  optimism: "optimism",
+  avalanche: "avalanchec",
+  base: "base",
+  fantom: "fantom",
+  linea: "linea",
+  scroll: "scroll",
+  zksync: "zksync",
+  mantle: "mantle",
+  cronos: "cronos",
+  gnosis: "xdai",
+  moonbeam: "moonbeam",
+  celo: "celo",
+  aurora: "aurora",
+  metis: "metis",
+  kava: "kava",
+  monad: "monad",
+};
+
+function markOf(key: string, logo: string): string {
+  if (logo) return logo;
+  const folder = TRUST[key];
+  return folder ? `https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/${folder}/info/logo.png` : "";
+}
+
+function Mark({ src, name, size = 64 }: { src: string; name: string; size?: number }) {
+  const [dead, setDead] = useState(false);
+  if (!src || dead) {
+    return (
+      <span className="senda-orb font-semibold" style={{ width: size, height: size, fontSize: size * 0.28 }}>
+        {name.slice(0, 1).toUpperCase()}
+      </span>
+    );
+  }
+  return (
+    <span className="senda-orb" style={{ width: size, height: size }}>
+      <img src={src} alt="" onError={() => setDead(true)} />
+    </span>
+  );
+}
 
 export function BridgeDesk() {
-  const wallet = useWallet();
-  const owner = wallet.w.links.find((link) => link.kind === "phantom" || link.kind === "solana")?.address ?? "";
   const [book, setBook] = useState<BridgeCatalog>(EMPTY);
-  const [tab, setTab] = useState<"bridges" | "networks" | "protocols">("bridges");
+  const [tab, setTab] = useState<"bridges" | "chain" | "protocols">("chain");
   const [q, setQ] = useState("");
-  const [note, setNote] = useState("Reading the live catalogs.");
+  const [bridge, setBridge] = useState<CatalogBridge | null>(null);
+  const [chain, setChain] = useState<CatalogChain | null>(null);
+  const [protocol, setProtocol] = useState<CatalogProtocol | null>(null);
 
   useEffect(() => {
     let live = true;
     bridgeCatalog()
       .then((next) => {
-        if (!live) return;
-        setBook(next);
-        setNote(next.missed.length ? `Missing: ${next.missed.join(", ")}.` : "Live catalogs.");
+        if (live) setBook(next);
       })
-      .catch(() => {
-        if (live) setNote("The catalogs did not answer.");
-      });
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -37,99 +75,114 @@ export function BridgeDesk() {
   const chains = useMemo(() => book.chains.filter((row) => !needle || row.name.toLowerCase().includes(needle)), [book.chains, needle]);
   const protocols = useMemo(() => book.protocols.filter((row) => !needle || row.name.toLowerCase().includes(needle)), [book.protocols, needle]);
 
+  const open = bridge || chain || protocol;
+
   return (
-    <div className="mx-auto w-full max-w-lg px-4 pt-5 pb-28 text-white">
-      <p className="text-[11px] tracking-[0.18em] text-[#d6ff4a] uppercase">Bridge</p>
-      <h1 className="mt-1 text-[2rem] leading-none font-semibold tracking-tight">To and from Solana.</h1>
-      <p className="mt-2 text-sm leading-relaxed text-white/50">One place. The wallet signs the order. The other chain settles after.</p>
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        <Count n={book.bridges.length} label="Bridges" />
-        <Count n={book.chains.length} label="Networks" />
-        <Count n={book.protocols.length} label="Protocols" />
-      </div>
-      <p className="mt-2 text-[11px] text-white/35">{note}</p>
-
-      <div className="mt-5">
-        <SwapDesk />
-      </div>
-      <details className="mt-3 rounded-2xl border border-white/10 bg-[#0c0e14] px-4 py-3">
-        <summary className="cursor-pointer text-sm font-semibold text-white/80">Other lanes</summary>
-        <div className="mt-3">
-          <MoveWidget owner={owner} />
+    <div className="mx-auto w-full max-w-6xl px-4 pt-4 pb-28 text-white lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-8 lg:px-8">
+      <div>
+        <div className="flex gap-1 rounded-full bg-white/5 p-1">
+          {(
+            [
+              ["chain", "Chain"],
+              ["protocols", "Protocols"],
+              ["bridges", "Bridges"],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => { setTab(id); setQ(""); }} className={`h-11 flex-1 rounded-full text-[13px] font-semibold ${tab === id ? "bg-white text-black" : "text-white/55"}`}>
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="mt-3">
-          <CctpLane />
-        </div>
-        <BridgeMechanics />
-      </details>
+        <input
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+          placeholder="Find"
+          className="send-glass mt-3 h-12 w-full rounded-full px-4 text-[16px] outline-none"
+        />
 
-      <div className="mt-6 flex gap-1 rounded-full bg-white/5 p-1">
-        {(
-          [
-            ["bridges", "Bridges"],
-            ["networks", "Networks"],
-            ["protocols", "Protocols"],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setTab(id)} className={`h-10 flex-1 rounded-full text-xs font-semibold ${tab === id ? "bg-white text-black" : "text-white/55"}`}>
-            {label}
-          </button>
-        ))}
+        {tab === "chain" ? (
+          <div className="mt-4">
+            <div className="senda-orb-rail">
+              {chains.filter((row) => row.signs).map((row) => (
+                <button key={`sign-${row.key}`} type="button" onClick={() => setChain(row)} className="flex w-[7.5rem] flex-col items-center gap-2">
+                  <Mark src={markOf(row.key, row.logo)} name={row.name} size={104} />
+                  <span className="text-center text-sm font-semibold">{row.name}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-x-2 gap-y-4 sm:grid-cols-6 lg:grid-cols-4">
+              {chains.filter((row) => !row.signs).map((row) => (
+                <button key={`${row.key}-${row.id}`} type="button" onClick={() => setChain(row)} className="flex flex-col items-center gap-1.5">
+                  <Mark src={markOf(row.key, row.logo)} name={row.name} size={58} />
+                  <span className="line-clamp-2 text-center text-[11px] leading-tight">{row.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {tab === "protocols" ? (
+          <div className="mt-4 grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-6 lg:grid-cols-4">
+            {protocols.map((row) => (
+              <button key={`${row.from}-${row.name}`} type="button" onClick={() => setProtocol(row)} className="flex flex-col items-center gap-1.5">
+                <Mark src={row.logo} name={row.name} size={64} />
+                <span className="line-clamp-2 text-center text-[11px] leading-tight">{row.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {tab === "bridges" ? (
+          <div className="senda-orb-rail mt-5">
+            {bridges.map((row) => (
+              <button key={row.key} type="button" onClick={() => setBridge(row)} className="flex w-[8.5rem] flex-col items-center gap-3">
+                <Mark src={row.logo} name={row.name} size={112} />
+                <span className="text-center text-sm font-semibold">{row.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
-      <input
-        value={q}
-        onChange={(event) => setQ(event.target.value)}
-        placeholder={tab === "networks" ? "Find a network" : tab === "protocols" ? "Find a protocol" : "Find a bridge"}
-        className="mt-3 h-12 w-full rounded-2xl border border-white/10 bg-black/40 px-4 text-sm outline-none"
-      />
 
-      {tab === "bridges" ? (
-        <ul className="mt-3 overflow-hidden rounded-[28px] border border-white/10 bg-[#0c0e14]">
-          {bridges.map((row) => (
-            <li key={row.key} className="flex items-center justify-between gap-3 border-b border-white/8 px-4 py-3 last:border-0">
-              <span className="text-sm font-semibold">{row.name}</span>
-              {row.signs ? <span className="rounded-full bg-[#d6ff4a] px-2 py-1 text-[10px] font-semibold text-black">Signs</span> : <span className="text-[11px] text-white/35">In the field</span>}
-            </li>
-          ))}
-          {!bridges.length ? <li className="px-4 py-6 text-sm text-white/40">No bridge by that name.</li> : null}
-        </ul>
-      ) : null}
-
-      {tab === "networks" ? (
-        <ul className="mt-3 max-h-[70vh] overflow-y-auto rounded-[28px] border border-white/10 bg-[#0c0e14]">
-          {chains.map((row) => (
-            <li key={`${row.key}-${row.id}`} className="flex items-center justify-between gap-3 border-b border-white/8 px-4 py-3 last:border-0">
-              <span>
-                <span className="block text-sm font-semibold">{row.name}</span>
-                <span className="font-mono text-[10px] text-white/35">{row.id || row.key}</span>
-              </span>
-              {row.signs ? <span className="rounded-full bg-[#d6ff4a] px-2 py-1 text-[10px] font-semibold text-black">Signs</span> : <span className="text-[11px] text-white/35">Routed</span>}
-            </li>
-          ))}
-          {!chains.length ? <li className="px-4 py-6 text-sm text-white/40">No network by that name.</li> : null}
-        </ul>
-      ) : null}
-
-      {tab === "protocols" ? (
-        <ul className="mt-3 max-h-[70vh] overflow-y-auto rounded-[28px] border border-white/10 bg-[#0c0e14]">
-          {protocols.map((row) => (
-            <li key={`${row.from}-${row.name}`} className="flex items-center justify-between gap-3 border-b border-white/8 px-4 py-3 last:border-0">
-              <span className="text-sm font-semibold">{row.name}</span>
-              <span className="text-[11px] text-white/35">{row.from}</span>
-            </li>
-          ))}
-          {!protocols.length ? <li className="px-4 py-6 text-sm text-white/40">No protocol by that name.</li> : null}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function Count({ n, label }: { n: number; label: string }) {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[#0c0e14] px-3 py-3">
-      <p className="font-mono text-2xl tabular-nums">{n || "—"}</p>
-      <p className="mt-1 text-[10px] tracking-[0.14em] text-white/40 uppercase">{label}</p>
+      <div className={open ? "fixed inset-0 z-50 overflow-y-auto bg-[#07080d] px-4 pt-4 pb-28 lg:static lg:z-auto lg:overflow-visible lg:rounded-[32px] lg:bg-transparent lg:px-0 lg:pt-0" : "hidden lg:block"}>
+        {open ? (
+          <header className="mb-3 flex items-center gap-3 lg:mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setBridge(null);
+                setChain(null);
+                setProtocol(null);
+              }}
+              className="h-10 rounded-full bg-white/10 px-4 text-sm font-semibold lg:hidden"
+            >
+              Back
+            </button>
+            <Mark
+              src={bridge ? bridge.logo : chain ? markOf(chain.key, chain.logo) : protocol?.logo || ""}
+              name={bridge?.name || chain?.name || protocol?.name || ""}
+              size={72}
+            />
+            <div className="min-w-0">
+              <p className="truncate font-display text-2xl">{bridge?.name || chain?.name || protocol?.name}</p>
+              <p className="text-[12px] text-white/45">{bridge ? (bridge.signs ? "Signs" : bridge.key) : chain ? (chain.signs ? "Signs" : "Routed") : protocol?.from}</p>
+            </div>
+          </header>
+        ) : null}
+        {bridge?.signs || (chain && BRIDGE.some((row) => row.id === chain.key)) || (protocol && /debridge|relay|li\.?fi|mayan|across/i.test(protocol.name)) || !open ? (
+          <div className="send-glass overflow-hidden rounded-[28px]">
+            <SwapDesk from="solana" to={chain && BRIDGE.some((row) => row.id === chain.key) && chain.key !== "solana" ? chain.key : "base"} />
+          </div>
+        ) : (
+          <div className="grid place-items-center px-6 pt-10">
+            <Mark
+              src={bridge ? bridge.logo : chain ? markOf(chain.key, chain.logo) : protocol?.logo || ""}
+              name={bridge?.name || chain?.name || protocol?.name || ""}
+              size={168}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

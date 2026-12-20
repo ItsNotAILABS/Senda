@@ -499,8 +499,27 @@ async function tokenAccounts(owner: string, programId: string): Promise<ChainTok
   return out;
 }
 
-/** What this address holds on Solana right now. Keys never move. */
+/** What this address holds on Solana right now. Keys never move. The shell asks twice. One read serves both for twelve seconds. */
+const chainReads = new Map<string, { at: number; pending: Promise<ChainWallet> }>();
+
 export async function readChain(owner: string): Promise<ChainWallet> {
+  const hit = chainReads.get(owner);
+  if (hit && Date.now() - hit.at < 12_000) return hit.pending;
+  const started = Date.now();
+  const pending = readChainNow(owner)
+    .then((row) => {
+      void import("@/lib/pace").then(({ notePace }) => notePace("chain", Date.now() - started));
+      return row;
+    })
+    .catch((error) => {
+      chainReads.delete(owner);
+      throw error;
+    });
+  chainReads.set(owner, { at: started, pending });
+  return pending;
+}
+
+async function readChainNow(owner: string): Promise<ChainWallet> {
   const [lamports, classic, extra, sigs] = await Promise.all([
     rpc("getBalance", [owner]),
     tokenAccounts(owner, TOKEN_PROGRAM),

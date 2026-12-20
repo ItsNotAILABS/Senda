@@ -12,7 +12,7 @@ import { loadHouseBook, markHouse } from "@/lib/house-paper";
 import { shortPk } from "@/lib/senda-keys";
 import { RentWidget } from "@/components/rent-widget";
 import { getHouse, formatChg, formatUsd, type HouseListing } from "@/lib/sol-house";
-import { CCY_META, formatMoney, sendaDeposit, type Ccy, type Contact, type Tx, type Wallet } from "@/lib/wallet";
+import { CCY_META, formatMoney, type Ccy, type Contact, type Tx, type Wallet } from "@/lib/wallet";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -328,14 +328,14 @@ function Ledger({ w, onAdd }: { w: Wallet; onAdd: () => void }) {
           </div>
         ))}
         {w.methods
-          .filter((m) => m.kind === "bank" || m.kind === "card")
+          .filter((m) => m.kind === "card")
           .slice(0, 2)
           .map((m) => (
             <div key={m.id} className="flex items-center gap-3 px-5 py-3.5">
-              <div className="grid size-10 place-items-center rounded-full bg-elevated text-xs font-semibold">{m.kind === "bank" ? "ACH" : "••"}</div>
+              <div className="grid size-10 place-items-center rounded-full bg-elevated text-xs font-semibold">••</div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{m.label}</p>
-                <p className="text-xs text-subtle">{m.kind === "bank" ? "Linked bank" : "Debit"}</p>
+                <p className="text-xs text-subtle">Debit</p>
               </div>
             </div>
           ))}
@@ -370,7 +370,6 @@ function Ledger({ w, onAdd }: { w: Wallet; onAdd: () => void }) {
             ))}
           </ul>
         )}
-        <p className="px-5 pt-3 text-xs text-subtle">ACH in · {sendaDeposit(w.tag).routing} · {sendaDeposit(w.tag).account}</p>
       </section>
     </>
   );

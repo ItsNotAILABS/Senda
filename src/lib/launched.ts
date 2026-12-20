@@ -1,6 +1,6 @@
 /** Coins minted on this desk. Jupiter does not know them until a pool exists. Search still has to find the ticker. */
 
-export type LaunchKind = "solo" | "usdc" | "sol";
+export type LaunchKind = "solo" | "usdc" | "sol" | "fund";
 
 export type Launched = {
   mint: string;
@@ -13,6 +13,10 @@ export type Launched = {
   pool?: string;
   /** curve: Raydium LaunchLab. pool: Raydium CPMM. The trade ticket uses this, not Jupiter. */
   market?: "curve" | "pool";
+  /** Seconds passed to Raydium cliff and unlock. Zero means none. A USDC pair only records this. */
+  lockSeconds?: number;
+  /** SHA-256 of mint, symbol, kind, lock, and time. */
+  receipt?: string;
 };
 
 const KEY = "senda.launched.v1";

@@ -14,6 +14,7 @@ export type PaperAgent = {
   size: number;
   armed: boolean;
   lastFillAt: number;
+  owner?: string;
 };
 
 export type PaperFill = {
@@ -49,7 +50,7 @@ export function listPaperFills(): PaperFill[] {
   return read<PaperFill>(FILLS);
 }
 
-export function hirePaperAgent(input: { name: string; symbol: string; mint: string; rule: PaperRule; size: number }): PaperAgent {
+export function hirePaperAgent(input: { name: string; symbol: string; mint: string; rule: PaperRule; size: number; owner?: string }): PaperAgent {
   const row: PaperAgent = {
     id: crypto.randomUUID(),
     name: input.name.trim().slice(0, 40) || input.symbol,
@@ -59,6 +60,7 @@ export function hirePaperAgent(input: { name: string; symbol: string; mint: stri
     size: Math.min(5000, Math.max(1, Math.round(input.size) || 25)),
     armed: true,
     lastFillAt: 0,
+    owner: input.owner,
   };
   write(AGENTS, [row, ...listPaperAgents()]);
   return row;

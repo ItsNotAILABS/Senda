@@ -1,6 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { paySol, payToken, payUsdc } from "@/lib/solana-pay";
 import { gateSpend, spendCap } from "@/lib/spend-cap";
+import { resolveTag } from "@/lib/wallet-tag";
 
 /** A crypto send the agent can queue. Phantom signs it. This file does not hold a key. */
 
@@ -59,9 +60,11 @@ function amountNear(text: string): number | null {
 /** Null when the sentence is not a send. An error when it is a send and it cannot be queued. */
 export function parsePay(text: string, input: { them?: string; bag: PayBag[]; cap: number }): CryptoSend | { error: string } | null {
   if (!/\b(send|pay|transfer)\b/i.test(text)) return null;
+  const tagged = text.match(/@([a-z0-9_]{2,16})/i);
+  const taggedTo = tagged ? resolveTag(tagged[1]) : "";
   const them = input.them && input.them.length >= 32 ? input.them : "";
-  const to = addressOf(text) || (them && /\b(them|him|her|this person|this user|the chat|here)\b/i.test(text) ? them : "");
-  if (!to) return { error: "Name the Solana address, or say send it to them." };
+  const to = addressOf(text) || taggedTo || (them && /\b(them|him|her|this person|this user|the chat|here)\b/i.test(text) ? them : "");
+  if (!to) return { error: "Name the Solana address, or a tag like @desk." };
   const bag = [...input.bag].sort((a, b) => b.symbol.length - a.symbol.length);
   const named = bag.find((row) => row.symbol && word(text, row.symbol));
   const stable = Object.keys(STABLE).find((symbol) => word(text, symbol));
@@ -88,7 +91,8 @@ export function parsePay(text: string, input: { them?: string; bag: PayBag[]; ca
 
 /** Phantom signs. SOL, USDC, or an SPL the wallet holds. */
 export async function signPay(owner: string, order: CryptoSend): Promise<string> {
-  if (!order.to || order.to.length < 32) throw new Error("No address on that send.");
+  const dest = order.to.startsWith("@") ? resolveTag(order.to) : order.to;
+  if (!dest || dest.length < 32) throw new Error("No address on that send. A tag has to be on a wallet that signed in.");
   if (!(order.amount > 0)) throw new Error("No amount on that send.");
   const gate = gateSpend({
     kind: order.kind,
@@ -98,14 +102,14 @@ export async function signPay(owner: string, order: CryptoSend): Promise<string>
     cap: spendCap(),
   });
   if (!gate.ok) throw new Error(gate.line);
-  if (order.kind === "sol") return paySol({ owner, to: order.to, sol: order.amount });
+  if (order.kind === "sol") return paySol({ owner, to: dest, sol: order.amount });
   if (order.kind === "usdc") {
-    const done = await payUsdc({ owner, to: order.to, usd: order.amount, memo: "Senda agent" });
+    const done = await payUsdc({ owner, to: dest, usd: order.amount, memo: "Senda agent" });
     return done.signature;
   }
   const done = await payToken({
     owner,
-    to: order.to,
+    to: dest,
     mint: order.mint,
     symbol: order.symbol,
     amount: order.amount,

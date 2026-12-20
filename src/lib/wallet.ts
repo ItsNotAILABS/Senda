@@ -181,7 +181,6 @@ export const DIRECTORY: Contact[] = [
   { id: "c3", name: "Montesas", tag: "@montesas", subtitle: "Fleet ops · instant", country: "US", kind: "business" },
   { id: "c4", name: "Warehouse 12", tag: "@wh12", subtitle: "3PL · bank same day", country: "US", kind: "business" },
   { id: "c5", name: "Sofia R.", tag: "@sofia", subtitle: "Rent · instant", country: "US", kind: "person" },
-  { id: "c6", name: "Own checking", tag: "ACH · 021000021", subtitle: "Chase · 1 business day", country: "US", kind: "bank" },
 ];
 
 function mintCard(kind: IssueKind, nameOn: string, dailyLimit: number): Card {
@@ -368,13 +367,6 @@ export function luhnOk(pan: string): boolean {
 
 export function formatPan(raw: string): string {
   return digitsOnly(raw).slice(0, 19).replace(/(\d{4})(?=\d)/g, "$1 ").trim();
-}
-
-export function sendaDeposit(tag: string): { bank: string; routing: string; account: string } {
-  let h = 2166136261;
-  for (let i = 0; i < tag.length; i += 1) h = Math.imul(h ^ tag.charCodeAt(i), 16777619);
-  const acc = String(10000000 + ((h >>> 0) % 90000000));
-  return { bank: "Senda", routing: "026073150", account: acc };
 }
 
 export function addPayCard(
@@ -627,8 +619,8 @@ export function withdraw(w: Wallet, amount: number, ccy: Ccy = "USD"): Wallet | 
     kind: "withdraw",
     amount: amt,
     ccy,
-    counterparty: "Own checking",
-    note: "To linked bank",
+    counterparty: "This phone",
+    note: "Local balance. No bank was paid.",
     auroFee: 0,
     revolutFee: 0,
   });

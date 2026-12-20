@@ -1,0 +1,8 @@
+{
+  "name": "senda",
+  "mcp": "https://senda.pocketnova.app/api/mcp",
+  "api": "https://senda.pocketnova.app/api/agent",
+  "docs": "https://senda.pocketnova.app/llms.txt",
+  "auth": "Authorization: Bearer <harness_token>",
+  "open": "POST /api/agent {\"method\":\"open_harness\",\"params\":{}} with no token"
+}
