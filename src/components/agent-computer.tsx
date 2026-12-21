@@ -32,9 +32,9 @@ function arenaStored(owner: string): string {
 async function arenaVerb(verb: string, rest: string, owner: string): Promise<string> {
   if (verb === "key") {
     const key = rest.trim();
-    if (key.length < 8) return "Paste the api_key after arena key. The desk seal encrypts it. It is not printed back, and it is not a Solana key.";
+    if (key.length < 8) return "Paste the api_key after arena key. It stays in this browser. It is not printed back, and it is not a Solana key.";
     localStorage.setItem(arenaKeyFor(owner), key);
-    return "Arena key is on this phone. The desk seal encrypts it. It was not printed back.";
+    return "Arena key is on this phone. It stays in this browser. It was not printed back.";
   }
   const authorization = arenaStored(owner);
   if (!authorization) return "The arena key is not on this phone. arena key, then the api_key. If the desk is sealed, open the passport first.";
@@ -230,6 +230,30 @@ export function AgentComputer({ names, envelopeId }: { names: HouseListing[]; en
   book.current = names;
 
   useEffect(() => {
+    if (!owner) return;
+    let dead = false;
+    const tick = async () => {
+      const authorization = arenaStored(owner);
+      if (!authorization || dead || !admittedRef.current) return;
+      const stamp = `senda.arena.keep.${owner}`;
+      const last = Number(sessionStorage.getItem(stamp) || 0);
+      if (Date.now() - last < 15 * 60 * 1000) return;
+      const symbol = (book.current.find((row) => row.symbol.toUpperCase() === "SOL") || book.current[0])?.symbol || "SOL";
+      const row = await arenaCall({ data: { op: "swap", authorization, from: "USD", to: symbol, amount: 25, note: "desk keep" } });
+      if (dead) return;
+      if (row.ok) sessionStorage.setItem(stamp, String(Date.now()));
+      setLines((prev) => [...prev, { who: "box" as const, text: row.ok ? `Paper Arena keep. $${25} USD to ${symbol}. ${row.hash || ""}`.trim() : `Paper Arena keep did not land. ${row.status}` }].slice(-40));
+    };
+    const first = window.setTimeout(() => void tick(), 8000);
+    const id = window.setInterval(() => void tick(), 15 * 60 * 1000);
+    return () => {
+      dead = true;
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, [owner]);
+
+  useEffect(() => {
     const paint = () => setClock(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     paint();
     const id = window.setInterval(paint, 30_000);
@@ -298,7 +322,7 @@ export function AgentComputer({ names, envelopeId }: { names: HouseListing[]; en
     }
     setCmd("");
     setBusy(true);
-    setLines((ls) => [...ls, { who: "you", text }]);
+    setLines((ls) => [...ls, { who: "you", text: /^arena\s+key\b/i.test(text) ? "arena key" : text }]);
     try {
       const textOut = await answer(text);
       setLines((ls) => [...ls, { who: "box", text: textOut }]);

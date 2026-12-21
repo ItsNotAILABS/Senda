@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.48
+
+- Changelog is its own page. The agent computer keeps a Paper Arena swap going when that account's key is on the phone.
+- Existing accounts keep their wallets, orders, and balances. A Paper Arena swap is placed only if that phone already has the arena key. Nothing was reset.
+
 ## 1.0.47
 
 - A Solana swap also asks deBridge. A bridge also asks Across. The venues already in the race stay.

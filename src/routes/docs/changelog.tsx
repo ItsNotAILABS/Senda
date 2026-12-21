@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { DocsView } from "@/components/desk-views";
+import { ChangelogDesk } from "@/components/changelog-desk";
 
 export const Route = createFileRoute("/docs/changelog")({
   component: Page,
 });
 
 function Page() {
-  return <DocsView book="log" />;
+  return <ChangelogDesk />;
 }

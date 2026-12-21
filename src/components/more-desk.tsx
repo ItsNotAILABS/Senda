@@ -370,7 +370,7 @@ export function MoreDesk() {
         </div>
       </section>
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] px-5 py-4">
-        <Link to="/docs/changelog" className="text-[11px] tracking-[0.16em] text-accent uppercase">
+        <Link to="/changelog" className="text-[11px] tracking-[0.16em] text-accent uppercase">
           Senda {RELEASE}
         </Link>
         <ul className="mt-2 space-y-1 text-sm text-white/60">

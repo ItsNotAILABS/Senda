@@ -3,14 +3,23 @@
 export type ReleaseEntry = {
   version: string;
   notes: readonly string[];
+  held?: string;
 };
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
+  {
+    version: "1.0.48",
+    notes: [
+      "Changelog is its own page. The agent computer keeps a Paper Arena swap going when that account's key is on the phone.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A Paper Arena swap is placed only if that phone already has the arena key. Nothing was reset.",
+  },
   {
     version: "1.0.47",
     notes: [
       "A Solana swap also asks deBridge. A bridge also asks Across. The venues already in the race stay.",
     ],
+    held: "Existing accounts keep their wallets, orders, and balances. The extra venue is asked on the next swap or bridge. Nothing was reset.",
   },
   {
     version: "1.0.46",
@@ -341,7 +350,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "deBridge joins a Solana swap. Across joins a bridge.",
+  "Changelog is its own page. Paper Arena keeps trading when the key is on the phone.",
   "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",

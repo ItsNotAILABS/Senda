@@ -119,6 +119,7 @@ const MORE = [
   { to: "/contracts", label: "Contracts", icon: ScrollText },
   { to: "/books", label: "Books", icon: BookOpen },
   { to: "/docs", label: "Documents", icon: FileText },
+  { to: "/changelog", label: "Changelog", icon: ScrollText },
   { to: "/passport", label: "Passport", icon: IdCard },
   { to: "/more", label: "Settings", icon: UserRound },
   { to: "/pro", label: "Pro", icon: Sparkles },
@@ -790,7 +791,7 @@ function NavLink({
   close,
   search,
 }: {
-  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/payments/exchange" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim" | "/pay" | "/bridge" | "/ledger" | "/finance" | "/tickets" | "/shield" | "/pro" | "/feedback" | "/notes";
+  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/payments/exchange" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/changelog" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim" | "/pay" | "/bridge" | "/ledger" | "/finance" | "/tickets" | "/shield" | "/pro" | "/feedback" | "/notes";
   label: string;
   icon: typeof LayoutGrid;
   on: boolean;
