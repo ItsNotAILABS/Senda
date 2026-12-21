@@ -14,3 +14,5 @@ chain/senda-chain/target/
 chain/senda-program/target/
 **/__pycache__/
 *.pyc
+
+chain/treasury/target/

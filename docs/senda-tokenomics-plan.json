@@ -1,0 +1,529 @@
+{
+  "policyHash": "0ebc605fd7b826d716d2b90b03fc1763894a0b8b0c03f77d11877d5bc1684391",
+  "policy": {
+    "version": 1,
+    "symbol": "SENDA",
+    "decimals": 6,
+    "supplyAtoms": "100000000000000",
+    "approval": "PROPOSED",
+    "mintAuthority": "REVOKE_AFTER_ISSUANCE",
+    "freezeAuthority": "NONE",
+    "allocations": [
+      {
+        "id": "community",
+        "label": "Community and adoption",
+        "bps": 3500,
+        "tgeAtoms": "2000000000000",
+        "cliffMonths": 1,
+        "endMonths": 48
+      },
+      {
+        "id": "treasury",
+        "label": "Protocol treasury",
+        "bps": 2500,
+        "tgeAtoms": "0",
+        "cliffMonths": 12,
+        "endMonths": 48
+      },
+      {
+        "id": "liquidity",
+        "label": "Liquidity reserve",
+        "bps": 1500,
+        "tgeAtoms": "8000000000000",
+        "cliffMonths": 1,
+        "endMonths": 12
+      },
+      {
+        "id": "team",
+        "label": "Founding team",
+        "bps": 1500,
+        "tgeAtoms": "0",
+        "cliffMonths": 12,
+        "endMonths": 48
+      },
+      {
+        "id": "builders",
+        "label": "Builders and integrations",
+        "bps": 1000,
+        "tgeAtoms": "0",
+        "cliffMonths": 3,
+        "endMonths": 36
+      }
+    ]
+  },
+  "onChainMint": null,
+  "schedule": [
+    {
+      "month": 0,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "10000000000000",
+      "lockedAtoms": "90000000000000",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "2000000000000",
+          "lockedAtoms": "33000000000000"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "25000000000000"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "8000000000000",
+          "lockedAtoms": "7000000000000"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "15000000000000"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "10000000000000"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    },
+    {
+      "month": 1,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "11270833333333",
+      "lockedAtoms": "88729166666667",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "2687500000000",
+          "lockedAtoms": "32312500000000"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "25000000000000"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "8583333333333",
+          "lockedAtoms": "6416666666667"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "15000000000000"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "10000000000000"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    },
+    {
+      "month": 3,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "14645833333333",
+      "lockedAtoms": "85354166666667",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "4062500000000",
+          "lockedAtoms": "30937500000000"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "25000000000000"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "9750000000000",
+          "lockedAtoms": "5250000000000"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "15000000000000"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "833333333333",
+          "lockedAtoms": "9166666666667"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    },
+    {
+      "month": 6,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "19291666666666",
+      "lockedAtoms": "80708333333334",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "6125000000000",
+          "lockedAtoms": "28875000000000"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "25000000000000"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "11500000000000",
+          "lockedAtoms": "3500000000000"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "0",
+          "lockedAtoms": "15000000000000"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "1666666666666",
+          "lockedAtoms": "8333333333334"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    },
+    {
+      "month": 12,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "38583333333333",
+      "lockedAtoms": "61416666666667",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "10250000000000",
+          "lockedAtoms": "24750000000000"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "6250000000000",
+          "lockedAtoms": "18750000000000"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "15000000000000",
+          "lockedAtoms": "0"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "3750000000000",
+          "lockedAtoms": "11250000000000"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "3333333333333",
+          "lockedAtoms": "6666666666667"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    },
+    {
+      "month": 24,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "60166666666666",
+      "lockedAtoms": "39833333333334",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "18500000000000",
+          "lockedAtoms": "16500000000000"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "12500000000000",
+          "lockedAtoms": "12500000000000"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "15000000000000",
+          "lockedAtoms": "0"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "7500000000000",
+          "lockedAtoms": "7500000000000"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "6666666666666",
+          "lockedAtoms": "3333333333334"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    },
+    {
+      "month": 36,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "81750000000000",
+      "lockedAtoms": "18250000000000",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "26750000000000",
+          "lockedAtoms": "8250000000000"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "18750000000000",
+          "lockedAtoms": "6250000000000"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "15000000000000",
+          "lockedAtoms": "0"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "11250000000000",
+          "lockedAtoms": "3750000000000"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "10000000000000",
+          "lockedAtoms": "0"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    },
+    {
+      "month": 48,
+      "supplyAtoms": "100000000000000",
+      "unlockedAtoms": "100000000000000",
+      "lockedAtoms": "0",
+      "allocations": [
+        {
+          "id": "community",
+          "label": "Community and adoption",
+          "bps": 3500,
+          "cliffMonths": 1,
+          "endMonths": 48,
+          "amountAtoms": "35000000000000",
+          "unlockedAtoms": "35000000000000",
+          "lockedAtoms": "0"
+        },
+        {
+          "id": "treasury",
+          "label": "Protocol treasury",
+          "bps": 2500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "25000000000000",
+          "unlockedAtoms": "25000000000000",
+          "lockedAtoms": "0"
+        },
+        {
+          "id": "liquidity",
+          "label": "Liquidity reserve",
+          "bps": 1500,
+          "cliffMonths": 1,
+          "endMonths": 12,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "15000000000000",
+          "lockedAtoms": "0"
+        },
+        {
+          "id": "team",
+          "label": "Founding team",
+          "bps": 1500,
+          "cliffMonths": 12,
+          "endMonths": 48,
+          "amountAtoms": "15000000000000",
+          "unlockedAtoms": "15000000000000",
+          "lockedAtoms": "0"
+        },
+        {
+          "id": "builders",
+          "label": "Builders and integrations",
+          "bps": 1000,
+          "cliffMonths": 3,
+          "endMonths": 36,
+          "amountAtoms": "10000000000000",
+          "unlockedAtoms": "10000000000000",
+          "lockedAtoms": "0"
+        }
+      ],
+      "state": "PLANNED_UNLOCK_NOT_CIRCULATION"
+    }
+  ]
+}
