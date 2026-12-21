@@ -8,6 +8,13 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.49",
+    notes: [
+      "The automatic Paper Arena swap is gone. That was not an agent. Relay can now quote Robinhood Chain and HyperEVM. Across still cannot.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. No Paper Arena order is sent unless that agent sends one. Nothing was reset.",
+  },
+  {
     version: "1.0.48",
     notes: [
       "Changelog is its own page. The agent computer keeps a Paper Arena swap going when that account's key is on the phone.",
@@ -350,7 +357,7 @@ export const RELEASE = CHANGELOG[0].version;
 
 /** Short lines on More. The full set is Docs → Changes. */
 export const RELEASE_NOTES = [
-  "Changelog is its own page. Paper Arena keeps trading when the key is on the phone.",
+  "The automatic Paper Arena swap is gone. Relay quotes Robinhood Chain and HyperEVM.",
   "Bearers on this phone stay on the profile.",
   "The address is the account. Looking around is not.",
   "Docs reads as a manual. The page list is a rail, not a white pill.",

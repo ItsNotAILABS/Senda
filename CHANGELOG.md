@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.49
+
+- The automatic Paper Arena swap is gone. That was not an agent. Relay can now quote Robinhood Chain and HyperEVM. Across still cannot.
+- Existing accounts keep their wallets, orders, and balances. No Paper Arena order is sent unless that agent sends one. Nothing was reset.
+
 ## 1.0.48
 
 - Changelog is its own page. The agent computer keeps a Paper Arena swap going when that account's key is on the phone.

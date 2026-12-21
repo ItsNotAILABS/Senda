@@ -209,6 +209,17 @@ function lifiHops(steps: LifiStep[] | undefined, fallback: string): string[] {
 
 const LIFI_SOL = "1151111081099710";
 const RELAY_SOL = 792703809;
+const RELAY_ID: Record<string, number> = {
+  ethereum: 1,
+  base: 8453,
+  arbitrum: 42161,
+  polygon: 137,
+  optimism: 10,
+  avalanche: 43114,
+  bnb: 56,
+  robinhood: 4663,
+  hyperevm: 999,
+};
 const ACROSS_SOL = "34268394551451";
 const ACROSS_CHAIN: Record<string, string> = {
   solana: ACROSS_SOL,
@@ -315,7 +326,8 @@ async function mayanLane(input: Parameters<typeof quoteBridge>[0]): Promise<Brid
 }
 
 async function relayQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigint): Promise<BridgeQuote | null> {
-  if (input.dst.kind !== "evm") return null;
+  const destinationChainId = RELAY_ID[input.dst.id];
+  if (!destinationChainId) return null;
   const res = await fetch("https://api.relay.link/quote/v2", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -323,7 +335,7 @@ async function relayQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigin
       user: input.sender,
       recipient: input.recipient,
       originChainId: RELAY_SOL,
-      destinationChainId: input.dst.chainId,
+      destinationChainId,
       originCurrency: input.tokenIn.address,
       destinationCurrency: input.tokenOut.address,
       amount: atoms.toString(),
