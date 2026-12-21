@@ -18,7 +18,6 @@ import { printBook } from "@/lib/print-bars";
 import { barSpan, pullback } from "@/lib/trade-algo";
 import { pocketAsk, sampleTradable } from "@/lib/desk-protocol";
 import { UNIVERSE } from "@/lib/universe";
-import { Link } from "@tanstack/react-router";
 import {
   ConfirmFace,
   liveShow,
@@ -119,14 +118,6 @@ function cardsFrom(text: string, names: HouseListing[]): ThreadCard[] {
   }
   if (/\bterminal\b/.test(lower)) out.push({ kind: "terminal", line: "" });
   return out;
-}
-
-function TokenLine() {
-  return (
-    <Link to="/more" hash="agent-token" className="mx-3 mb-2 block text-[12px] text-white/45">
-      The agent token is in Settings. It is not a wallet key.
-    </Link>
-  );
 }
 
 function clock(at: number): string {
@@ -626,7 +617,22 @@ export function AgentChat({
       <aside className={`${rail ? "absolute inset-y-0 left-0 z-30 flex" : "hidden"} w-[min(82%,280px)] flex-col border-r border-white/10 bg-[#090b09] shadow-2xl lg:static lg:flex lg:w-60 lg:shrink-0 lg:shadow-none`}>
         <div className="flex items-center justify-between px-3 pt-3">
           <p className="text-[13px] font-semibold">Agents</p>
-          <button type="button" onClick={newThread} className="h-8 rounded-full bg-[#d6ff4a] px-3 text-[12px] font-semibold text-black">New</button>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                const have = workers.some((row) => row.name === "Senda");
+                const n = workers.filter((row) => row.name === "Senda" || row.name.startsWith("Senda ")).length;
+                const name = have ? `Senda ${n + 1}` : "Senda";
+                onMake(name, "The desk agent. It reads the book and queues a trade. You sign.");
+                toast.success(`${name} is on this desk. It cannot sign.`);
+              }}
+              className="h-8 rounded-full bg-white/10 px-3 text-[12px] font-semibold"
+            >
+              {workers.some((row) => row.name === "Senda") ? "Another" : "Desk"}
+            </button>
+            <button type="button" onClick={newThread} className="h-8 rounded-full bg-[#d6ff4a] px-3 text-[12px] font-semibold text-black">New</button>
+          </div>
         </div>
         <ul className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
           {[{ id: "desk", name: "Desk" }, ...workers.map((row) => ({ id: row.id, name: row.name }))].map((agent) => (
@@ -677,8 +683,7 @@ export function AgentChat({
                 </li>
               ))}
             </ul>
-            <p className="px-3 pt-4 text-[11px] tracking-[0.16em] text-white/40 uppercase">Ask in the chat</p>
-            <p className="px-3 pb-4 text-[13px] leading-snug text-white/60">Say “make a sub-agent that…” and name the test. It is made here. It cannot sign.</p>
+            <p className="px-3 pb-4 text-[13px] leading-snug text-white/60">A sub-agent is made in the chat. It cannot sign.</p>
           </aside>
         </>
       ) : null}
@@ -690,76 +695,18 @@ export function AgentChat({
             <button type="button" onClick={() => setModels(true)} className="truncate text-[11px] font-semibold text-[#d6ff4a]">{modelLabel(lane)}</button>
           </div>
           <button type="button" onClick={() => { setRail(false); setCrew((open) => !open); }} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${crew ? "bg-white text-black" : "bg-white/10"}`}>Crew</button>
-          <button
-            type="button"
-            onClick={() => {
-              const have = workers.some((row) => row.name === "Senda");
-              const n = workers.filter((row) => row.name === "Senda" || row.name.startsWith("Senda ")).length;
-              const name = have ? `Senda ${n + 1}` : "Senda";
-              onMake(name, "The desk agent. It reads the book and queues a trade. You sign.");
-              toast.success(`${name} is on this desk. It cannot sign.`);
-            }}
-            className="h-8 shrink-0 rounded-full bg-white/10 px-3 text-[12px] font-semibold"
-          >
-            {workers.some((row) => row.name === "Senda") ? "Another" : "Senda"}
-          </button>
           <button type="button" onClick={() => {
             const now = Date.now();
             setMsgs((rows) => [...rows, { id: `${now}-term`, role: "agent", text: "", at: now, model: "desk", card: { kind: "terminal", line: "" } }]);
           }} className="h-8 shrink-0 rounded-full bg-white/10 px-3 text-[12px] font-semibold text-white/80">Tools</button>
         </header>
-        <TokenLine />
         <ModelSheet open={models} onClose={() => setModels(false)} />
-        <div className="flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2">
-          {bench.map(([name, desk, line]) => (
-            <button key={name} type="button" onClick={() => onOpenDesk(desk)} className="shrink-0 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 text-left">
-              <span className="block text-[13px] font-semibold">{name}</span>
-              <span className="block max-w-40 truncate text-[11px] text-white/40">{line}</span>
-            </button>
-          ))}
-          {workers.map((row) => (
-            <button key={row.id} type="button" onClick={() => onOpenAgent(row.id)} className="shrink-0 rounded-2xl border border-white/10 px-3 py-2 text-left">
-              <span className="block text-[13px] font-semibold">{row.name}</span>
-              <span className="block text-[11px] text-white/40">Yours</span>
-            </button>
-          ))}
-        </div>
         {seat === "build" ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <LaunchSeat />
           </div>
         ) : null}
         <div className={seat === "send" ? "min-h-0 flex-1 overflow-y-auto px-4 py-3" : "hidden"}>
-          {!msgs.some((row) => row.card) ? (
-            <div className="mx-auto flex max-w-md flex-col gap-3 pb-4">
-              {liveShow(names) ? <ShowFace card={liveShow(names)!} /> : null}
-              {liveTrade(names) ? (
-                <TradeFace
-                  card={liveTrade(names)!}
-                  busy={busy}
-                  onSign={onSign}
-                  onConfirm={(card) => setMsgs((rows) => [...rows, { id: `${Date.now()}-ok`, role: "agent", text: "", at: Date.now(), card }])}
-                />
-              ) : null}
-              <RiskFace
-                card={{ kind: "risk", equity: 0, riskPct: 0, stopPct: 0 }}
-                onTrade={(usd) => {
-                  const trade = liveTrade(names, undefined, "buy", usd);
-                  if (!trade) return;
-                  setMsgs((rows) => [...rows, { id: `${Date.now()}-risk-trade`, role: "agent", text: "", at: Date.now(), card: trade }]);
-                }}
-              />
-              <NoticeFace card={{ kind: "notice", title: "", body: "" }} />
-              <TripFace card={{ kind: "trip", where: "", when: "", note: "" }} />
-              <PayFace
-                card={{ kind: "pay", to: "", usd: 0 }}
-                busy={busy}
-                onSign={onSign}
-                onConfirm={(card) => setMsgs((rows) => [...rows, { id: `${Date.now()}-ok`, role: "agent", text: "", at: Date.now(), card }])}
-              />
-              <TerminalFace card={{ kind: "terminal", line: "" }} names={names} owner={owner} envelopeId={withAgent !== "desk" ? withAgent : null} />
-            </div>
-          ) : null}
           <div className="flex flex-col gap-1.5">
             {msgs.map((msg, i) => {
               const showTime = i === 0 || msgs[i - 1].at < msg.at - 5 * 60 * 1000;
@@ -876,9 +823,6 @@ export function AgentChat({
             >
               Auto
             </button>
-            <p className="min-w-0 truncate text-[11px] text-white/40">
-              {mode === "research" ? "Type 1 for 1% risk. You do not have to say the name." : auto ? "Auto research posts a new idea on Desk." : "Ask here. You still sign."}
-            </p>
           </div>
           <form
             className="flex items-end gap-2 px-2 py-2"
@@ -922,21 +866,6 @@ export function AgentChat({
           </form>
         </div>
       </div>
-      <aside className="hidden w-72 shrink-0 flex-col gap-2 overflow-y-auto border-l border-white/10 p-3 xl:flex">
-        <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Boxes</p>
-        {bench.map(([name, desk, line]) => (
-          <button key={name} type="button" onClick={() => onOpenDesk(desk)} className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-3 text-left">
-            <span className="block text-sm font-semibold">{name}</span>
-            <span className="mt-1 block text-[12px] leading-snug text-white/45">{line}</span>
-          </button>
-        ))}
-        {workers.map((row) => (
-          <button key={row.id} type="button" onClick={() => onOpenAgent(row.id)} className="rounded-2xl border border-white/10 px-3 py-3 text-left">
-            <span className="block text-sm font-semibold">{row.name}</span>
-            <span className="mt-1 block text-[12px] text-white/45">Your agent</span>
-          </button>
-        ))}
-      </aside>
     </div>
   );
 }

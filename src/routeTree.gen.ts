@@ -12,15 +12,18 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as AgentsRouteImport } from './routes/agents'
+import { Route as BackpackRouteImport } from './routes/backpack'
 import { Route as BearRouteImport } from './routes/bear'
 import { Route as BooksRouteImport } from './routes/books'
 import { Route as BridgeRouteImport } from './routes/bridge'
 import { Route as CageRouteImport } from './routes/cage'
 import { Route as CardsRouteImport } from './routes/cards'
+import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as ClearingRouteImport } from './routes/clearing'
 import { Route as ContractsRouteImport } from './routes/contracts'
 import { Route as CoverRouteImport } from './routes/cover'
+import { Route as DevnetRouteImport } from './routes/devnet'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as EquitiesRouteImport } from './routes/equities'
 import { Route as EsimRouteImport } from './routes/esim'
@@ -44,6 +47,7 @@ import { Route as MetamaskRouteImport } from './routes/metamask'
 import { Route as MoreRouteImport } from './routes/more'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as NotesRouteImport } from './routes/notes'
+import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as PassportRouteImport } from './routes/passport'
 import { Route as PayRouteImport } from './routes/pay'
 import { Route as PaymentsRouteImport } from './routes/payments'
@@ -69,6 +73,7 @@ import { Route as WireRouteImport } from './routes/wire'
 import { Route as WorkRouteImport } from './routes/work'
 import { Route as WorldRouteImport } from './routes/world'
 import { Route as XstocksRouteImport } from './routes/xstocks'
+import { Route as ZcashRouteImport } from './routes/zcash'
 import { Route as AgentsIndexRouteImport } from './routes/agents/index'
 import { Route as AgentsBuildRouteImport } from './routes/agents/build'
 import { Route as AgentsGenesisRouteImport } from './routes/agents/genesis'
@@ -76,6 +81,7 @@ import { Route as AgentsGrantsRouteImport } from './routes/agents/grants'
 import { Route as AgentsIntelligenceRouteImport } from './routes/agents/intelligence'
 import { Route as AgentsMeterRouteImport } from './routes/agents/meter'
 import { Route as ApiAgentRouteImport } from './routes/api/agent'
+import { Route as ApiBitsoWebhookRouteImport } from './routes/api/bitso-webhook'
 import { Route as ApiChainRouteImport } from './routes/api/chain'
 import { Route as ApiCheckoutStatusRouteImport } from './routes/api/checkout-status'
 import { Route as ApiCreateCheckoutSessionRouteImport } from './routes/api/create-checkout-session'
@@ -90,6 +96,8 @@ import { Route as ApiRailsRouteImport } from './routes/api/rails'
 import { Route as ApiRampsRouteImport } from './routes/api/ramps'
 import { Route as ApiRpcRouteImport } from './routes/api/rpc'
 import { Route as ApiSendaRouteImport } from './routes/api/senda'
+import { Route as ApiSendascanRouteImport } from './routes/api/sendascan'
+import { Route as ApiServicesRouteImport } from './routes/api/services'
 import { Route as ApiTvRouteImport } from './routes/api/tv'
 import { Route as BooksIndexRouteImport } from './routes/books/index'
 import { Route as BooksFeesRouteImport } from './routes/books/fees'
@@ -137,11 +145,13 @@ import { Route as InvestProtectRouteImport } from './routes/invest/protect'
 import { Route as InvestRadarRouteImport } from './routes/invest/radar'
 import { Route as InvestRailsRouteImport } from './routes/invest/rails'
 import { Route as InvestRoutesRouteImport } from './routes/invest/routes'
+import { Route as InvestSafetyRouteImport } from './routes/invest/safety'
 import { Route as InvestWorldRouteImport } from './routes/invest/world'
 import { Route as MakeIndexRouteImport } from './routes/make/index'
 import { Route as MakeContractsRouteImport } from './routes/make/contracts'
 import { Route as MakeLaunchRouteImport } from './routes/make/launch'
 import { Route as MakePostRouteImport } from './routes/make/post'
+import { Route as PayIntentRouteImport } from './routes/pay/intent'
 import { Route as PaymentsIndexRouteImport } from './routes/payments/index'
 import { Route as PaymentsAcceptRouteImport } from './routes/payments/accept'
 import { Route as PaymentsActivityRouteImport } from './routes/payments/activity'
@@ -159,6 +169,7 @@ import { Route as PaymentsPocketsRouteImport } from './routes/payments/pockets'
 import { Route as PaymentsRailsRouteImport } from './routes/payments/rails'
 import { Route as PaymentsRequestRouteImport } from './routes/payments/request'
 import { Route as PaymentsShopRouteImport } from './routes/payments/shop'
+import { Route as PaymentsSlipRouteImport } from './routes/payments/slip'
 import { Route as PaymentsSpaceRouteImport } from './routes/payments/space'
 import { Route as PaymentsUsdcRouteImport } from './routes/payments/usdc'
 import { Route as PaymentsZelleRouteImport } from './routes/payments/zelle'
@@ -172,6 +183,9 @@ import { Route as PreTicketRouteImport } from './routes/pre/ticket'
 import { Route as SIdRouteImport } from './routes/s/$id'
 import { Route as SocialIndexRouteImport } from './routes/social/index'
 import { Route as SocialGameRouteImport } from './routes/social/$game'
+import { Route as SocialContingencyRouteImport } from './routes/social/contingency'
+import { Route as SocialEventsRouteImport } from './routes/social/events'
+import { Route as SocialEventsV3RouteImport } from './routes/social/events-v3'
 import { Route as SolanaIndexRouteImport } from './routes/solana/index'
 import { Route as SolanaEdgesRouteImport } from './routes/solana/edges'
 import { Route as SolanaLaunchRouteImport } from './routes/solana/launch'
@@ -202,6 +216,8 @@ import { Route as WorldIndexRouteImport } from './routes/world/index'
 import { Route as WorldPlaceRouteImport } from './routes/world/$place'
 import { Route as ApiActionsSplatRouteImport } from './routes/api/actions/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiMoneyWebhookRouteImport } from './routes/api/money/webhook'
+import { Route as ApiTradingTrustedContextRouteImport } from './routes/api/trading/trusted-context'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as InvestNameSymbolRouteImport } from './routes/invest/name/$symbol'
 import { Route as WorkSIdRouteImport } from './routes/work/s/$id'
@@ -219,6 +235,11 @@ const AccountsRoute = AccountsRouteImport.update({
 const AgentsRoute = AgentsRouteImport.update({
   id: '/agents',
   path: '/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BackpackRoute = BackpackRouteImport.update({
+  id: '/backpack',
+  path: '/backpack',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BearRoute = BearRouteImport.update({
@@ -246,6 +267,11 @@ const CardsRoute = CardsRouteImport.update({
   path: '/cards',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ChangelogRoute = ChangelogRouteImport.update({
+  id: '/changelog',
+  path: '/changelog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
@@ -264,6 +290,11 @@ const ContractsRoute = ContractsRouteImport.update({
 const CoverRoute = CoverRouteImport.update({
   id: '/cover',
   path: '/cover',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevnetRoute = DevnetRouteImport.update({
+  id: '/devnet',
+  path: '/devnet',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsRoute = DocsRouteImport.update({
@@ -379,6 +410,11 @@ const NewsRoute = NewsRouteImport.update({
 const NotesRoute = NotesRouteImport.update({
   id: '/notes',
   path: '/notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrdersRoute = OrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PassportRoute = PassportRouteImport.update({
@@ -506,6 +542,11 @@ const XstocksRoute = XstocksRouteImport.update({
   path: '/xstocks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ZcashRoute = ZcashRouteImport.update({
+  id: '/zcash',
+  path: '/zcash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentsIndexRoute = AgentsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -539,6 +580,11 @@ const AgentsMeterRoute = AgentsMeterRouteImport.update({
 const ApiAgentRoute = ApiAgentRouteImport.update({
   id: '/api/agent',
   path: '/api/agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBitsoWebhookRoute = ApiBitsoWebhookRouteImport.update({
+  id: '/api/bitso-webhook',
+  path: '/api/bitso-webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChainRoute = ApiChainRouteImport.update({
@@ -610,6 +656,16 @@ const ApiRpcRoute = ApiRpcRouteImport.update({
 const ApiSendaRoute = ApiSendaRouteImport.update({
   id: '/api/senda',
   path: '/api/senda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSendascanRoute = ApiSendascanRouteImport.update({
+  id: '/api/sendascan',
+  path: '/api/sendascan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiServicesRoute = ApiServicesRouteImport.update({
+  id: '/api/services',
+  path: '/api/services',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTvRoute = ApiTvRouteImport.update({
@@ -847,6 +903,11 @@ const InvestRoutesRoute = InvestRoutesRouteImport.update({
   path: '/routes',
   getParentRoute: () => InvestRoute,
 } as any)
+const InvestSafetyRoute = InvestSafetyRouteImport.update({
+  id: '/safety',
+  path: '/safety',
+  getParentRoute: () => InvestRoute,
+} as any)
 const InvestWorldRoute = InvestWorldRouteImport.update({
   id: '/world',
   path: '/world',
@@ -871,6 +932,11 @@ const MakePostRoute = MakePostRouteImport.update({
   id: '/post',
   path: '/post',
   getParentRoute: () => MakeRoute,
+} as any)
+const PayIntentRoute = PayIntentRouteImport.update({
+  id: '/intent',
+  path: '/intent',
+  getParentRoute: () => PayRoute,
 } as any)
 const PaymentsIndexRoute = PaymentsIndexRouteImport.update({
   id: '/',
@@ -957,6 +1023,11 @@ const PaymentsShopRoute = PaymentsShopRouteImport.update({
   path: '/shop',
   getParentRoute: () => PaymentsRoute,
 } as any)
+const PaymentsSlipRoute = PaymentsSlipRouteImport.update({
+  id: '/slip',
+  path: '/slip',
+  getParentRoute: () => PaymentsRoute,
+} as any)
 const PaymentsSpaceRoute = PaymentsSpaceRouteImport.update({
   id: '/space',
   path: '/space',
@@ -1020,6 +1091,21 @@ const SocialIndexRoute = SocialIndexRouteImport.update({
 const SocialGameRoute = SocialGameRouteImport.update({
   id: '/$game',
   path: '/$game',
+  getParentRoute: () => SocialRoute,
+} as any)
+const SocialContingencyRoute = SocialContingencyRouteImport.update({
+  id: '/contingency',
+  path: '/contingency',
+  getParentRoute: () => SocialRoute,
+} as any)
+const SocialEventsRoute = SocialEventsRouteImport.update({
+  id: '/events',
+  path: '/events',
+  getParentRoute: () => SocialRoute,
+} as any)
+const SocialEventsV3Route = SocialEventsV3RouteImport.update({
+  id: '/events-v3',
+  path: '/events-v3',
   getParentRoute: () => SocialRoute,
 } as any)
 const SolanaIndexRoute = SolanaIndexRouteImport.update({
@@ -1172,6 +1258,17 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMoneyWebhookRoute = ApiMoneyWebhookRouteImport.update({
+  id: '/api/money/webhook',
+  path: '/api/money/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTradingTrustedContextRoute =
+  ApiTradingTrustedContextRouteImport.update({
+    id: '/api/trading/trusted-context',
+    path: '/api/trading/trusted-context',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
   path: '/api/v1/$',
@@ -1192,15 +1289,18 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
   '/agents': typeof AgentsRouteWithChildren
+  '/backpack': typeof BackpackRoute
   '/bear': typeof BearRoute
   '/books': typeof BooksRouteWithChildren
   '/bridge': typeof BridgeRoute
   '/cage': typeof CageRoute
   '/cards': typeof CardsRouteWithChildren
+  '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/clearing': typeof ClearingRoute
   '/contracts': typeof ContractsRoute
   '/cover': typeof CoverRouteWithChildren
+  '/devnet': typeof DevnetRoute
   '/docs': typeof DocsRouteWithChildren
   '/equities': typeof EquitiesRouteWithChildren
   '/esim': typeof EsimRoute
@@ -1224,8 +1324,9 @@ export interface FileRoutesByFullPath {
   '/more': typeof MoreRoute
   '/news': typeof NewsRoute
   '/notes': typeof NotesRoute
+  '/orders': typeof OrdersRoute
   '/passport': typeof PassportRoute
-  '/pay': typeof PayRoute
+  '/pay': typeof PayRouteWithChildren
   '/payments': typeof PaymentsRouteWithChildren
   '/phantom': typeof PhantomRoute
   '/pools': typeof PoolsRoute
@@ -1249,12 +1350,14 @@ export interface FileRoutesByFullPath {
   '/work': typeof WorkRouteWithChildren
   '/world': typeof WorldRouteWithChildren
   '/xstocks': typeof XstocksRoute
+  '/zcash': typeof ZcashRoute
   '/agents/build': typeof AgentsBuildRoute
   '/agents/genesis': typeof AgentsGenesisRoute
   '/agents/grants': typeof AgentsGrantsRoute
   '/agents/intelligence': typeof AgentsIntelligenceRoute
   '/agents/meter': typeof AgentsMeterRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/bitso-webhook': typeof ApiBitsoWebhookRoute
   '/api/chain': typeof ApiChainRoute
   '/api/checkout-status': typeof ApiCheckoutStatusRoute
   '/api/create-checkout-session': typeof ApiCreateCheckoutSessionRoute
@@ -1269,6 +1372,8 @@ export interface FileRoutesByFullPath {
   '/api/ramps': typeof ApiRampsRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
+  '/api/sendascan': typeof ApiSendascanRoute
+  '/api/services': typeof ApiServicesRoute
   '/api/tv': typeof ApiTvRoute
   '/books/fees': typeof BooksFeesRoute
   '/books/tokens': typeof BooksTokensRoute
@@ -1310,10 +1415,12 @@ export interface FileRoutesByFullPath {
   '/invest/radar': typeof InvestRadarRoute
   '/invest/rails': typeof InvestRailsRoute
   '/invest/routes': typeof InvestRoutesRoute
+  '/invest/safety': typeof InvestSafetyRoute
   '/invest/world': typeof InvestWorldRoute
   '/make/contracts': typeof MakeContractsRoute
   '/make/launch': typeof MakeLaunchRoute
   '/make/post': typeof MakePostRoute
+  '/pay/intent': typeof PayIntentRoute
   '/payments/accept': typeof PaymentsAcceptRoute
   '/payments/activity': typeof PaymentsActivityRoute
   '/payments/add': typeof PaymentsAddRoute
@@ -1330,6 +1437,7 @@ export interface FileRoutesByFullPath {
   '/payments/rails': typeof PaymentsRailsRoute
   '/payments/request': typeof PaymentsRequestRoute
   '/payments/shop': typeof PaymentsShopRoute
+  '/payments/slip': typeof PaymentsSlipRoute
   '/payments/space': typeof PaymentsSpaceRoute
   '/payments/usdc': typeof PaymentsUsdcRoute
   '/payments/zelle': typeof PaymentsZelleRoute
@@ -1341,6 +1449,9 @@ export interface FileRoutesByFullPath {
   '/pre/ticket': typeof PreTicketRoute
   '/s/$id': typeof SIdRoute
   '/social/$game': typeof SocialGameRoute
+  '/social/contingency': typeof SocialContingencyRoute
+  '/social/events': typeof SocialEventsRoute
+  '/social/events-v3': typeof SocialEventsV3Route
   '/solana/edges': typeof SolanaEdgesRoute
   '/solana/launch': typeof SolanaLaunchRoute
   '/solana/pre8': typeof SolanaPre8Route
@@ -1382,6 +1493,8 @@ export interface FileRoutesByFullPath {
   '/world/': typeof WorldIndexRoute
   '/api/actions/$': typeof ApiActionsSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/money/webhook': typeof ApiMoneyWebhookRoute
+  '/api/trading/trusted-context': typeof ApiTradingTrustedContextRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/invest/name/$symbol': typeof InvestNameSymbolRoute
   '/work/s/$id': typeof WorkSIdRoute
@@ -1389,12 +1502,15 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/backpack': typeof BackpackRoute
   '/bear': typeof BearRoute
   '/bridge': typeof BridgeRoute
   '/cage': typeof CageRoute
+  '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/clearing': typeof ClearingRoute
   '/contracts': typeof ContractsRoute
+  '/devnet': typeof DevnetRoute
   '/esim': typeof EsimRoute
   '/feedback': typeof FeedbackRoute
   '/finance': typeof FinanceRoute
@@ -1414,8 +1530,9 @@ export interface FileRoutesByTo {
   '/more': typeof MoreRoute
   '/news': typeof NewsRoute
   '/notes': typeof NotesRoute
+  '/orders': typeof OrdersRoute
   '/passport': typeof PassportRoute
-  '/pay': typeof PayRoute
+  '/pay': typeof PayRouteWithChildren
   '/phantom': typeof PhantomRoute
   '/pools': typeof PoolsRoute
   '/private': typeof PrivateRoute
@@ -1430,12 +1547,14 @@ export interface FileRoutesByTo {
   '/tv': typeof TvRoute
   '/wire': typeof WireRoute
   '/xstocks': typeof XstocksRoute
+  '/zcash': typeof ZcashRoute
   '/agents/build': typeof AgentsBuildRoute
   '/agents/genesis': typeof AgentsGenesisRoute
   '/agents/grants': typeof AgentsGrantsRoute
   '/agents/intelligence': typeof AgentsIntelligenceRoute
   '/agents/meter': typeof AgentsMeterRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/bitso-webhook': typeof ApiBitsoWebhookRoute
   '/api/chain': typeof ApiChainRoute
   '/api/checkout-status': typeof ApiCheckoutStatusRoute
   '/api/create-checkout-session': typeof ApiCreateCheckoutSessionRoute
@@ -1450,6 +1569,8 @@ export interface FileRoutesByTo {
   '/api/ramps': typeof ApiRampsRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
+  '/api/sendascan': typeof ApiSendascanRoute
+  '/api/services': typeof ApiServicesRoute
   '/api/tv': typeof ApiTvRoute
   '/books/fees': typeof BooksFeesRoute
   '/books/tokens': typeof BooksTokensRoute
@@ -1491,10 +1612,12 @@ export interface FileRoutesByTo {
   '/invest/radar': typeof InvestRadarRoute
   '/invest/rails': typeof InvestRailsRoute
   '/invest/routes': typeof InvestRoutesRoute
+  '/invest/safety': typeof InvestSafetyRoute
   '/invest/world': typeof InvestWorldRoute
   '/make/contracts': typeof MakeContractsRoute
   '/make/launch': typeof MakeLaunchRoute
   '/make/post': typeof MakePostRoute
+  '/pay/intent': typeof PayIntentRoute
   '/payments/accept': typeof PaymentsAcceptRoute
   '/payments/activity': typeof PaymentsActivityRoute
   '/payments/add': typeof PaymentsAddRoute
@@ -1511,6 +1634,7 @@ export interface FileRoutesByTo {
   '/payments/rails': typeof PaymentsRailsRoute
   '/payments/request': typeof PaymentsRequestRoute
   '/payments/shop': typeof PaymentsShopRoute
+  '/payments/slip': typeof PaymentsSlipRoute
   '/payments/space': typeof PaymentsSpaceRoute
   '/payments/usdc': typeof PaymentsUsdcRoute
   '/payments/zelle': typeof PaymentsZelleRoute
@@ -1522,6 +1646,9 @@ export interface FileRoutesByTo {
   '/pre/ticket': typeof PreTicketRoute
   '/s/$id': typeof SIdRoute
   '/social/$game': typeof SocialGameRoute
+  '/social/contingency': typeof SocialContingencyRoute
+  '/social/events': typeof SocialEventsRoute
+  '/social/events-v3': typeof SocialEventsV3Route
   '/solana/edges': typeof SolanaEdgesRoute
   '/solana/launch': typeof SolanaLaunchRoute
   '/solana/pre8': typeof SolanaPre8Route
@@ -1563,6 +1690,8 @@ export interface FileRoutesByTo {
   '/world': typeof WorldIndexRoute
   '/api/actions/$': typeof ApiActionsSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/money/webhook': typeof ApiMoneyWebhookRoute
+  '/api/trading/trusted-context': typeof ApiTradingTrustedContextRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/invest/name/$symbol': typeof InvestNameSymbolRoute
   '/work/s/$id': typeof WorkSIdRoute
@@ -1572,15 +1701,18 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
   '/agents': typeof AgentsRouteWithChildren
+  '/backpack': typeof BackpackRoute
   '/bear': typeof BearRoute
   '/books': typeof BooksRouteWithChildren
   '/bridge': typeof BridgeRoute
   '/cage': typeof CageRoute
   '/cards': typeof CardsRouteWithChildren
+  '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/clearing': typeof ClearingRoute
   '/contracts': typeof ContractsRoute
   '/cover': typeof CoverRouteWithChildren
+  '/devnet': typeof DevnetRoute
   '/docs': typeof DocsRouteWithChildren
   '/equities': typeof EquitiesRouteWithChildren
   '/esim': typeof EsimRoute
@@ -1604,8 +1736,9 @@ export interface FileRoutesById {
   '/more': typeof MoreRoute
   '/news': typeof NewsRoute
   '/notes': typeof NotesRoute
+  '/orders': typeof OrdersRoute
   '/passport': typeof PassportRoute
-  '/pay': typeof PayRoute
+  '/pay': typeof PayRouteWithChildren
   '/payments': typeof PaymentsRouteWithChildren
   '/phantom': typeof PhantomRoute
   '/pools': typeof PoolsRoute
@@ -1629,12 +1762,14 @@ export interface FileRoutesById {
   '/work': typeof WorkRouteWithChildren
   '/world': typeof WorldRouteWithChildren
   '/xstocks': typeof XstocksRoute
+  '/zcash': typeof ZcashRoute
   '/agents/build': typeof AgentsBuildRoute
   '/agents/genesis': typeof AgentsGenesisRoute
   '/agents/grants': typeof AgentsGrantsRoute
   '/agents/intelligence': typeof AgentsIntelligenceRoute
   '/agents/meter': typeof AgentsMeterRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/bitso-webhook': typeof ApiBitsoWebhookRoute
   '/api/chain': typeof ApiChainRoute
   '/api/checkout-status': typeof ApiCheckoutStatusRoute
   '/api/create-checkout-session': typeof ApiCreateCheckoutSessionRoute
@@ -1649,6 +1784,8 @@ export interface FileRoutesById {
   '/api/ramps': typeof ApiRampsRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
+  '/api/sendascan': typeof ApiSendascanRoute
+  '/api/services': typeof ApiServicesRoute
   '/api/tv': typeof ApiTvRoute
   '/books/fees': typeof BooksFeesRoute
   '/books/tokens': typeof BooksTokensRoute
@@ -1690,10 +1827,12 @@ export interface FileRoutesById {
   '/invest/radar': typeof InvestRadarRoute
   '/invest/rails': typeof InvestRailsRoute
   '/invest/routes': typeof InvestRoutesRoute
+  '/invest/safety': typeof InvestSafetyRoute
   '/invest/world': typeof InvestWorldRoute
   '/make/contracts': typeof MakeContractsRoute
   '/make/launch': typeof MakeLaunchRoute
   '/make/post': typeof MakePostRoute
+  '/pay/intent': typeof PayIntentRoute
   '/payments/accept': typeof PaymentsAcceptRoute
   '/payments/activity': typeof PaymentsActivityRoute
   '/payments/add': typeof PaymentsAddRoute
@@ -1710,6 +1849,7 @@ export interface FileRoutesById {
   '/payments/rails': typeof PaymentsRailsRoute
   '/payments/request': typeof PaymentsRequestRoute
   '/payments/shop': typeof PaymentsShopRoute
+  '/payments/slip': typeof PaymentsSlipRoute
   '/payments/space': typeof PaymentsSpaceRoute
   '/payments/usdc': typeof PaymentsUsdcRoute
   '/payments/zelle': typeof PaymentsZelleRoute
@@ -1721,6 +1861,9 @@ export interface FileRoutesById {
   '/pre/ticket': typeof PreTicketRoute
   '/s/$id': typeof SIdRoute
   '/social/$game': typeof SocialGameRoute
+  '/social/contingency': typeof SocialContingencyRoute
+  '/social/events': typeof SocialEventsRoute
+  '/social/events-v3': typeof SocialEventsV3Route
   '/solana/edges': typeof SolanaEdgesRoute
   '/solana/launch': typeof SolanaLaunchRoute
   '/solana/pre8': typeof SolanaPre8Route
@@ -1762,6 +1905,8 @@ export interface FileRoutesById {
   '/world/': typeof WorldIndexRoute
   '/api/actions/$': typeof ApiActionsSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/money/webhook': typeof ApiMoneyWebhookRoute
+  '/api/trading/trusted-context': typeof ApiTradingTrustedContextRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/invest/name/$symbol': typeof InvestNameSymbolRoute
   '/work/s/$id': typeof WorkSIdRoute
@@ -1772,15 +1917,18 @@ export interface FileRouteTypes {
     | '/'
     | '/accounts'
     | '/agents'
+    | '/backpack'
     | '/bear'
     | '/books'
     | '/bridge'
     | '/cage'
     | '/cards'
+    | '/changelog'
     | '/chat'
     | '/clearing'
     | '/contracts'
     | '/cover'
+    | '/devnet'
     | '/docs'
     | '/equities'
     | '/esim'
@@ -1804,6 +1952,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/news'
     | '/notes'
+    | '/orders'
     | '/passport'
     | '/pay'
     | '/payments'
@@ -1829,12 +1978,14 @@ export interface FileRouteTypes {
     | '/work'
     | '/world'
     | '/xstocks'
+    | '/zcash'
     | '/agents/build'
     | '/agents/genesis'
     | '/agents/grants'
     | '/agents/intelligence'
     | '/agents/meter'
     | '/api/agent'
+    | '/api/bitso-webhook'
     | '/api/chain'
     | '/api/checkout-status'
     | '/api/create-checkout-session'
@@ -1849,6 +2000,8 @@ export interface FileRouteTypes {
     | '/api/ramps'
     | '/api/rpc'
     | '/api/senda'
+    | '/api/sendascan'
+    | '/api/services'
     | '/api/tv'
     | '/books/fees'
     | '/books/tokens'
@@ -1890,10 +2043,12 @@ export interface FileRouteTypes {
     | '/invest/radar'
     | '/invest/rails'
     | '/invest/routes'
+    | '/invest/safety'
     | '/invest/world'
     | '/make/contracts'
     | '/make/launch'
     | '/make/post'
+    | '/pay/intent'
     | '/payments/accept'
     | '/payments/activity'
     | '/payments/add'
@@ -1910,6 +2065,7 @@ export interface FileRouteTypes {
     | '/payments/rails'
     | '/payments/request'
     | '/payments/shop'
+    | '/payments/slip'
     | '/payments/space'
     | '/payments/usdc'
     | '/payments/zelle'
@@ -1921,6 +2077,9 @@ export interface FileRouteTypes {
     | '/pre/ticket'
     | '/s/$id'
     | '/social/$game'
+    | '/social/contingency'
+    | '/social/events'
+    | '/social/events-v3'
     | '/solana/edges'
     | '/solana/launch'
     | '/solana/pre8'
@@ -1962,6 +2121,8 @@ export interface FileRouteTypes {
     | '/world/'
     | '/api/actions/$'
     | '/api/auth/$'
+    | '/api/money/webhook'
+    | '/api/trading/trusted-context'
     | '/api/v1/$'
     | '/invest/name/$symbol'
     | '/work/s/$id'
@@ -1969,12 +2130,15 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/accounts'
+    | '/backpack'
     | '/bear'
     | '/bridge'
     | '/cage'
+    | '/changelog'
     | '/chat'
     | '/clearing'
     | '/contracts'
+    | '/devnet'
     | '/esim'
     | '/feedback'
     | '/finance'
@@ -1994,6 +2158,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/news'
     | '/notes'
+    | '/orders'
     | '/passport'
     | '/pay'
     | '/phantom'
@@ -2010,12 +2175,14 @@ export interface FileRouteTypes {
     | '/tv'
     | '/wire'
     | '/xstocks'
+    | '/zcash'
     | '/agents/build'
     | '/agents/genesis'
     | '/agents/grants'
     | '/agents/intelligence'
     | '/agents/meter'
     | '/api/agent'
+    | '/api/bitso-webhook'
     | '/api/chain'
     | '/api/checkout-status'
     | '/api/create-checkout-session'
@@ -2030,6 +2197,8 @@ export interface FileRouteTypes {
     | '/api/ramps'
     | '/api/rpc'
     | '/api/senda'
+    | '/api/sendascan'
+    | '/api/services'
     | '/api/tv'
     | '/books/fees'
     | '/books/tokens'
@@ -2071,10 +2240,12 @@ export interface FileRouteTypes {
     | '/invest/radar'
     | '/invest/rails'
     | '/invest/routes'
+    | '/invest/safety'
     | '/invest/world'
     | '/make/contracts'
     | '/make/launch'
     | '/make/post'
+    | '/pay/intent'
     | '/payments/accept'
     | '/payments/activity'
     | '/payments/add'
@@ -2091,6 +2262,7 @@ export interface FileRouteTypes {
     | '/payments/rails'
     | '/payments/request'
     | '/payments/shop'
+    | '/payments/slip'
     | '/payments/space'
     | '/payments/usdc'
     | '/payments/zelle'
@@ -2102,6 +2274,9 @@ export interface FileRouteTypes {
     | '/pre/ticket'
     | '/s/$id'
     | '/social/$game'
+    | '/social/contingency'
+    | '/social/events'
+    | '/social/events-v3'
     | '/solana/edges'
     | '/solana/launch'
     | '/solana/pre8'
@@ -2143,6 +2318,8 @@ export interface FileRouteTypes {
     | '/world'
     | '/api/actions/$'
     | '/api/auth/$'
+    | '/api/money/webhook'
+    | '/api/trading/trusted-context'
     | '/api/v1/$'
     | '/invest/name/$symbol'
     | '/work/s/$id'
@@ -2151,15 +2328,18 @@ export interface FileRouteTypes {
     | '/'
     | '/accounts'
     | '/agents'
+    | '/backpack'
     | '/bear'
     | '/books'
     | '/bridge'
     | '/cage'
     | '/cards'
+    | '/changelog'
     | '/chat'
     | '/clearing'
     | '/contracts'
     | '/cover'
+    | '/devnet'
     | '/docs'
     | '/equities'
     | '/esim'
@@ -2183,6 +2363,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/news'
     | '/notes'
+    | '/orders'
     | '/passport'
     | '/pay'
     | '/payments'
@@ -2208,12 +2389,14 @@ export interface FileRouteTypes {
     | '/work'
     | '/world'
     | '/xstocks'
+    | '/zcash'
     | '/agents/build'
     | '/agents/genesis'
     | '/agents/grants'
     | '/agents/intelligence'
     | '/agents/meter'
     | '/api/agent'
+    | '/api/bitso-webhook'
     | '/api/chain'
     | '/api/checkout-status'
     | '/api/create-checkout-session'
@@ -2228,6 +2411,8 @@ export interface FileRouteTypes {
     | '/api/ramps'
     | '/api/rpc'
     | '/api/senda'
+    | '/api/sendascan'
+    | '/api/services'
     | '/api/tv'
     | '/books/fees'
     | '/books/tokens'
@@ -2269,10 +2454,12 @@ export interface FileRouteTypes {
     | '/invest/radar'
     | '/invest/rails'
     | '/invest/routes'
+    | '/invest/safety'
     | '/invest/world'
     | '/make/contracts'
     | '/make/launch'
     | '/make/post'
+    | '/pay/intent'
     | '/payments/accept'
     | '/payments/activity'
     | '/payments/add'
@@ -2289,6 +2476,7 @@ export interface FileRouteTypes {
     | '/payments/rails'
     | '/payments/request'
     | '/payments/shop'
+    | '/payments/slip'
     | '/payments/space'
     | '/payments/usdc'
     | '/payments/zelle'
@@ -2300,6 +2488,9 @@ export interface FileRouteTypes {
     | '/pre/ticket'
     | '/s/$id'
     | '/social/$game'
+    | '/social/contingency'
+    | '/social/events'
+    | '/social/events-v3'
     | '/solana/edges'
     | '/solana/launch'
     | '/solana/pre8'
@@ -2341,6 +2532,8 @@ export interface FileRouteTypes {
     | '/world/'
     | '/api/actions/$'
     | '/api/auth/$'
+    | '/api/money/webhook'
+    | '/api/trading/trusted-context'
     | '/api/v1/$'
     | '/invest/name/$symbol'
     | '/work/s/$id'
@@ -2350,15 +2543,18 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountsRoute: typeof AccountsRoute
   AgentsRoute: typeof AgentsRouteWithChildren
+  BackpackRoute: typeof BackpackRoute
   BearRoute: typeof BearRoute
   BooksRoute: typeof BooksRouteWithChildren
   BridgeRoute: typeof BridgeRoute
   CageRoute: typeof CageRoute
   CardsRoute: typeof CardsRouteWithChildren
+  ChangelogRoute: typeof ChangelogRoute
   ChatRoute: typeof ChatRoute
   ClearingRoute: typeof ClearingRoute
   ContractsRoute: typeof ContractsRoute
   CoverRoute: typeof CoverRouteWithChildren
+  DevnetRoute: typeof DevnetRoute
   DocsRoute: typeof DocsRouteWithChildren
   EquitiesRoute: typeof EquitiesRouteWithChildren
   EsimRoute: typeof EsimRoute
@@ -2382,8 +2578,9 @@ export interface RootRouteChildren {
   MoreRoute: typeof MoreRoute
   NewsRoute: typeof NewsRoute
   NotesRoute: typeof NotesRoute
+  OrdersRoute: typeof OrdersRoute
   PassportRoute: typeof PassportRoute
-  PayRoute: typeof PayRoute
+  PayRoute: typeof PayRouteWithChildren
   PaymentsRoute: typeof PaymentsRouteWithChildren
   PhantomRoute: typeof PhantomRoute
   PoolsRoute: typeof PoolsRoute
@@ -2407,7 +2604,9 @@ export interface RootRouteChildren {
   WorkRoute: typeof WorkRouteWithChildren
   WorldRoute: typeof WorldRouteWithChildren
   XstocksRoute: typeof XstocksRoute
+  ZcashRoute: typeof ZcashRoute
   ApiAgentRoute: typeof ApiAgentRoute
+  ApiBitsoWebhookRoute: typeof ApiBitsoWebhookRoute
   ApiChainRoute: typeof ApiChainRoute
   ApiCheckoutStatusRoute: typeof ApiCheckoutStatusRoute
   ApiCreateCheckoutSessionRoute: typeof ApiCreateCheckoutSessionRoute
@@ -2422,6 +2621,8 @@ export interface RootRouteChildren {
   ApiRampsRoute: typeof ApiRampsRoute
   ApiRpcRoute: typeof ApiRpcRoute
   ApiSendaRoute: typeof ApiSendaRoute
+  ApiSendascanRoute: typeof ApiSendascanRoute
+  ApiServicesRoute: typeof ApiServicesRoute
   ApiTvRoute: typeof ApiTvRoute
   CTokenRoute: typeof CTokenRoute
   HouseIdRoute: typeof HouseIdRoute
@@ -2430,6 +2631,8 @@ export interface RootRouteChildren {
   TableIdRoute: typeof TableIdRoute
   ApiActionsSplatRoute: typeof ApiActionsSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiMoneyWebhookRoute: typeof ApiMoneyWebhookRoute
+  ApiTradingTrustedContextRoute: typeof ApiTradingTrustedContextRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
 
@@ -2454,6 +2657,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/agents'
       preLoaderRoute: typeof AgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/backpack': {
+      id: '/backpack'
+      path: '/backpack'
+      fullPath: '/backpack'
+      preLoaderRoute: typeof BackpackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/bear': {
@@ -2491,6 +2701,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CardsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/changelog': {
+      id: '/changelog'
+      path: '/changelog'
+      fullPath: '/changelog'
+      preLoaderRoute: typeof ChangelogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chat': {
       id: '/chat'
       path: '/chat'
@@ -2517,6 +2734,13 @@ declare module '@tanstack/react-router' {
       path: '/cover'
       fullPath: '/cover'
       preLoaderRoute: typeof CoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/devnet': {
+      id: '/devnet'
+      path: '/devnet'
+      fullPath: '/devnet'
+      preLoaderRoute: typeof DevnetRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs': {
@@ -2678,6 +2902,13 @@ declare module '@tanstack/react-router' {
       path: '/notes'
       fullPath: '/notes'
       preLoaderRoute: typeof NotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/orders': {
+      id: '/orders'
+      path: '/orders'
+      fullPath: '/orders'
+      preLoaderRoute: typeof OrdersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/passport': {
@@ -2855,6 +3086,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof XstocksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/zcash': {
+      id: '/zcash'
+      path: '/zcash'
+      fullPath: '/zcash'
+      preLoaderRoute: typeof ZcashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/agents/': {
       id: '/agents/'
       path: '/'
@@ -2902,6 +3140,13 @@ declare module '@tanstack/react-router' {
       path: '/api/agent'
       fullPath: '/api/agent'
       preLoaderRoute: typeof ApiAgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bitso-webhook': {
+      id: '/api/bitso-webhook'
+      path: '/api/bitso-webhook'
+      fullPath: '/api/bitso-webhook'
+      preLoaderRoute: typeof ApiBitsoWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chain': {
@@ -3000,6 +3245,20 @@ declare module '@tanstack/react-router' {
       path: '/api/senda'
       fullPath: '/api/senda'
       preLoaderRoute: typeof ApiSendaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sendascan': {
+      id: '/api/sendascan'
+      path: '/api/sendascan'
+      fullPath: '/api/sendascan'
+      preLoaderRoute: typeof ApiSendascanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/services': {
+      id: '/api/services'
+      path: '/api/services'
+      fullPath: '/api/services'
+      preLoaderRoute: typeof ApiServicesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/tv': {
@@ -3331,6 +3590,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvestRoutesRouteImport
       parentRoute: typeof InvestRoute
     }
+    '/invest/safety': {
+      id: '/invest/safety'
+      path: '/safety'
+      fullPath: '/invest/safety'
+      preLoaderRoute: typeof InvestSafetyRouteImport
+      parentRoute: typeof InvestRoute
+    }
     '/invest/world': {
       id: '/invest/world'
       path: '/world'
@@ -3365,6 +3631,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/make/post'
       preLoaderRoute: typeof MakePostRouteImport
       parentRoute: typeof MakeRoute
+    }
+    '/pay/intent': {
+      id: '/pay/intent'
+      path: '/intent'
+      fullPath: '/pay/intent'
+      preLoaderRoute: typeof PayIntentRouteImport
+      parentRoute: typeof PayRoute
     }
     '/payments/': {
       id: '/payments/'
@@ -3485,6 +3758,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PaymentsShopRouteImport
       parentRoute: typeof PaymentsRoute
     }
+    '/payments/slip': {
+      id: '/payments/slip'
+      path: '/slip'
+      fullPath: '/payments/slip'
+      preLoaderRoute: typeof PaymentsSlipRouteImport
+      parentRoute: typeof PaymentsRoute
+    }
     '/payments/space': {
       id: '/payments/space'
       path: '/space'
@@ -3574,6 +3854,27 @@ declare module '@tanstack/react-router' {
       path: '/$game'
       fullPath: '/social/$game'
       preLoaderRoute: typeof SocialGameRouteImport
+      parentRoute: typeof SocialRoute
+    }
+    '/social/contingency': {
+      id: '/social/contingency'
+      path: '/contingency'
+      fullPath: '/social/contingency'
+      preLoaderRoute: typeof SocialContingencyRouteImport
+      parentRoute: typeof SocialRoute
+    }
+    '/social/events': {
+      id: '/social/events'
+      path: '/events'
+      fullPath: '/social/events'
+      preLoaderRoute: typeof SocialEventsRouteImport
+      parentRoute: typeof SocialRoute
+    }
+    '/social/events-v3': {
+      id: '/social/events-v3'
+      path: '/events-v3'
+      fullPath: '/social/events-v3'
+      preLoaderRoute: typeof SocialEventsV3RouteImport
       parentRoute: typeof SocialRoute
     }
     '/solana/': {
@@ -3786,6 +4087,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/money/webhook': {
+      id: '/api/money/webhook'
+      path: '/api/money/webhook'
+      fullPath: '/api/money/webhook'
+      preLoaderRoute: typeof ApiMoneyWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/trading/trusted-context': {
+      id: '/api/trading/trusted-context'
+      path: '/api/trading/trusted-context'
+      fullPath: '/api/trading/trusted-context'
+      preLoaderRoute: typeof ApiTradingTrustedContextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/$': {
       id: '/api/v1/$'
       path: '/api/v1/$'
@@ -3949,6 +4264,7 @@ interface InvestRouteChildren {
   InvestRadarRoute: typeof InvestRadarRoute
   InvestRailsRoute: typeof InvestRailsRoute
   InvestRoutesRoute: typeof InvestRoutesRoute
+  InvestSafetyRoute: typeof InvestSafetyRoute
   InvestWorldRoute: typeof InvestWorldRoute
   InvestIndexRoute: typeof InvestIndexRoute
   InvestNameSymbolRoute: typeof InvestNameSymbolRoute
@@ -3966,6 +4282,7 @@ const InvestRouteChildren: InvestRouteChildren = {
   InvestRadarRoute: InvestRadarRoute,
   InvestRailsRoute: InvestRailsRoute,
   InvestRoutesRoute: InvestRoutesRoute,
+  InvestSafetyRoute: InvestSafetyRoute,
   InvestWorldRoute: InvestWorldRoute,
   InvestIndexRoute: InvestIndexRoute,
   InvestNameSymbolRoute: InvestNameSymbolRoute,
@@ -3990,6 +4307,16 @@ const MakeRouteChildren: MakeRouteChildren = {
 
 const MakeRouteWithChildren = MakeRoute._addFileChildren(MakeRouteChildren)
 
+interface PayRouteChildren {
+  PayIntentRoute: typeof PayIntentRoute
+}
+
+const PayRouteChildren: PayRouteChildren = {
+  PayIntentRoute: PayIntentRoute,
+}
+
+const PayRouteWithChildren = PayRoute._addFileChildren(PayRouteChildren)
+
 interface PaymentsRouteChildren {
   PaymentsAcceptRoute: typeof PaymentsAcceptRoute
   PaymentsActivityRoute: typeof PaymentsActivityRoute
@@ -4007,6 +4334,7 @@ interface PaymentsRouteChildren {
   PaymentsRailsRoute: typeof PaymentsRailsRoute
   PaymentsRequestRoute: typeof PaymentsRequestRoute
   PaymentsShopRoute: typeof PaymentsShopRoute
+  PaymentsSlipRoute: typeof PaymentsSlipRoute
   PaymentsSpaceRoute: typeof PaymentsSpaceRoute
   PaymentsUsdcRoute: typeof PaymentsUsdcRoute
   PaymentsZelleRoute: typeof PaymentsZelleRoute
@@ -4030,6 +4358,7 @@ const PaymentsRouteChildren: PaymentsRouteChildren = {
   PaymentsRailsRoute: PaymentsRailsRoute,
   PaymentsRequestRoute: PaymentsRequestRoute,
   PaymentsShopRoute: PaymentsShopRoute,
+  PaymentsSlipRoute: PaymentsSlipRoute,
   PaymentsSpaceRoute: PaymentsSpaceRoute,
   PaymentsUsdcRoute: PaymentsUsdcRoute,
   PaymentsZelleRoute: PaymentsZelleRoute,
@@ -4064,11 +4393,17 @@ const PreRouteWithChildren = PreRoute._addFileChildren(PreRouteChildren)
 
 interface SocialRouteChildren {
   SocialGameRoute: typeof SocialGameRoute
+  SocialContingencyRoute: typeof SocialContingencyRoute
+  SocialEventsRoute: typeof SocialEventsRoute
+  SocialEventsV3Route: typeof SocialEventsV3Route
   SocialIndexRoute: typeof SocialIndexRoute
 }
 
 const SocialRouteChildren: SocialRouteChildren = {
   SocialGameRoute: SocialGameRoute,
+  SocialContingencyRoute: SocialContingencyRoute,
+  SocialEventsRoute: SocialEventsRoute,
+  SocialEventsV3Route: SocialEventsV3Route,
   SocialIndexRoute: SocialIndexRoute,
 }
 
@@ -4184,15 +4519,18 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountsRoute: AccountsRoute,
   AgentsRoute: AgentsRouteWithChildren,
+  BackpackRoute: BackpackRoute,
   BearRoute: BearRoute,
   BooksRoute: BooksRouteWithChildren,
   BridgeRoute: BridgeRoute,
   CageRoute: CageRoute,
   CardsRoute: CardsRouteWithChildren,
+  ChangelogRoute: ChangelogRoute,
   ChatRoute: ChatRoute,
   ClearingRoute: ClearingRoute,
   ContractsRoute: ContractsRoute,
   CoverRoute: CoverRouteWithChildren,
+  DevnetRoute: DevnetRoute,
   DocsRoute: DocsRouteWithChildren,
   EquitiesRoute: EquitiesRouteWithChildren,
   EsimRoute: EsimRoute,
@@ -4216,8 +4554,9 @@ const rootRouteChildren: RootRouteChildren = {
   MoreRoute: MoreRoute,
   NewsRoute: NewsRoute,
   NotesRoute: NotesRoute,
+  OrdersRoute: OrdersRoute,
   PassportRoute: PassportRoute,
-  PayRoute: PayRoute,
+  PayRoute: PayRouteWithChildren,
   PaymentsRoute: PaymentsRouteWithChildren,
   PhantomRoute: PhantomRoute,
   PoolsRoute: PoolsRoute,
@@ -4241,7 +4580,9 @@ const rootRouteChildren: RootRouteChildren = {
   WorkRoute: WorkRouteWithChildren,
   WorldRoute: WorldRouteWithChildren,
   XstocksRoute: XstocksRoute,
+  ZcashRoute: ZcashRoute,
   ApiAgentRoute: ApiAgentRoute,
+  ApiBitsoWebhookRoute: ApiBitsoWebhookRoute,
   ApiChainRoute: ApiChainRoute,
   ApiCheckoutStatusRoute: ApiCheckoutStatusRoute,
   ApiCreateCheckoutSessionRoute: ApiCreateCheckoutSessionRoute,
@@ -4256,6 +4597,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRampsRoute: ApiRampsRoute,
   ApiRpcRoute: ApiRpcRoute,
   ApiSendaRoute: ApiSendaRoute,
+  ApiSendascanRoute: ApiSendascanRoute,
+  ApiServicesRoute: ApiServicesRoute,
   ApiTvRoute: ApiTvRoute,
   CTokenRoute: CTokenRoute,
   HouseIdRoute: HouseIdRoute,
@@ -4264,6 +4607,8 @@ const rootRouteChildren: RootRouteChildren = {
   TableIdRoute: TableIdRoute,
   ApiActionsSplatRoute: ApiActionsSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiMoneyWebhookRoute: ApiMoneyWebhookRoute,
+  ApiTradingTrustedContextRoute: ApiTradingTrustedContextRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
 }
 export const routeTree = rootRouteImport

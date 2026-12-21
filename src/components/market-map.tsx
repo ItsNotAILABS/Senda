@@ -8,7 +8,7 @@ const ORDER_KEY = "senda.market.order";
 type Door = { id: string; label: string; line: string; art: string; to: string; search?: Record<string, string> };
 
 const DOORS: Door[] = [
-  { id: "esim", label: "eSIM", line: "Travel data", art: "/markets/esim.jpg", to: "/esim" },
+  { id: "slip", label: "Slip", line: "Payslip", art: "/markets/cash.jpg", to: "/payments/slip" },
   { id: "crypto", label: "Crypto", line: "Spot", art: "/markets/crypto.jpg", to: "/invest", search: { desk: "tape" } },
   { id: "long", label: "Long / short", line: "The book", art: "/markets/long.jpg", to: "/invest", search: { desk: "hl" } },
   { id: "private", label: "Private", line: "Names", art: "/markets/private.jpg", to: "/invest", search: { desk: "hl", book: "private" } },

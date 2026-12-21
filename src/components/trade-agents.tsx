@@ -16,6 +16,7 @@ import {
 } from "@/lib/paper-book";
 import { formatPremium, formatUsd, type HouseListing } from "@/lib/sol-house";
 import { LiveAgent } from "@/components/live-agent";
+import { seatTrade } from "@/lib/agent-moe.mjs";
 import { cn } from "@/lib/utils";
 
 const RULES: { id: PaperRule; label: string; line: string }[] = [
@@ -23,13 +24,6 @@ const RULES: { id: PaperRule; label: string; line: string }[] = [
   { id: "rich", label: "Sell rich", line: "Paper sell when the print is over the mark." },
   { id: "either", label: "Either", line: "Buy the cheap print. Sell the rich one." },
 ];
-
-function hit(rule: PaperRule, premium: number | null): "buy" | "sell" | null {
-  if (premium == null) return null;
-  if ((rule === "cheap" || rule === "either") && premium <= -0.01) return "buy";
-  if ((rule === "rich" || rule === "either") && premium >= 0.01) return "sell";
-  return null;
-}
 
 export function TradeAgents({ names }: { names: HouseListing[] }) {
   const book = useMemo(() => names.filter((n) => n.last > 0), [names]);
@@ -74,24 +68,26 @@ export function TradeAgents({ names }: { names: HouseListing[] }) {
 
   useEffect(() => {
     const t = window.setInterval(() => {
-      for (const agent of listPaperAgents()) {
-        if (!agent.armed) continue;
-        if (Date.now() - agent.lastFillAt < 15 * 60 * 1000) continue;
-        const row = book.find((n) => n.symbol === agent.symbol);
-        const side = hit(agent.rule, row?.premium ?? null);
-        if (!row || !side) continue;
-        recordPaperFill({ agentId: agent.id, agent: agent.name, symbol: row.symbol, side, usd: agent.size, px: row.last });
-      }
-      setAgents(listPaperAgents());
-      setFills(listPaperFills());
+      const armed = listPaperAgents().find((row) => row.armed);
+      const name = armed?.symbol || symbol;
+      const row = book.find((n) => n.symbol === name);
+      if (!row) return;
+      setNote(seatTrade({ symbol: row.symbol, mint: row.mint, source: "price-only" }).line);
     }, 60_000);
     return () => window.clearInterval(t);
-  }, [book]);
+  }, [book, symbol]);
 
   const equity = 10_000 + fills.reduce((s, f) => s + (paperPnl(f.side, f.px, book.find((n) => n.symbol === f.symbol)?.last || 0, f.usd) || 0), 0);
+  const experts = focus ? seatTrade({ symbol: focus.symbol, mint: focus.mint, source: "price-only" }) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#05060a] text-white">
+      {experts ? (
+        <div className="border-b border-white/10 px-3 py-2">
+          <p className="font-mono text-[10px] tracking-[0.16em] text-white/35 uppercase">Experts · {experts.experts.join(" · ")}</p>
+          <p className="mt-1 text-xs leading-relaxed text-white/60">{experts.line}</p>
+        </div>
+      ) : null}
       <div className="flex gap-1 border-b border-white/10 px-3 py-2">
         <button type="button" onClick={() => setMode("live")} className={cn("h-8 rounded-full px-3 text-xs font-semibold", mode === "live" ? "bg-white text-black" : "text-white/50")}>Live $5</button>
         <button type="button" onClick={() => setMode("paper")} className={cn("h-8 rounded-full px-3 text-xs font-semibold", mode === "paper" ? "bg-white text-black" : "text-white/50")}>Paper</button>
@@ -162,7 +158,7 @@ export function TradeAgents({ names }: { names: HouseListing[] }) {
                 <button key={n} type="button" onClick={() => setSize(n)} className={cn("h-10 rounded-full font-mono text-[11px]", size === n ? "bg-accent text-accent-fg" : "bg-white/8 text-white/60")}>${n}</button>
               ))}
             </div>
-            <p className="text-[11px] leading-relaxed text-white/40">{RULES.find((r) => r.id === rule)?.line} Armed agents check the live print every minute and fill at most once each fifteen.</p>
+            <p className="text-[11px] leading-relaxed text-white/40">{RULES.find((r) => r.id === rule)?.line} A paper buy is your tap. Genesis and Utility do not fill it.</p>
             <button type="submit" className="h-11 w-full rounded-xl bg-white text-sm font-semibold text-black">Hire</button>
           </form>
           {selected ? (

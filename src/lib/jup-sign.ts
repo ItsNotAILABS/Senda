@@ -13,7 +13,7 @@ import { priorityPlan } from "@/lib/priority-pick";
 import { routeAfterJupiter } from "@/lib/sol-sign";
 import { jupAuthHeaders } from "@/lib/jup-key";
 import { raydiumSwap } from "@/lib/raydium";
-import { routerRoute, routerToast, venueSwapBody } from "@/lib/senda-router";
+import { routerRoute, routerToast, routeBand, venueSwapBody } from "@/lib/senda-router";
 import { routePro } from "@/lib/route-pro";
 import { refuseVaultAddress } from "@/lib/vault-park";
 import { requireFunds } from "@/lib/passport";
@@ -615,6 +615,70 @@ export async function ultraLand(signedTransaction: string, requestId: string): P
   return done.signature;
 }
 
+/** Meta-aggregator. No fee params, so JupiterZ is allowed to compete with Metis, DFlow, and OKX. */
+export async function metaOrder(input: {
+  owner: string;
+  inputMint: string;
+  outputMint: string;
+  amountRaw: number;
+}): Promise<{ transaction: string; requestId: string; outAmount: string; router: string } | null> {
+  const q = new URLSearchParams({
+    inputMint: input.inputMint,
+    outputMint: input.outputMint,
+    amount: String(Math.round(input.amountRaw)),
+    taker: input.owner,
+  });
+  const url = `https://api.jup.ag/swap/v2/order?${q}`;
+  const res = await fetch(url, { headers: { accept: "application/json", ...jupAuthHeaders(url) } }).catch(() => null);
+  if (!res?.ok) return null;
+  const order = (await res.json()) as { transaction?: string | null; requestId?: string; outAmount?: string; router?: string };
+  if (!order.transaction || !order.requestId || !order.outAmount) return null;
+  return { transaction: order.transaction, requestId: order.requestId, outAmount: String(order.outAmount), router: order.router || "" };
+}
+
+export async function metaLand(signedTransaction: string, requestId: string): Promise<string | null> {
+  const execUrl = "https://api.jup.ag/swap/v2/execute";
+  const exec = await fetch(execUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json", ...jupAuthHeaders(execUrl) },
+    body: JSON.stringify({ signedTransaction, requestId }),
+  }).catch(() => null);
+  if (!exec?.ok) return null;
+  const done = (await exec.json()) as { signature?: string; status?: string };
+  if (!done.signature || (done.status && done.status !== "Success")) return null;
+  return done.signature;
+}
+
+function metaName(router: string): string {
+  if (router === "jupiterz") return "JupiterZ";
+  if (router === "dflow") return "Jupiter · DFlow";
+  if (router === "okx") return "Jupiter · OKX";
+  if (router === "metis") return "Jupiter Metis";
+  return "Jupiter meta";
+}
+
+async function debridgeSwap(input: {
+  owner: string;
+  inputMint: string;
+  outputMint: string;
+  amountRaw: number;
+}): Promise<{ data: string; outAmount: string } | null> {
+  const q = new URLSearchParams({
+    chainId: "7565164",
+    tokenIn: input.inputMint,
+    tokenInAmount: String(Math.round(input.amountRaw)),
+    tokenOut: input.outputMint,
+    tokenOutRecipient: input.owner,
+    senderAddress: input.owner,
+    slippage: "auto",
+  });
+  const res = await fetch(`https://dln.debridge.finance/v1.0/chain/transaction?${q}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json()) as { tx?: { data?: string }; tokenOut?: { amount?: string } };
+  if (!body.tx?.data || !body.tokenOut?.amount) return null;
+  return { data: body.tx.data, outAmount: String(body.tokenOut.amount) };
+}
+
 /** Convert spare USDC into just enough SOL for a network fee. No desk fee. A wallet that already has SOL is left alone. */
 export async function ensureFeeSol(
   owner: string,
@@ -670,7 +734,7 @@ async function sendB64(b64: string, inputMint?: string): Promise<string> {
   return guardSwap(tx, inputMint);
 }
 
-/** Jupiter Ultra, Raydium, and DFlow, quoted together. Nothing here asks the wallet to sign. */
+/** Jupiter Ultra, the meta-aggregator, Raydium, and DFlow, quoted together. Nothing here asks the wallet to sign. */
 async function sideQuotes(input: {
   owner: string;
   inputMint: string;
@@ -678,9 +742,14 @@ async function sideQuotes(input: {
   amountRaw: number;
   outDecimals: number;
   onlyDirect?: boolean;
+  usd?: number;
+  feeBps?: number;
+  feeLane?: string;
 }): Promise<Lane[]> {
-  const [ultra, ray, flow] = await Promise.all([
+  const [ultra, meta, desk, ray, flow] = await Promise.all([
     ultraGasless(input).catch(() => null),
+    input.onlyDirect ? Promise.resolve(null) : metaOrder(input).catch(() => null),
+    input.onlyDirect ? Promise.resolve(null) : debridgeSwap(input).catch(() => null),
     input.onlyDirect
       ? Promise.resolve(null)
       : raydiumSwap({
@@ -706,6 +775,51 @@ async function sideQuotes(input: {
         const signed = await signSerializedTx(order.transaction);
         const sig = await ultraLand(signed, order.requestId);
         if (!sig) throw new Error("Jupiter Ultra did not land.");
+        return sig;
+      },
+    });
+  }
+  if (meta && BigInt(meta.outAmount || "0") > 0n) {
+    const order = meta;
+    const band = routeBand(input.usd ?? 0);
+    rows.push({
+      route: `${metaName(order.router)} · ${band}`,
+      out: BigInt(order.outAmount),
+      outUi: Number(order.outAmount) / 10 ** input.outDecimals,
+      sign: async () => {
+        const signed = await signSerializedTx(order.transaction);
+        const sig = await metaLand(signed, order.requestId);
+        if (!sig) throw new Error(`${metaName(order.router)} did not land.`);
+        if ((input.feeBps ?? 0) > 0 && order.router === "jupiterz") {
+          try {
+            const { takeCut } = await import("@/lib/fee-take");
+            await takeCut({ owner: input.owner, usd: input.usd ?? 0, bps: input.feeBps ?? 0, lane: input.feeLane || "hand" });
+          } catch {
+            noteSkippedFee("JupiterZ won and will not carry the desk fee. The swap already landed.");
+          }
+        }
+        return sig;
+      },
+    });
+  }
+  if (desk && BigInt(desk.outAmount || "0") > 0n) {
+    const order = desk;
+    rows.push({
+      route: `deBridge · ${routeBand(input.usd ?? 0)}`,
+      out: BigInt(order.outAmount),
+      outUi: Number(order.outAmount) / 10 ** input.outDecimals,
+      sign: async () => {
+        const hex = order.data.startsWith("0x") ? order.data.slice(2) : order.data;
+        const { Buffer } = await import("buffer");
+        const sig = await sendB64(Buffer.from(hex, "hex").toString("base64"), input.inputMint);
+        if ((input.feeBps ?? 0) > 0) {
+          try {
+            const { takeCut } = await import("@/lib/fee-take");
+            await takeCut({ owner: input.owner, usd: input.usd ?? 0, bps: input.feeBps ?? 0, lane: input.feeLane || "hand" });
+          } catch {
+            noteSkippedFee("deBridge won and will not carry the desk fee. The swap already landed.");
+          }
+        }
         return sig;
       },
     });
@@ -875,6 +989,9 @@ export async function signRoute(input: {
       amountRaw: input.amountRaw,
       outDecimals: input.outDecimals,
       onlyDirect: input.onlyDirect === true,
+      usd: input.usd,
+      feeBps: spread.bps,
+      feeLane: laneNow,
     }));
     const alt = await signRichest(lanes).catch(() => null);
     if (!alt) throw quoteError ?? new Error(msg);
@@ -930,6 +1047,9 @@ export async function signRoute(input: {
     amountRaw: input.amountRaw,
     outDecimals: input.outDecimals,
     onlyDirect: input.onlyDirect === true,
+    usd: input.usd,
+    feeBps: spread.bps,
+    feeLane: laneNow,
   }));
   if (!blocked && quoted?.outAmount) {
     const held = quoted;

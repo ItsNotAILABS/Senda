@@ -4,7 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 const CNGN = "3jiqwBQVRC5zRwHyqvnkQurebJ5RNxg3F5fXMwaxgkv8";
 
 export const PLACES = [
-  { id: "nigeria", name: "Nigeria", flag: "🇳🇬", line: "Send, cNGN, cash" },
+  { id: "nigeria", name: "Nigeria", flag: "🇳🇬", line: "Send and the naira token" },
   { id: "africa", name: "Africa", flag: "🌍", line: "Ghana, Kenya, South Africa" },
   { id: "americas", name: "Americas", flag: "🌎", line: "Mexico, Brazil, US, Canada" },
   { id: "europe", name: "Europe", flag: "🇪🇺", line: "Pounds, euros, Revolut" },
@@ -17,6 +17,7 @@ export type PlaceId = (typeof PLACES)[number]["id"];
 type Door = { title: string; line: string; to?: string; cngn?: boolean; off?: boolean };
 
 const NIGERIA: Door[] = [
+  { title: "Cash out", line: "Leaves this desk. The book quotes a 10-digit account. OPay, PalmPay, Kuda, and Moniepoint are names there, not apps.", to: "/payments/house" },
   { title: "Send", line: "USDC to a Solana wallet. OPay is not required on their side.", to: "/payments" },
   { title: "Request", line: "A link they open. They pay you in USDC.", to: "/payments/request" },
   { title: "cNGN", line: "Swap into the naira token, then send it. Not a bank credit.", cngn: true },
@@ -25,13 +26,6 @@ const NIGERIA: Door[] = [
   { title: "Card", line: "A number for a store, from this balance.", to: "/cards" },
   { title: "Save", line: "Park it. It is not in a trade.", to: "/vault" },
   { title: "Shop", line: "A page that takes the payment.", to: "/work" },
-];
-
-const LOCAL: Door[] = [
-  { title: "OPay", line: "Takes a NIP transfer. Senda sends USDC to a wallet. A naira credit into OPay is not connected.", off: true },
-  { title: "PalmPay", line: "Same door as OPay. No NIP key, so it does not land as naira in PalmPay.", off: true },
-  { title: "Kuda", line: "A Kuda account number is a bank credit. That payout is not connected.", off: true },
-  { title: "Moniepoint", line: "A Moniepoint account is a bank credit. That payout is not connected.", off: true },
 ];
 
 const REST: Record<Exclude<PlaceId, "nigeria">, Door[]> = {
@@ -45,7 +39,7 @@ const REST: Record<Exclude<PlaceId, "nigeria">, Door[]> = {
   americas: [
     { title: "Send USDC", line: "Any Solana address.", to: "/payments" },
     { title: "Mexico", line: "Read in pesos. SPEI stays in their bank.", to: "/payments/mexico" },
-    { title: "Brazil and the Andes", line: "You sign USDC. Pix is not connected.", to: "/payments/house" },
+    { title: "Brazil and the Andes", line: "Cash-out is the other desk. This page does not quote it.", to: "/payments/house" },
     { title: "Canada", line: "Interac is not connected.", off: true },
     { title: "Cash", line: "A pickup reference.", to: "/payments/payouts" },
   ],
@@ -96,8 +90,9 @@ function Tile({ door, onCngn }: { door: Door; onCngn: () => void }) {
 export function WorldHome() {
   return (
     <main className="min-h-full bg-black px-4 pt-3 pb-8">
-      <p className="text-[13px] text-white/40">Send</p>
+      <p className="text-[13px] text-white/40">Places</p>
       <h1 className="mt-1 text-[34px] leading-none font-semibold tracking-tight">World</h1>
+      <p className="mt-2 text-sm text-white/45">A place, a token, or a pickup. Cash-out is a different desk.</p>
       <Link to="/esim" className="mt-5 flex items-center gap-3 border-b border-white/8 py-3.5">
         <span className="grid size-9 place-items-center rounded-xl bg-[#141414] text-base">▣</span>
         <span className="min-w-0 flex-1">
@@ -156,17 +151,7 @@ export function WorldPlace({ place }: { place: string }) {
         ))}
       </ul>
       {place === "nigeria" ? (
-        <section className="space-y-2">
-          <p className="px-1 pt-4 text-[13px] text-white/40">Local apps</p>
-          <ul>
-            {LOCAL.map((door) => (
-              <li key={door.title}>
-                <Tile door={door} onCngn={openCngn} />
-              </li>
-            ))}
-          </ul>
-          <p className="px-1 text-[11px] leading-relaxed text-white/30">Airtime, data, and electricity need a biller. That key is not on. cNGN mint {CNGN.slice(0, 4)}…{CNGN.slice(-4)}.</p>
-        </section>
+        <p className="px-1 pt-4 text-[11px] leading-relaxed text-white/30">Airtime, data, and electricity need a biller. That key is not on. cNGN mint {CNGN.slice(0, 4)}…{CNGN.slice(-4)}. Cash-out is not quoted on this page.</p>
       ) : null}
     </main>
   );

@@ -15,7 +15,6 @@ import {
   Hexagon,
   LayoutGrid,
   KeyRound,
-  Ticket,
   Send,
   LineChart,
   ListOrdered,
@@ -69,6 +68,7 @@ import { cn } from "@/lib/utils";
 
 const PRIMARY = [
   { to: "/", label: "Home", icon: LayoutGrid },
+  { to: "/private", label: "Bearer", icon: KeyRound },
   { to: "/invest", label: "Trade", icon: Hexagon },
   { to: "/wire", label: "Markets", icon: Radar },
   { to: "/wallet", label: "Swap", icon: ArrowLeftRight },
@@ -107,8 +107,6 @@ const BOOKS = [
 const MORE = [
   { to: "/ledger", label: "Ledger", icon: Activity },
   { to: "/finance", label: "Finance", icon: PieChart },
-  { to: "/private", label: "Private", icon: KeyRound },
-  { to: "/tickets", label: "Tickets", icon: Ticket },
   { to: "/pay", label: "Pay", icon: Send },
   { to: "/bridge", label: "Bridge", icon: ArrowLeftRight },
   { to: "/payments/exchange", label: "Currency", icon: ArrowLeftRight },
@@ -116,9 +114,12 @@ const MORE = [
   { to: "/shield", label: "SendaShield", icon: ShieldCheck },
   { to: "/orders", label: "Orders", icon: ListOrdered },
   { to: "/launch", label: "Launch", icon: Zap },
+  { to: "/devnet", label: "Devnet", icon: Hexagon },
+  { to: "/zcash", label: "Zcash", icon: Lock },
   { to: "/contracts", label: "Contracts", icon: ScrollText },
   { to: "/books", label: "Books", icon: BookOpen },
   { to: "/docs", label: "Documents", icon: FileText },
+  { to: "/changelog", label: "Changelog", icon: ScrollText },
   { to: "/passport", label: "Passport", icon: IdCard },
   { to: "/more", label: "Settings", icon: UserRound },
   { to: "/pro", label: "Pro", icon: Sparkles },
@@ -127,14 +128,13 @@ const MORE = [
   { to: "/esim", label: "eSIM", icon: Smartphone },
 ] as const;
 
-const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/bridge" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/pre" | "/vault" | "/vault/loans" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
-  { label: "Private", where: "Cash", keys: "private sendaprivate bearer alpha notes", to: "/private" },
-  { label: "Tickets", where: "Cash", keys: "tickets bearer cash notes claim voucher", to: "/tickets" },
+const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/bridge" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/devnet" | "/zcash" | "/pre" | "/vault" | "/vault/loans" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
+  { label: "Bearer", where: "Cash", keys: "bearer private sendaprivate tickets cash notes claim voucher code sol", to: "/private" },
   { label: "Pay", where: "Cash", keys: "pay handle email venmo cash app revolut zelle claim link loofta", to: "/pay" },
   { label: "Radar", where: "Trade", keys: "radar screener analytics gainers losers wallet charts", to: "/invest", search: { desk: "wrap" } },
   { label: "Shares", where: "Trade", keys: "backpack securities aapl nvda", to: "/invest", search: { desk: "term" } },
   { label: "Quotes", where: "Trade", keys: "spot quotes", to: "/invest", search: { desk: "spot" } },
-  { label: "World", where: "Send", keys: "world nigeria naira cngn opay palmpay kuda moniepoint moneygram international", to: "/world" },
+  { label: "World", where: "Send", keys: "world cngn moneygram international places", to: "/world" },
   { label: "FX and metals", where: "Trade", keys: "fx forex gold silver metals", to: "/invest", search: { desk: "world" } },
   { label: "Commodities", where: "Trade", keys: "oil commodities energy", to: "/invest", search: { desk: "comms" } },
   { label: "Options", where: "Trade", keys: "calls puts options", to: "/invest", search: { desk: "options" } },
@@ -156,7 +156,9 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "Send", where: "Pay", keys: "send pay link instant qr ramp lifi convert usdc balance", to: "/payments" },
   { label: "SendaShield", where: "Security", keys: "shield investigation exploit flash loan case security zach hylo", to: "/shield" },
   { label: "Shop", where: "Pay", keys: "shop merchant bill qr tip counter usdc", to: "/payments/shop" },
-  { label: "House rails", where: "Pay", keys: "spei mexico guatemala el salvador ach pix house rails rosis sendapay", to: "/payments/house" },
+  { label: "House rails", where: "Pay", keys: "spei mexico guatemala el salvador ach pix house rails rosis sendapay nigeria naira ngn opay palmpay kuda moniepoint", to: "/payments/house" },
+  { label: "Devnet", where: "Agents", keys: "devnet faucet airdrop agent wallet launch project", to: "/devnet" },
+  { label: "Zcash", where: "Wallets", keys: "zcash zec cicero zucchini zashi shielded", to: "/zcash" },
   { label: "Solana edges", where: "Solana", keys: "solana edges clock nonce memo token-2022 transfer hook durable fee market ed25519 notary pyusd", to: "/solana/edges" },
   { label: "Things", where: "Solana", keys: "things seal lineage pass handoff tokenization proof custody memory lab crew device memo not a trade", to: "/solana/things" },
   { label: "Launch", where: "Solana", keys: "launch product software edition seat entitlement split usdc tokenize catalog", to: "/solana/launch" },
@@ -264,7 +266,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       searchTape({ data: query })
         .then((rows) => {
           if (!live) return;
-          const needle = query.toLowerCase();
           const house: TapeRow[] = findLaunched(query).map((row) => ({
             id: row.mint,
             symbol: row.symbol,
@@ -273,19 +274,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             change: null,
             mcap: row.valuation > 0 ? row.valuation : undefined,
           }));
-          const ranked = [...rows].sort((a, b) => {
-            const ae = a.symbol.toLowerCase() === needle ? 1 : 0;
-            const be = b.symbol.toLowerCase() === needle ? 1 : 0;
-            if (ae !== be) return be - ae;
-            return (b.mcap ?? b.liquidity ?? 0) - (a.mcap ?? a.liquidity ?? 0);
-          });
           const seen = new Set<string>();
-          const both = [...house, ...ranked].filter((row) => {
+          const both = [...house, ...rows].filter((row) => {
             if (seen.has(row.id)) return false;
             seen.add(row.id);
             return true;
           });
-          setCoins(both.slice(0, 8));
+          setCoins(both.slice(0, 16));
         })
         .catch(() => {
           if (!live) return;
@@ -716,8 +711,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
         <ReclaimButton />
       </div>
-      <nav className="grid h-14 grid-cols-5 px-1">
+      <nav className="grid h-14 grid-cols-6 px-1">
         <NavLink to="/" label="Home" icon={LayoutGrid} on={tabOn(pathname, "/")} dock />
+        <NavLink to="/private" label="Bearer" icon={KeyRound} on={tabOn(pathname, "/private")} dock />
         <NavLink to="/invest" label="Trade" icon={LineChart} on={tabOn(pathname, "/invest")} dock />
         <NavLink to="/vault" label="Portfolio" icon={Lock} on={tabOn(pathname, "/vault")} dock />
         <NavLink to="/agents" label="Agents" icon={Bot} on={tabOn(pathname, "/agents")} dock />
@@ -790,7 +786,7 @@ function NavLink({
   close,
   search,
 }: {
-  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/payments/exchange" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim" | "/pay" | "/bridge" | "/ledger" | "/finance" | "/tickets" | "/shield" | "/pro" | "/feedback" | "/notes";
+  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/payments/exchange" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/devnet" | "/zcash" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/changelog" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim" | "/pay" | "/bridge" | "/ledger" | "/finance" | "/tickets" | "/shield" | "/pro" | "/feedback" | "/notes";
   label: string;
   icon: typeof LayoutGrid;
   on: boolean;

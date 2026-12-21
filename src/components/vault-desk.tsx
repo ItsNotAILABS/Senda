@@ -19,7 +19,9 @@ import { cn } from "@/lib/utils";
 import { liveSeats, watchAccount, armAccount, chosenAccount, type LiveSeat } from "@/lib/wallets";
 import { loadPro, savePro, PRO_TERMS, type ProState } from "@/lib/pro-desk";
 import { VaultParkPanel } from "@/components/vault-park-panel";
+import { dropBear, keptBears, type KeptBear } from "@/lib/bear-book";
 import { clearFolioMint, dropFolio, loadFolios, makeFolio, placeFolio, type Folio } from "@/lib/folios";
+import { PortfolioNav } from "@/components/portfolio-nav";
 
 type Position = {
   mint: string;
@@ -231,6 +233,7 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
   const [openMint, setOpenMint] = useState("");
   const [dust, setDust] = useState(false);
   const [folios, setFolios] = useState<Folio[]>(() => loadFolios());
+  const [codes, setCodes] = useState<KeptBear[]>([]);
   const [folioName, setFolioName] = useState("");
   const [lines, setLines] = useState<Record<string, number[]>>({});
   const chain = snap && snap.owner === owner ? snap.chain : null;
@@ -246,6 +249,9 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
     usdc,
   );
 
+  useEffect(() => {
+    setCodes(keptBears(owner));
+  }, [owner]);
   useEffect(() => {
     setCap(spendCap());
     const pull = () => setFolios(loadFolios());
@@ -356,8 +362,14 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
         ) : (
           <p className="mt-3 text-sm text-white/45">Connect a wallet. The book reads that address.</p>
         )}
+        <div className="mt-4">
+          <PortfolioNav current="holdings" />
+        </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link to="/cards" className="inline-flex min-h-9 items-center rounded-full bg-white px-3 text-xs font-semibold text-black">Debit card</Link>
+          <Link to="/payments" className="inline-flex min-h-9 items-center rounded-full bg-white px-3 text-xs font-semibold text-black">Send</Link>
+          <Link to="/tickets" className="inline-flex min-h-9 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">Tickets</Link>
+          <Link to="/private" className="inline-flex min-h-9 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">Bearer</Link>
+          <Link to="/cards" className="inline-flex min-h-9 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">Debit card</Link>
           <Link to="/agents" className="inline-flex min-h-9 items-center rounded-full border border-white/15 px-3 text-xs font-semibold">
             {pro?.armed ? "Pro is on" : "Upgrade to Pro"}
           </Link>
@@ -366,17 +378,33 @@ export function VaultDesk({ names, view = "holdings" }: { names: HouseListing[];
           <button
             type="button"
             onClick={() => {
-              const next: ProState = { version: PRO_TERMS, acceptedAt: new Date().toISOString(), armed: true, maxTradeUsd: 5, maxImpact: 1 };
+              const next: ProState = { version: PRO_TERMS, acceptedAt: new Date().toISOString(), armed: true, maxTradeUsd: 50, maxImpact: 1 };
               savePro(next);
               setPro(next);
-              toast.success("Pro is on. One Phantom signature still opens the grant. The agent then trades inside $5.");
+              toast.success("Pro is on. One Phantom signature still opens the grant. The agent then trades inside $50.");
             }}
             className="mt-3 text-left text-xs leading-relaxed text-white/45"
           >
-            Pro does not hold the key. You sign the grant once. After that, the agent wallet can trade inside $5. The trading desk is under Agents.
+            Pro does not hold the key. You sign the grant once. After that, the agent wallet can trade inside $50. You can raise that to $100. The nest stays 0.5 SOL, or 500 USDC. The trading desk is under Agents.
           </button>
         )}
       </section>
+      {sleeve ? null : (
+        <section className="glass-dark rounded-[22px] border border-white/10 p-4">
+          <p className="text-[10px] tracking-[0.14em] text-white/40 uppercase">On this wallet</p>
+          <p className="mt-2 text-sm leading-relaxed text-white/55">Codes this phone kept for this address. Removing one forgets the copy. The value stays on its address. Destroying the value is on the bearer, and only the open code can do it.</p>
+          {codes.length === 0 ? <p className="mt-3 text-sm text-white/45">{owner ? "None on this phone for this wallet." : "Connect a wallet. The list follows that address."}</p> : (
+            <ul className="mt-3 flex flex-col gap-2">
+              {codes.slice(0, 6).map((row) => (
+                <li key={row.token.slice(0, 24)} className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 px-3 py-2">
+                  <span className="font-mono text-[11px] text-white/70">{row.kind || "bearer"}{row.piece === "line" ? " · one share" : row.token.startsWith("vl1.") || row.token.startsWith("vt1.") ? " · sealed" : ""}</span>
+                  <button type="button" onClick={() => { dropBear(row.token); setCodes(keptBears(owner)); toast.message("Removed from this wallet. The value was not touched."); }} className="min-h-9 rounded-full border border-white/15 px-3 text-xs">Remove the copy</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {sleeve ? <TabLead kicker="Park" title="A second address." accent="" line="Swaps and agents will not spend this address." live={["Phantom signs the park"]} coming={[]} /> : null}
       {sleeve ? null : (
       <>

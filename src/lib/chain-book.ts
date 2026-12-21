@@ -52,6 +52,7 @@ export const CHAIN_LANES: ChainLane[] = [
   { id: "arc", name: "Arc", sign: "Circle's chain. An Arc transfer is not signed.", clears: "USDC and EURC you already spend on Solana.", live: false },
   { id: "polygon", name: "Polygon", sign: "Phantom holds the network. A Polygon swap is not signed.", clears: "POL or MATIC on the Jupiter book, when listed.", live: false },
   { id: "hyperevm", name: "HyperEVM", sign: "Phantom Ethereum account", clears: "The Hyperliquid desk. Main perps plus the builder books. Margin stays on Hyperliquid.", live: true },
+  { id: "zcash", name: "Zcash", sign: "Cicero connects a wallet. This desk does not hold the key.", clears: "A payment asks the Zcash wallet that is connected. ZEC is not sent from this desk.", live: false },
 ];
 
 export const KEPT_DESKS: { name: string; where: string; holds: string }[] = [

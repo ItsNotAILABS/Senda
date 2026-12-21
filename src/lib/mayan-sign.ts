@@ -1,4 +1,4 @@
-/** Sign a Mayan quote. The fee address is the Solana referrer. A failed Swift refunds to the signer. */
+/** Sign a Mayan quote. The fee address is passed only when their quote already priced it. A failed Swift refunds to the signer. */
 
 import { Connection } from "@solana/web3.js";
 import { MAYAN_FEE_ADDRESS, MAYAN_FEE_BPS, type Json } from "@/lib/mayan-quote";
@@ -23,7 +23,7 @@ function num(v: Json | undefined): number {
 
 export async function signMayan(quote: Json, owner: string, destination: string, quotedAt: number): Promise<string> {
   if (!quote || typeof quote !== "object" || Array.isArray(quote)) throw new Error("The quote is missing.");
-  if (num(quote.referrerBps) !== MAYAN_FEE_BPS) throw new Error("This quote is not priced with the Senda fee.");
+  const priced = num(quote.referrerBps) === MAYAN_FEE_BPS;
   if (Date.now() - quotedAt > 30_000) throw new Error("That quote is stale. Wait for the next one.");
   if (/^0x0{40}$/i.test(destination)) throw new Error("That address is empty. Hyperliquid needs your 0x, not the token id.");
   const sol = phantom();
@@ -36,7 +36,7 @@ export async function signMayan(quote: Json, owner: string, destination: string,
     quote as never,
     owner,
     destination,
-    { solana: MAYAN_FEE_ADDRESS },
+    priced ? { solana: MAYAN_FEE_ADDRESS } : {},
     ((tx: never) => sol.signTransaction(tx)) as never,
     connection as never,
     undefined,

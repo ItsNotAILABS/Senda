@@ -3,9 +3,318 @@
 export type ReleaseEntry = {
   version: string;
   notes: readonly string[];
+  held?: string;
 };
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
+  {
+    version: "1.0.74",
+    notes: [
+      "A note stays unlinkable. The phone is not given the spent marks, so a note you have seen cannot be matched on the screen. The mint's blinded number is checked against the serial. A bearer is not that instrument.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.73",
+    notes: [
+      "Search keeps the name you typed. The directory files are the mint and the name. The price on that row is read live, the same way the home tape reads one. A number in the file is not shown as the price.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.72",
+    notes: [
+      "Ninety-one more listed names from the xStocks catalog are on the ladder and on Swap. Halted names were left off. Coins, metals, and cash the desk already swaps are on the ladder. A Jupiter print was not the test.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.71",
+    notes: [
+      "The verified list no longer drops a name because Jupiter was quiet. Jupiter, Raydium, and DFlow are asked. Python picks the fill. Ultra and the meta-aggregator are asked when a wallet is on the trade.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.70",
+    notes: [
+      "The ladder now includes the dollars, bitcoin, and the names Swap already trades. Twenty-five more listed stocks that Jupiter priced are on the book. A name that did not price was not added.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.69",
+    notes: [
+      "The agent page is a thread. The extra cards and the second column are gone. A route call asks Python. It does not decide the venues itself.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.68",
+    notes: [
+      "A buy is not one venue. Python decides that. The phone shows the list. The bearer cut stays in the Rust program and in the Solidity source. Neither is deployed from this desk.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.67",
+    notes: [
+      "A buy cannot be named as one venue. The route call refuses that. A new veil seals the key with X25519 and ML-KEM-1024. An older picture still opens. The developer kit and the agent kit are both on Build.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.66",
+    notes: [
+      "An xStock buy still asks Jupiter, Ultra, Raydium, and DFlow. Phantom signs the best. A halted name still cannot be bought. Nothing else was removed.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.65",
+    notes: [
+      "A funded bearer can pay part to an address. The rest stays in the code. The payslip sits on the bearer page, beside the note.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.64",
+    notes: [
+      "The payslip is 162 bytes. You sign it. It lasts at most 90 days. Handing the code records nothing. Paying it is one USDC send from the issuer, for that amount. It sits on the market map. Launch is the studio.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.63",
+    notes: [
+      "Bearer Protocol v1.0 is corrected in the docs. The phone bearer is built. The note is a blind signature for one week, at $1, $5, $10, $25, and $100. The 162-byte slip is still not built. Schumann coherence does not sign a note. Devnet is one tab: the wallet, the drill, and the check. Life cover still does not move USDC.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.62",
+    notes: [
+      "Build is in the docs. The tape, the model prices, and the cash-out book answer on that page. A read is not a fill. Trading stays the desk. The book still does not call Banxico, Bacen, NIBSS, or the Fed.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.61",
+    notes: [
+      "The cash-out book is the operator's record. A Banxico print is a rate. A SPEI that leaves this phone is USDC signed into Bitso, and the peso leaves in their app. This book does not call Banxico, Bacen, NIBSS, or the Fed. Marking a row is not that receipt.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.60",
+    notes: [
+      "World and the cash-out book are different desks. World is places and the naira token. The book is where you sign USDC and Rosis, the house, or the Nigeria book posts local money. Global is no longer a second World. The agent kit reads that one book and does not send.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.59",
+    notes: [
+      "Nigeria is the second book, not a World page. You sign USDC. The Nigeria book posts naira to a 10-digit account. The fee is $0.50 plus 50 bps, from $10 to $5,000, taken off the credit. It is not a second transfer and it is not a NIP call. OPay, PalmPay, Kuda, and Moniepoint are account names on that book. World stays the place list and the cNGN token. Rosis still posts the south. The house still posts US ACH.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. A corridor already kept stays on its book. Nothing was reset.",
+  },
+  {
+    version: "1.0.58",
+    notes: [
+      "Zcash connects the wallet you already use. A payment asks that wallet. A viewing key can look and cannot pay. Senda does not hold the key and does not send the ZEC.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.57",
+    notes: [
+      "Zcash is read from the public lightwallet server. The page shows the mainnet tip when that server is ready. Cicero still only connects a wallet. This desk does not hold the key and does not send ZEC.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.56",
+    notes: [
+      "Trading agents seat Genesis and Utility. A trade seats both. A transfer seats Utility only. Neither expert signs, and neither one fills a paper order. Monroe still picks the route you sign. An agent can name Solana and fifteen EVM chains, and can send only where this desk already sends. The Solidity bearer, the audit, and the Soroban bearer are the same 10 basis point rule, written as source. This change does not deploy them. Cicero connects a Zcash wallet. Senda does not hold that key and does not spend ZEC from the button.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.55",
+    notes: [
+      "The corridor fee is $0.25 to $0.50 plus 25 to 60 bps off the credit. Mexico SPEI on $100 is $0.60, then pesos. It is not a second transfer. Rosis posts the local credit after USDC lands. Marking the row is not a bank receipt. Invest margin is USDC in the clearing account. A payout cannot exceed that account. Mayan is quoted either way. Senda prices 8 bps on top. A quote is not thrown out when Mayan leaves the fee off, and this signature does not add a second transfer. Pro starts at $50 and can be set up to $100. The nest stays 0.5 SOL, or 500 USDC. Devnet is its own tab: a sealed devnet wallet and the faucet. Monroe picks the route. The pool chart's drawing tools are on the chart. A wallet that blocks a send does not move the token. A SOL transfer onto a code is not a claim of the token.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. A Pro grant from the old $5 terms asks to be accepted again. The nest cap did not change.",
+  },
+  {
+    version: "1.0.54",
+    notes: [
+      "Portfolio has an Agent account. It lists the Coffer wallets and does not ask for a key. SendaShield decodes the instruction, names USDC, and opens the next signature on the same page. The xStock book pages further and prices more names. A house corridor takes $0.25 to $0.50 plus 25 to 60 bps off the credit, not a flat dollar and not a second transfer. The news wire no longer waits on a compile before it shows headlines.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.53",
+    notes: [
+      "A bearer can be split into three shares. Any two open it. One share cannot. This phone keeps the share tied to the wallet. Removing a code from the wallet forgets the copy and leaves the value. Destroying the value sends it where no one can spend it. Portfolio opens on Send, Tickets, and Bearer. A wrap that other instruments are called into is not this version.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.52",
+    notes: [
+      "Tickets show the SOL beside the USDC. A Veil or a Vault opens on the page, and the picture is not put in the address. SendaShield also reads a capsule engine and a sweep. Invest margin is named as the clearing key. The swap fee falls back to the desk fee account instead of a missing name.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.51",
+    notes: [
+      "Each bearer instrument names its owner. The key still holds the USDC. BearerTicket remains the ERC-20 twin of the 10 bps rule. Veil and Vault stay a phone seal. SendaShield now reads a fund that left about 0.10% before the ticket was filled.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.50",
+    notes: [
+      "Bearer is its own tab. A code that holds SOL can be claimed, not only one that holds USDC. A new blinded note marks its serial with SHA-512. An older SHA-256 mark still blocks a second spend. The capsule engine is 0.0016 SOL at today's rent, and it rises if the rent floor rises.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.",
+  },
+  {
+    version: "1.0.49",
+    notes: [
+      "The automatic Paper Arena swap is gone. That was not an agent. Relay can now quote Robinhood Chain and HyperEVM. Across still cannot.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. No Paper Arena order is sent unless that agent sends one. Nothing was reset.",
+  },
+  {
+    version: "1.0.48",
+    notes: [
+      "Changelog is its own page. The agent computer keeps a Paper Arena swap going when that account's key is on the phone.",
+    ],
+    held: "Existing accounts keep their wallets, orders, and balances. A Paper Arena swap is placed only if that phone already has the arena key. Nothing was reset.",
+  },
+  {
+    version: "1.0.47",
+    notes: [
+      "A Solana swap also asks deBridge. A bridge also asks Across. The venues already in the race stay.",
+    ],
+  },
+  {
+    version: "1.0.46",
+    notes: [
+      "Every swap still asks the Jupiter quote, Ultra, Raydium, DFlow, and a curve. The meta-aggregator is now in that same race, so JupiterZ can win.",
+    ],
+  },
+  {
+    version: "1.0.45",
+    notes: [
+      "The intro paints before the desk, and it sits above the page.",
+    ],
+  },
+  {
+    version: "1.0.44",
+    notes: [
+      "The eSIM screen is a travel line, not a list. When the provider's shelf price is above the line cost, that difference is paid from the connected wallet before the order.",
+    ],
+  },
+  {
+    version: "1.0.43",
+    notes: [
+      "A trade the agent creates is 0.02%. A market buy a person places is still 0.10%. A resting buy a person places is still 0.05%.",
+    ],
+  },
+  {
+    version: "1.0.42",
+    notes: [
+      "A payment one node still calls processed is checked on a second node. It stays processing until a transaction body comes back with no error.",
+    ],
+  },
+  {
+    version: "1.0.41",
+    notes: [
+      "The phone key signs a transaction after Python and Go both admit the message. It is not handed to Phantom.",
+      "Bearers issued on this phone stay on the profile. A profile photo is resized instead of dropped.",
+    ],
+  },
+  {
+    version: "1.0.40",
+    notes: [
+      "After the account opens, the address shows for a moment. Looking around does not.",
+    ],
+  },
+  {
+    version: "1.0.39",
+    notes: [
+      "The address is the account. Looking around is not. All four doors sit above the browser bar.",
+    ],
+  },
+  {
+    version: "1.0.38",
+    notes: [
+      "Docs reads as a manual. The page list is a rail, not a white pill.",
+    ],
+  },
+  {
+    version: "1.0.37",
+    notes: [
+      "SendaScan price, trending, markets, and volume come from the tape this desk already pulls. Go pulls pool and NFT books. Python ranks them.",
+      "Holders are the largest accounts on the chain plus the holder count already on that tape. Stake lists liquid stake in the wallet. Programs are the registry.",
+    ],
+  },
+  {
+    version: "1.0.36",
+    notes: [
+      "SendaScan is the chain read. GET /api/sendascan lists it. A read that is not built yet is listed and returns not ready. It does not invent the number.",
+      "A token name, the largest holders, a wallet's tokens, and a signature's fee and movements come from the chain.",
+    ],
+  },
+  {
+    version: "1.0.35",
+    notes: [
+      "The receipt reads the token name and the network fee from the chain. It does not ask Solscan.",
+      "The Solscan link stays on the receipt. It is the public page, not their API.",
+    ],
+  },
+  {
+    version: "1.0.34",
+    notes: [
+      "Sign in, a new wallet on this phone, and a wallet you already have take the lists that were on the phone. A second wallet does not.",
+      "Look around stays a guest. It does not take those lists and it does not open an account.",
+    ],
+  },
+  {
+    version: "1.0.33",
+    notes: [
+      "The intro has Look around. That opens the desk as a guest. It does not create an account and it does not connect a wallet.",
+      "Sign in, a new wallet on this phone, and a wallet you already have are the accounts. A trade still needs one of those.",
+    ],
+  },
+  {
+    version: "1.0.32",
+    notes: [
+      "The phone still remembers the screen lists before you connect: market order, watchlists, prices, holdings, a TWAP, the last card, and the book.",
+      "After you connect, that wallet is the account. A second wallet on the same phone does not take the first wallet's lists.",
+    ],
+  },
+  {
+    version: "1.0.31",
+    notes: [
+      "A desk record is not written until a wallet is connected. Two wallets on one phone do not share fills, holdings, the tape, or agent memory.",
+      "Language and the intro still open before anyone connects.",
+    ],
+  },
+  {
+    version: "1.0.30",
+    notes: [
+      "The account is the wallet. The title is saved on that address, and the same title is the Senda tag on this phone.",
+      "The desk stays on the phone: the wallet document, fills, holdings, tape, orders, and agent memory. One slot per wallet.",
+      "The server keeps the name, the open row, the grant, and sealed ciphertext. One row per wallet. It does not keep the key.",
+      "A second wallet does not read the first. A second phone of the same wallet reads the name and signs again for the grant.",
+    ],
+  },
   {
     version: "1.0.29",
     notes: [

@@ -5,7 +5,7 @@ import { postNotice } from "@/lib/notices";
 
 const KEY = "senda.bearers.v1";
 
-export type InstrumentKind = "ticket" | "voucher" | "time" | "split";
+export type InstrumentKind = "ticket" | "voucher" | "time" | "split" | "veil" | "vault";
 
 export type KeptBear = {
   owner: string;
@@ -15,7 +15,7 @@ export type KeptBear = {
   at: number;
   kind?: InstrumentKind;
   face?: number;
-  piece?: "single" | "twin";
+  piece?: "single" | "twin" | "line";
   unlock?: number;
   slice?: number;
   parts?: number;

@@ -6,6 +6,7 @@ import { payUsdc } from "@/lib/solana-pay";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 import { PrivateRail } from "@/components/private-rail";
+import { deskPosts, type Desk } from "@/lib/house-rails";
 
 type Field = { id: string; label: string; hint: string };
 type Corridor = {
@@ -13,7 +14,7 @@ type Corridor = {
   country: string;
   rail: string;
   ccy: string;
-  desk: "rosis" | "house";
+  desk: Desk;
   minUsd: number;
   maxUsd: number;
   feeBps: number;
@@ -25,7 +26,7 @@ type Quote = {
   corridor: string;
   country: string;
   rail: string;
-  desk: "rosis" | "house";
+  desk: Desk;
   ccy: string;
   usd: number;
   rate: number;
@@ -60,7 +61,7 @@ type Order = {
   corridor: string;
   country: string;
   rail: string;
-  desk: "rosis" | "house";
+  desk: Desk;
   ccy: string;
   usd: number;
   rate: number;
@@ -191,10 +192,11 @@ export function HouseRailsDesk() {
   return (
     <div className="space-y-3">
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">House rails {rules}</p>
-        <h2 className="mt-1 text-xl font-semibold">One API. The house sets the number.</h2>
-        <p className="mt-1 text-sm text-muted">Mexico, Guatemala, and El Salvador sit with Rosis. The United States sits with the house. Brazil, Colombia, Argentina, and Peru use the same book. The fee and the fields are not someone else’s.</p>
-        <p className="mt-2 text-xs text-white/45"><Link to="/solana/edges" className="underline">Solana holds the hash of an instruction</Link>. It is not the bank receipt, and it does not move the peso.</p>
+        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Cash out</p>
+        <h2 className="mt-1 text-xl font-semibold">The book. Not World.</h2>
+        <p className="mt-1 text-sm text-muted">You sign USDC. Rosis posts the south. The house posts US ACH. The Nigeria book posts naira. World does not quote this.</p>
+        <p className="mt-2 text-sm text-white/55">A Banxico print is a rate. A SPEI that leaves this phone is USDC you sign into Bitso, and the peso leaves in their app. This book does not call Banxico, Bacen, NIBSS, or the Fed. Marking a row helps the operator. It is not that receipt.</p>
+        <p className="mt-2 text-xs text-white/45">Book {rules}. <Link to="/solana/edges" className="underline">Solana holds the hash of an instruction</Link>. It is not the bank receipt, and it does not move the peso.</p>
         <div className="mt-4"><PrivateRail rail="House" /></div>
         <form
           className="mt-4 space-y-2"
@@ -283,7 +285,7 @@ export function HouseRailsDesk() {
         {corridor ? (
           <div className="mt-4 space-y-2">
             <p className="text-xs text-white/45">
-              {corridor.rail} · {corridor.ccy} · {corridor.desk === "rosis" ? "Rosis posts the local credit" : "House posts the US credit"} · {corridor.feeBps} bps + ${corridor.feeUsd} · {corridor.minUsd}–{corridor.maxUsd} USD
+              {corridor.rail} · {corridor.ccy} · {deskPosts(corridor.desk)} · {corridor.feeBps} bps + ${corridor.feeUsd} · {corridor.minUsd}–{corridor.maxUsd} USD
             </p>
             <input value={usd} onChange={(e) => setUsd(e.target.value)} inputMode="decimal" className="min-h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-4 text-sm" />
             {direction === "out" ? corridor.fields.map((field) => (
@@ -329,19 +331,58 @@ export function HouseRailsDesk() {
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
         <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Rosis</p>
         <h2 className="mt-1 text-lg font-semibold">Southern credits on the house book</h2>
-        <p className="mt-1 text-sm text-muted">Marking a row says Rosis posted the local credit. It is not a SPEI receipt or a Pix end-to-end id, and it does not move a bank.</p>
+        <p className="mt-1 text-sm text-muted">Mexico, Guatemala, El Salvador, Brazil, Colombia, Argentina, and Peru. The fee comes off the credit, then Rosis posts the local money. US ACH stays with the house. Marking a row records that Rosis posted it. It does not call a bank, and it is not a SPEI receipt or a Pix id.</p>
+        <ul className="mt-3 divide-y divide-white/10 rounded-2xl border border-white/10">
+          {rows.filter((row) => row.desk === "rosis").map((row) => (
+            <li key={row.id} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
+              <span>{row.country} · {row.rail}</span>
+              <span className="font-mono text-xs text-white/60">${row.feeUsd.toFixed(2)} + {row.feeBps} bps</span>
+            </li>
+          ))}
+        </ul>
         <ul className="mt-3 space-y-2">
           {rosis.length === 0 ? <li className="text-sm text-white/40">No southern instruction yet.</li> : null}
           {rosis.map((row) => (
             <li key={row.id} className="rounded-2xl glass px-3 py-2 text-sm">
-              <p>{row.country} · {row.direction === "in" ? "collect" : "pay"} · {money(row.local, row.ccy)} · {row.status}</p>
-              <p className="text-[11px] text-white/40">{row.account.pix ? `${row.account.protocol || "pix"} ${row.account.pix}` : row.account.clabe || row.account.card || row.account.phone || "no account"}{row.account.bankName ? ` · ${row.account.bankName}` : ""}{row.account.concept ? ` · ${row.account.concept}` : ""}{row.account.reference ? ` · ref ${row.account.reference}` : ""}{row.tracking ? ` · ${row.tracking}` : ""}</p>
-              {row.status !== "credited" && (row.corridor === "mx-spei" || row.corridor === "br-pix") ? (
-                <input value={tracking[row.id] || ""} onChange={(e) => setTracking((prev) => ({ ...prev, [row.id]: e.target.value }))} placeholder={row.corridor === "br-pix" ? "Pix end-to-end id, if Rosis has it" : "Clave de rastreo, if you have it"} className="mt-2 min-h-10 w-full rounded-xl border border-white/10 bg-black/30 px-3 text-xs" />
+              <p>{row.country} · {row.direction === "in" ? "collect" : "pay"} · {money(row.local, row.ccy)} · {row.status === "signed" ? "USDC signed" : row.status === "credited" ? "local credit marked" : "kept, USDC has not moved"}</p>
+              <p className="text-[11px] text-white/40">{row.account.pix ? `${row.account.protocol || "pix"} ${row.account.pix}` : row.account.clabe || row.account.card || row.account.phone || row.account.account || row.account.cvu || row.account.cci || "no account"}{row.account.bankName || row.account.bank ? ` · ${row.account.bankName || row.account.bank}` : ""}{row.account.concept ? ` · ${row.account.concept}` : ""}{row.account.reference ? ` · ref ${row.account.reference}` : ""}{row.tracking ? ` · ${row.tracking}` : ""}</p>
+              {row.status !== "credited" ? (
+                <input value={tracking[row.id] || ""} onChange={(e) => setTracking((prev) => ({ ...prev, [row.id]: e.target.value }))} placeholder={row.corridor === "br-pix" ? "Pix end-to-end id, if Rosis has it" : row.corridor === "mx-spei" ? "Clave de rastreo, if you have it" : "Tracking id, if Rosis has one"} className="mt-2 min-h-10 w-full rounded-xl border border-white/10 bg-black/30 px-3 text-xs" />
               ) : null}
               {row.status !== "credited" ? (
                 <button type="button" onClick={() => credit(row.id)} className="mt-2 min-h-9 rounded-full border border-white/15 px-3 text-xs">
                   Rosis posted it
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
+        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Nigeria</p>
+        <h2 className="mt-1 text-lg font-semibold">The second book</h2>
+        <p className="mt-1 text-sm text-muted">A 10-digit account. The fee comes off the credit, then the Nigeria book posts the naira. Marking a row records that the book posted it. It does not call NIP, and it is not an OPay, PalmPay, Kuda, or Moniepoint session.</p>
+        <ul className="mt-3 divide-y divide-white/10 rounded-2xl border border-white/10">
+          {rows.filter((row) => row.desk === "nigeria").map((row) => (
+            <li key={row.id} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
+              <span>{row.country} · {row.rail}</span>
+              <span className="font-mono text-xs text-white/60">${row.feeUsd.toFixed(2)} + {row.feeBps} bps</span>
+            </li>
+          ))}
+        </ul>
+        <ul className="mt-3 space-y-2">
+          {book.filter((row) => row.desk === "nigeria").length === 0 ? <li className="text-sm text-white/40">No naira instruction yet.</li> : null}
+          {book.filter((row) => row.desk === "nigeria").map((row) => (
+            <li key={row.id} className="rounded-2xl glass px-3 py-2 text-sm">
+              <p>{row.country} · {row.direction === "in" ? "collect" : "pay"} · {money(row.local, row.ccy)} · {row.status === "signed" ? "USDC signed" : row.status === "credited" ? "naira marked" : "kept, USDC has not moved"}</p>
+              <p className="text-[11px] text-white/40">{row.account.account || "no account"}{row.account.bank ? ` · ${row.account.bank}` : ""}{row.tracking ? ` · ${row.tracking}` : ""}</p>
+              {row.status !== "credited" ? (
+                <input value={tracking[row.id] || ""} onChange={(e) => setTracking((prev) => ({ ...prev, [row.id]: e.target.value }))} placeholder="A session id, if the book has one. Not a NIP receipt." className="mt-2 min-h-10 w-full rounded-xl border border-white/10 bg-black/30 px-3 text-xs" />
+              ) : null}
+              {row.status !== "credited" ? (
+                <button type="button" onClick={() => credit(row.id)} className="mt-2 min-h-9 rounded-full border border-white/15 px-3 text-xs">
+                  Nigeria book posted it
                 </button>
               ) : null}
             </li>

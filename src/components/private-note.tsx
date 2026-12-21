@@ -105,12 +105,10 @@ export function PrivateNote() {
       <textarea value={taken} onChange={(event) => setTaken(event.target.value)} placeholder="sp1…" rows={3} className="mt-1 w-full rounded-2xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-[11px] outline-none" />
       <button type="button" disabled={busy || taken.trim().length < 20} onClick={() => void redeem()} className="mt-2 h-11 rounded-full border border-white/15 px-4 text-sm">Accept it</button>
       <div className="mt-6">
-        <p className="text-[11px] uppercase tracking-[0.16em] text-white/40">The book on disk</p>
-        {info && info.spent.length ? (
-          <ul className="mt-2 space-y-1 font-mono text-[11px] text-white/55">
-            {info.spent.map((hash) => <li key={hash}>{hash}</li>)}
-          </ul>
-        ) : <p className="mt-2 text-sm text-white/45">No spent hash yet. Issued {info ? Object.values(info.issued).reduce((s, n) => s + n, 0) : 0}. Redeemed {info ? Object.values(info.redeemed).reduce((s, n) => s + n, 0) : 0}.</p>}
+        <p className="text-[11px] uppercase tracking-[0.16em] text-white/40">The book</p>
+        <p className="mt-2 text-sm text-white/45">
+          Issued {info ? Object.values(info.issued).reduce((s, n) => s + n, 0) : 0}. Redeemed {info ? Object.values(info.redeemed).reduce((s, n) => s + n, 0) : 0}. Spent {info ? info.spentCount : 0}. The spent marks stay on the desk. This screen does not receive them, so a note you have seen cannot be matched here.
+        </p>
         {ends ? <p className="mt-2 text-xs text-white/35">Notes from this mint die {ends}.</p> : null}
       </div>
     </section>

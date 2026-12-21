@@ -7,7 +7,7 @@ const LATAM = [
 ] as const;
 
 const AFRICA = [
-  { to: "/payments", title: "Nigeria", line: "USDC moves on Solana from anywhere. A naira payout is not connected." },
+  { to: "/payments/house", title: "Nigeria", line: "You sign USDC. The Nigeria book posts naira to a 10-digit account. It does not call a bank." },
   { to: "/payments/payouts", title: "Cash pickup", line: "MoneyGram’s door. A reference is a pickup. It is not cash until they pay it out." },
 ] as const;
 
@@ -34,7 +34,7 @@ export function InternationalDesk() {
       <header>
         <p className="text-[11px] tracking-[0.16em] text-[#d7e36a] uppercase">International</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">The same USDC. The local rail is named.</h1>
-        <p className="mt-2 text-sm text-white/55">Latin America is a send you sign. Nigeria is a send you sign. A bank payout is named only where a provider is actually on.</p>
+        <p className="mt-2 text-sm text-white/55">Latin America sits with Rosis. The United States sits with the house. Nigeria is the second book. A bank payout is named only on the book that posts it.</p>
       </header>
       <section className="space-y-2">
         <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Latin America</p>

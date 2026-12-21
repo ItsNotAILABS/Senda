@@ -29,7 +29,7 @@ export async function listSolanaXStocks(): Promise<ListedStock[]> {
   if (listCache && Date.now() - listCache.at < LIST_TTL_MS) return listCache.rows;
   const rows: ListedStock[] = [];
   const seen = new Set<string>();
-  for (let page = 1; page <= 20; page++) {
+  for (let page = 1; page <= 40; page++) {
     const res = await fetch(`${ASSETS}?page=${page}`, { headers: { accept: "application/json", "user-agent": "Senda" } });
     if (!res.ok) break;
     const body = (await res.json()) as { nodes?: AssetNode[]; page?: { hasNextPage?: boolean } };
@@ -100,7 +100,7 @@ async function quoteMints(ids: string[]): Promise<Record<string, Quote>> {
     remembered.clear();
     rememberedAt = now;
   }
-  const missing = ids.filter((id) => !remembered.has(id)).slice(0, 80);
+  const missing = ids.filter((id) => !remembered.has(id)).slice(0, 200);
   const chunks: string[][] = [];
   for (let i = 0; i < missing.length; i += 40) chunks.push(missing.slice(i, i + 40));
   for (let i = 0; i < chunks.length; i += 2) {
@@ -110,7 +110,7 @@ async function quoteMints(ids: string[]): Promise<Record<string, Quote>> {
         if (!r.ok || !r.body || typeof r.body !== "object" || Array.isArray(r.body)) return;
         const body = r.body as Record<string, { usdPrice?: number; priceChange24h?: number; liquidity?: number }>;
         const found = chunk.filter((id) => Number(body[id]?.usdPrice) > 0);
-        if (found.length < 2) return;
+        if (found.length === 0) return;
         for (const id of chunk) {
           const price = Number(body[id]?.usdPrice) || 0;
           if (!(price > 0)) {

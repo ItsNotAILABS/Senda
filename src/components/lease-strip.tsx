@@ -42,7 +42,7 @@ export function LeaseStrip() {
     <section className="glass-dark rounded-2xl px-3 py-3">
       <p className="text-[11px] tracking-[0.16em] text-white/45 uppercase">Lease</p>
       <p className="mt-1 text-sm">
-        {n(row.proposed)} proposed. {n(row.priced)} still had a price. {n(row.admitted)} passed the buy gate.
+        {n(row.proposed)} names in the directory. A price is read when you look. It is not stored in the file.
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-white/45">{sources}</p>
       <p className="mt-1 text-[11px] leading-relaxed text-white/35">

@@ -103,6 +103,18 @@ verified `context.userId`** — never a client-sent id, never a demo/mock user.
 If `AGENTS.project.md` exists, it holds the user's project instructions. Follow
 it with the same priority as this file.
 
+If `PROTOCOL.md` exists, it is the surgical-pass protocol. Read it before
+writing code. A rewrite is not allowed. A change is the lines that are wrong.
+
+If `AGENTS.project.md` exists, its section **The systems that already exist**
+is mandatory before a change. The registry, the database tables, the phone
+store, the Python engines, Go, and Rust are named there. A change lands in
+the one that already owns the job. The version a person sees is
+`src/lib/release.ts`. A mistake is not a version.
+
+Before any write, run `python3 py/senda_brief/before.py --plan <file>`.
+Write the plan first. Do not touch a product file before that command prints.
+
 ---
 
 ## 1. Your environment / workspace (for you, never surfaced to the user)

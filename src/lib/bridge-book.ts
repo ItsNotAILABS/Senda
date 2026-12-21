@@ -12,7 +12,7 @@ export type BridgeCatalog = {
   missed: string[];
 };
 
-const SIGN_DESK = ["debridge", "relay", "li.fi", "lifi", "mayan", "cctp"];
+const SIGN_DESK = ["debridge", "relay", "li.fi", "lifi", "mayan", "cctp", "across"];
 const SIGN_CHAINS = new Set(["solana", "ethereum", "base", "arbitrum", "polygon", "optimism", "avalanche", "bsc", "monad", "hyperevm", "hyperliquid", "robinhood"]);
 
 const ALIAS: Record<string, string> = {
@@ -40,7 +40,7 @@ const VENUES: CatalogBridge[] = [
   { name: "Relay", key: "relay", signs: true, logo: "" },
   { name: "LI.FI", key: "lifi", signs: true, logo: "" },
   { name: "Mayan", key: "mayan", signs: true, logo: "" },
-  { name: "Across", key: "across", signs: false, logo: "" },
+  { name: "Across", key: "across", signs: true, logo: "" },
   { name: "Axelar", key: "axelar", signs: false, logo: "" },
 ];
 

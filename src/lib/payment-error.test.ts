@@ -18,5 +18,6 @@ test("a raw filesystem error never reaches a money screen", () => {
 test("a declined wallet and a submitted signature stay distinct", () => {
   assert.match(explainPayment(new Error("User rejected the request.")), /Nothing was sent/);
   assert.match(explainPayment(new Error("Submitted abc. It was not confirmed. Do not send it again.")), /Do not send it again/);
-  assert.match(explainPayment(new Error("Transfer: insufficient lamports")), /Nothing was sent/);
+  assert.match(explainPayment(new Error("Unexpected error")), /Nothing moved/);
+  assert.match(explainPayment(new Error("This dApp could be malicious")), /Nothing moved/);
 });

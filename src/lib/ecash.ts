@@ -1,3 +1,5 @@
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
+
 /** Chaum note. The mint signs a hidden serial. The book never stores a wallet. */
 
 export const DENOMS = [1, 5, 10, 25, 100] as const;
@@ -41,7 +43,7 @@ export function assertPrivateBook(book: Book): void {
   if (keys !== "issued,redeemed,spent") throw new Error("The book has a field it must not.");
   const text = JSON.stringify(book);
   if (/wallet|payer|receiver|phantom|address|pubkey|coffer/i.test(text)) throw new Error("The book names a party.");
-  if (!Array.isArray(book.spent) || !book.spent.every((row) => /^[0-9a-f]{64}$/.test(row))) throw new Error("A spent mark is not a serial hash.");
+  if (!Array.isArray(book.spent) || !book.spent.every((row) => /^[0-9a-f]{64}$|^[0-9a-f]{128}$/.test(row))) throw new Error("A spent mark is not a serial hash.");
   for (const side of [book.issued, book.redeemed]) {
     for (const key of Object.keys(side)) if (!isDenom(Number(key))) throw new Error("A count is not a denomination.");
   }
@@ -62,7 +64,7 @@ export function reserve(book: Book, backingUsd: number, denom: number): Book {
 
 export function markSpent(book: Book, serialHash: string, denom: number): Book {
   if (!isDenom(denom)) throw new Error("That denomination is not issued.");
-  if (!/^[0-9a-f]{64}$/.test(serialHash)) throw new Error("A spent mark is not a serial hash.");
+  if (!/^[0-9a-f]{64}$|^[0-9a-f]{128}$/.test(serialHash)) throw new Error("A spent mark is not a serial hash.");
   if (book.spent.includes(serialHash)) throw new Error("Already spent. Nothing moved.");
   const issued = book.issued[String(denom)] || 0;
   const redeemed = book.redeemed[String(denom)] || 0;
@@ -110,6 +112,20 @@ function gcd(a: bigint, b: bigint): bigint {
   return x;
 }
 
+function hex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** SHA-512 of the raw serial. This is the mark a new spend writes. */
+export function serialMark(serial: Uint8Array): string {
+  return hex(sha512(serial));
+}
+
+/** SHA-256 of the same bytes. A mark written before the SHA-512 cut still blocks a second spend. */
+export function serialMarkLegacy(serial: Uint8Array): string {
+  return hex(sha256(serial));
+}
+
 export function bytesToBig(bytes: Uint8Array): bigint {
   let n = 0n;
   for (const byte of bytes) n = (n << 8n) + BigInt(byte);
@@ -155,6 +171,18 @@ export function verify(serial: Uint8Array, sig: bigint, pub: MintPublic): boolea
   const message = bytesToBig(serial);
   if (message <= 0n || message >= n || sig <= 0n || sig >= n) return false;
   return modPow(sig, BigInt(pub.e), n) === message;
+}
+
+/** The mint's number and the spent mark are not the same view. A match means the blind failed. */
+export function cannotLink(blinded: bigint, serial: Uint8Array): boolean {
+  if (blinded <= 0n || serial.length !== 32) return false;
+  if (bytesToBig(serial) === blinded) return false;
+  const mark = serialMark(serial);
+  const wide = Math.max(32, Math.ceil(blinded.toString(16).length / 2));
+  if (serialMark(bigToBytes(blinded, 32)) === mark) return false;
+  if (serialMark(bigToBytes(blinded, wide)) === mark) return false;
+  if (serialMarkLegacy(bigToBytes(blinded, 32)) === serialMarkLegacy(serial)) return false;
+  return true;
 }
 
 function b64(bytes: Uint8Array): string {

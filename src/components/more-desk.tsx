@@ -21,7 +21,7 @@ const CASH: { to: string; label: string; hint: string }[] = [
   { to: "/chat", label: "Chat", hint: "A signed message to another Solana address" },
   { to: "/payments/nearby", label: "Nearby", hint: "Bluetooth, NFC, or a note" },
   { to: "/payments/exchange", label: "Exchange", hint: "Hold EUR, MXN, USDC, SOL" },
-  { to: "/world", label: "World", hint: "A link for Nigeria, and one for each place" },
+  { to: "/world", label: "World", hint: "Places and the naira token. Cash out is the house book." },
 ];
 
 const SETTINGS: { to: string; label: string; hint: string }[] = [
@@ -370,7 +370,7 @@ export function MoreDesk() {
         </div>
       </section>
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] px-5 py-4">
-        <Link to="/docs/changelog" className="text-[11px] tracking-[0.16em] text-accent uppercase">
+        <Link to="/changelog" className="text-[11px] tracking-[0.16em] text-accent uppercase">
           Senda {RELEASE}
         </Link>
         <ul className="mt-2 space-y-1 text-sm text-white/60">

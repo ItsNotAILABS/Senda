@@ -57,6 +57,9 @@ export function ChainDesk() {
                 {busy ? "…" : "Add Monad in the wallet"}
               </button>
             ) : null}
+            {lane.id === "zcash" ? (
+              <Link to="/zcash" className="mt-3 inline-flex min-h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-black">Open Zcash</Link>
+            ) : null}
             {lane.id === "robinhood" ? (
               <button
                 type="button"

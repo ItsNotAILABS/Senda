@@ -11,7 +11,7 @@ const TABS: Tab[] = ["Nigeria", "Africa", "Americas", "Europe", "Asia", "Cash"];
 type Rail = {
   title: string;
   line: string;
-  state: "Live" | "Swap" | "Pickup" | "Not on";
+  state: "Live" | "Swap" | "Pickup" | "Not on" | "Book";
   to?: string;
   cngn?: boolean;
 };
@@ -30,9 +30,10 @@ const NIGERIA: Rail[] = [
     cngn: true,
   },
   {
-    title: "OPay, PalmPay, Kuda, Moniepoint",
-    line: "Those apps take a NIP transfer. Senda does not have a NIP payout key, so this row does not move naira into them yet.",
-    state: "Not on",
+    title: "Cash out to a Nigerian account",
+    line: "You sign USDC. The Nigeria book posts the naira to a 10-digit account. OPay, PalmPay, Kuda, and Moniepoint are names on that account. This row does not call NIP.",
+    state: "Book",
+    to: "/payments/house",
   },
   {
     title: "Cash, in their hand",
@@ -97,6 +98,7 @@ const CHIP: Record<Rail["state"], string> = {
   Live: "bg-[#d6ff4a] text-[#10140a]",
   Swap: "bg-white text-[#10140a]",
   Pickup: "bg-white/15 text-white",
+  Book: "bg-white text-[#10140a]",
   "Not on": "bg-white/8 text-white/45",
 };
 
@@ -145,7 +147,7 @@ export function WorldSend() {
       <header>
         <p className="text-[11px] tracking-[0.16em] text-[#d6ff4a] uppercase">World</p>
         <h1 className="mt-1 text-[28px] leading-none font-semibold tracking-tight">Send it where they already are.</h1>
-        <p className="mt-2 text-sm leading-relaxed text-white/55">USDC to a Solana wallet works everywhere on this page. A local bank or a local app is on only when that rail is actually connected.</p>
+        <p className="mt-2 text-sm leading-relaxed text-white/55">USDC to a Solana wallet works everywhere on this page. Nigeria cash-out is the second book, not this list. A local app is on only when that rail is actually connected.</p>
       </header>
       <div className="flex gap-1 overflow-x-auto rounded-full bg-white/8 p-1">
         {TABS.map((name) => (

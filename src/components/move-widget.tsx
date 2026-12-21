@@ -103,7 +103,7 @@ export function MoveWidget({ owner }: { owner: string }) {
     <section className="rounded-[22px] border border-white/10 bg-black p-4">
       <p className="font-mono text-[10px] tracking-[0.16em] text-accent uppercase">Move</p>
       <h2 className="mt-1 text-xl font-semibold tracking-tight">Solana USDC, one signature</h2>
-      <p className="mt-1 text-sm text-white/55">Hyperliquid perps or spot, or USDC on another chain. Mayan Swift. Senda takes 8 bps. A failed route refunds to this Solana account.</p>
+      <p className="mt-1 text-sm text-white/55">Hyperliquid perps or spot, or USDC on another chain. Mayan Swift. Senda prices 8 bps on top of their quote. If they leave it off, the quote is still used, and this button does not add a second transfer. A failed route refunds to this Solana account.</p>
       <div className="mt-3 flex gap-1.5 overflow-x-auto">
         {MOVE_LANES.map((row) => (
           <button key={row.id} type="button" onClick={() => setLane(row.id)} className={cn("h-9 shrink-0 rounded-full px-3 text-xs font-semibold", lane === row.id ? "bg-white text-black" : "bg-white/10 text-white/70")}>

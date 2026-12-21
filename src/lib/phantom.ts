@@ -1,6 +1,8 @@
 import { activeSolProvider, chosenAccount, injectedSeat, leadMobile, leadName, leadWallet, liveSeats } from "@/lib/wallets";
 import { insideWalletApp, isPhoneBrowser, mobileSession, startMobileConnect, startMobileSign, type SignJob } from "@/lib/mobile-wallet";
-import { sealOpen, unlockSeal } from "@/lib/seal";
+import { passportUnlocked, signPassport } from "@/lib/passport";
+import { admitPhoneMessage } from "@/lib/phone-wallet";
+import { unlockSeal } from "@/lib/seal";
 import { askNode, nodeHost } from "@/lib/solana-nodes";
 import { PublicKey } from "@solana/web3.js";
 
@@ -83,12 +85,12 @@ export async function connectPhantom(opts?: { onlyIfTrusted?: boolean }): Promis
     const addr = res?.publicKey?.toString() || injected.publicKey?.toString();
     if (!addr) throw new Error("The wallet returned no account.");
     rememberPhantom(addr);
-    if (!sealOpen()) void unlockSeal(addr).catch(() => undefined);
+    void unlockSeal(addr).catch(() => undefined);
     return addr;
   }
   const known = mobileSession();
   if (known && !insideWalletApp()) {
-    if (!sealOpen()) void unlockSeal(known.publicKey).catch(() => undefined);
+    void unlockSeal(known.publicKey).catch(() => undefined);
     return known.publicKey;
   }
   if (isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) {
@@ -112,7 +114,45 @@ function unsignedBytes(tx: { serialize: (...args: never[]) => Uint8Array }): Uin
   }
 }
 
+function phoneKeyReady(): boolean {
+  if (!passportUnlocked()) return false;
+  try {
+    return sessionStorage.getItem("senda.door") === "phone";
+  } catch {
+    return false;
+  }
+}
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function signWithPhone(bytes: Uint8Array): Promise<string> {
+  if (bytes.length < 66 || bytes[0] < 1 || bytes[0] > 8) throw new Error("This transaction has no place for the phone key.");
+  const count = bytes[0];
+  const message = bytes.slice(1 + count * 64);
+  const admitted = await admitPhoneMessage({ data: { message: hex(message) } });
+  if (!admitted.ok) throw new Error(admitted.reason || "The phone key refused this.");
+  let slot = -1;
+  for (let i = 0; i < count; i += 1) {
+    const start = 1 + i * 64;
+    let empty = true;
+    for (let j = 0; j < 64; j += 1) if (bytes[start + j] !== 0) empty = false;
+    if (empty) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot < 0) throw new Error("This transaction already has every signature.");
+  const wire = new Uint8Array(bytes);
+  wire.set(signPassport(message), 1 + slot * 64);
+  const body = await rpc("sendTransaction", [bytesToBase64(wire), { encoding: "base64", skipPreflight: false }]);
+  if (typeof body !== "string") throw new Error("The chain did not take the phone signature.");
+  return body;
+}
+
 function phoneSign(tx: { serialize: (...args: never[]) => Uint8Array }, job: SignJob): Promise<string> {
+  if (phoneKeyReady()) return signWithPhone(unsignedBytes(tx));
   startMobileSign(unsignedBytes(tx), job);
   return new Promise(() => {});
 }
@@ -120,6 +160,7 @@ function phoneSign(tx: { serialize: (...args: never[]) => Uint8Array }, job: Sig
 async function providerOrThrow(): Promise<PhantomProvider | null> {
   const p = await waitForInjected(insideWalletApp() ? 4000 : 400);
   if (p?.signAndSendTransaction || p?.signTransaction) return p;
+  if (phoneKeyReady()) return null;
   if (isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) return null;
   throw new Error(
     insideWalletApp()

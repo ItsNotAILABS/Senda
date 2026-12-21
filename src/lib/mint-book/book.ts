@@ -105,16 +105,39 @@ export function leaseByMint(mint: string): LeaseRow | null {
 }
 
 export function searchLease(q: string, limit = 12): LeaseRow[] {
+  return discoverLease(q, limit);
+}
+
+/** Exact ticker first, then a prefix, then the name. A missing price stays on the row. */
+export function discoverLease(q: string, limit = 24): LeaseRow[] {
   const needle = q.trim().toLowerCase();
   if (needle.length < 2) return [];
   const { book, byMint } = load();
-  const exact = byMint.get(q.trim());
-  if (exact) return [exact];
   const hits: LeaseRow[] = [];
-  for (const row of book.rows) {
-    const symbol = row.symbol.toLowerCase();
-    if (symbol === needle || symbol.startsWith(needle) || row.name.toLowerCase().includes(needle)) hits.push(row);
+  const seen = new Set<string>();
+  const direct = byMint.get(q.trim());
+  if (direct) {
+    hits.push(direct);
+    seen.add(direct.mint);
   }
-  hits.sort((a, b) => Number(b.code === 1) - Number(a.code === 1) || a.symbol.localeCompare(b.symbol));
+  for (const row of book.rows) {
+    if (seen.has(row.mint)) continue;
+    const symbol = row.symbol.toLowerCase();
+    const bare = symbol.endsWith("x") ? symbol.slice(0, -1) : symbol;
+    const name = row.name.toLowerCase();
+    if (symbol === needle || bare === needle || symbol.startsWith(needle) || bare.startsWith(needle) || symbol.includes(needle) || name.includes(needle)) {
+      hits.push(row);
+      seen.add(row.mint);
+    }
+  }
+  const rank = (row: LeaseRow) => {
+    const symbol = row.symbol.toLowerCase();
+    const bare = symbol.endsWith("x") ? symbol.slice(0, -1) : symbol;
+    if (symbol === needle || bare === needle) return 0;
+    if (symbol.startsWith(needle) || bare.startsWith(needle)) return 1;
+    if (symbol.includes(needle)) return 2;
+    return 3;
+  };
+  hits.sort((a, b) => rank(a) - rank(b) || Number(b.price > 0) - Number(a.price > 0) || a.symbol.localeCompare(b.symbol));
   return hits.slice(0, limit);
 }

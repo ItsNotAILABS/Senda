@@ -107,6 +107,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn split_fund_locks_ten_bps_and_empty() {
+        assert_eq!(split_fund(9999), Ok((9990, 9)));
+        assert_eq!(split_fund(999), Ok((999, 0)));
+        assert!(split_fund(0).is_err());
+    }
+
+    #[test]
     fn the_assembly_matches_the_integer_cut() {
         for raw in [1u64, 999, 1_000, 9_999, 10_000, 1_000_000] {
             let (ticket, fee) = split_fund(raw).unwrap();

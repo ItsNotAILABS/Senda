@@ -36,9 +36,11 @@ function help() {
   node cli/senda.mjs api '{"universe":"phantom","op":"pay","to":"<address>","usd":1}'
   node cli/senda.mjs mcp tools
   node cli/senda.mjs mcp call desk --token <harness token>
+  node cli/senda.mjs mcp call rails --token <harness token>
   node cli/senda.mjs mcp call quote --token <token> --json '{"symbol":"SOL","usd":5,"side":"buy"}'
 
-A harness token is not a wallet key. Open Harness in the app and copy it.`);
+A harness token is not a wallet key. Open Harness in the app and copy it.
+rails reads the cash-out book. It does not send. World is a different desk.`);
 }
 
 async function main() {

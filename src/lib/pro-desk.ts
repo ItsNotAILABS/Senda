@@ -2,7 +2,7 @@
 
 import { spendCap } from "@/lib/spend-cap";
 
-export const PRO_TERMS = "pro-2";
+export const PRO_TERMS = "pro-3";
 const KEY = "senda.pro.v1";
 
 export type ProIntent = {
@@ -96,7 +96,7 @@ export function armPro(): ProState {
     version: PRO_TERMS,
     acceptedAt: new Date().toISOString(),
     armed: true,
-    maxTradeUsd: Math.min(spendCap(), 500),
+    maxTradeUsd: Math.min(spendCap(), 50),
     maxImpact: 1,
   };
   savePro(row);

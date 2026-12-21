@@ -11,7 +11,7 @@ const SIZES = [25, 100, 500] as const;
 export function LiquidityDesk() {
   const navigate = useNavigate();
   const [assets, setAssets] = useState<VerifiedAsset[]>([]);
-  const [note, setNote] = useState("Asking Jupiter which names still fill inside 1%.");
+  const [note, setNote] = useState("Asking the venues which names still fill inside 1%.");
   const [pick, setPick] = useState<string>("");
   const [usd, setUsd] = useState<number>(100);
   const [line, setLine] = useState("");
@@ -25,10 +25,10 @@ export function LiquidityDesk() {
       .then((book) => {
         if (!live) return;
         setAssets(book.assets);
-        setNote(book.assets.length ? book.note : "Jupiter did not clear a name inside 1%.");
+        setNote(book.assets.length ? book.note : "No venue cleared a name inside 1%.");
         setPick(book.assets[0]?.mint ?? "");
       })
-      .catch(() => live && setNote("Jupiter did not answer."));
+      .catch(() => live && setNote("The venues did not answer."));
     return () => {
       live = false;
     };
@@ -88,7 +88,7 @@ export function LiquidityDesk() {
       <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Liquidity</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight">What a pool will take.</h1>
       <p className="mt-2 text-sm leading-relaxed text-white/60">
-        Jupiter’s Liquidity Services is an issuer desk: design, seed, and market-maker introductions. This page does not file that. It quotes a listed name on Jupiter, and it stops before a signature.
+        Jupiter’s Liquidity Services is an issuer desk: design, seed, and market-maker introductions. This page does not file that. It asks Jupiter, Raydium, and DFlow, and it stops before a signature.
       </p>
       <button type="button" onClick={() => void navigate({ href: "/passport" })} className="mt-3 min-h-11 w-full rounded-[22px] border border-white/10 px-4 text-left text-sm">
         <span className="block font-semibold">An issuer file would need their identity</span>
@@ -138,7 +138,7 @@ export function LiquidityDesk() {
               ))}
             </div>
             <button type="button" disabled={busy || !asset} onClick={() => void quote()} className="mt-3 min-h-11 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40">
-              {busy ? "Asking Jupiter…" : "Quote this size"}
+              {busy ? "Asking the venues…" : "Quote this size"}
             </button>
           </>
         ) : null}

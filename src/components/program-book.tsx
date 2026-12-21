@@ -23,7 +23,7 @@ export function ProgramBook() {
     <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-4">
       <p className="font-mono text-[10px] tracking-[0.16em] text-accent uppercase">Registry</p>
       <h2 className="mt-1 text-xl font-semibold">Programs this desk can call.</h2>
-      <p className="mt-1 text-sm text-white/55">Every address is one this app already uses. Senda did not deploy them. An API row has no program id here, so none is shown. A placeholder agency id in the repo is not on this list.</p>
+      <p className="mt-1 text-sm text-white/55">Every address is one this app already uses. Senda did not deploy them. An API row has no program id here, so none is shown. A placeholder agency id in the repo is not on this list. The Solidity bearer, the audit, and the Soroban bearer are source with the same 10 basis point ticket. They are not on this list, and this page does not deploy them.</p>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search the registry" className="mt-3 min-h-11 w-full rounded-2xl border border-white/10 bg-black/30 px-3 text-sm outline-none" />
       <div className="mt-3 flex gap-1 overflow-x-auto">
         {KINDS.map((id) => (

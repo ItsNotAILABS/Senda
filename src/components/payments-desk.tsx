@@ -17,7 +17,6 @@ import { ClearStrip } from "@/components/clear-strip";
 import { MoneyBar } from "@/components/money-bar";
 import { MoneyLife } from "@/components/money-life";
 import { TransferAgent } from "@/components/transfer-agent";
-import { BearMake } from "@/components/bear-make";
 import { SendFlight } from "@/components/send-flight";
 import { PrivateRail } from "@/components/private-rail";
 import { SpaceDesk } from "@/components/space-desk";
@@ -28,6 +27,7 @@ import { noteFill } from "@/lib/account-book";
 import { connectPhantom, readChain, splHolding } from "@/lib/phantom";
 import { noteSpan } from "@/lib/profile-fns";
 import { lastBuildMs, paySol, payToken, payUsdc, warmSend } from "@/lib/solana-pay";
+import { explainPayment } from "@/lib/payment-error";
 import { laneOf } from "@/lib/slot";
 import { CCYS, CCY_META, formatMoney, type Ccy, type Contact, type Tx } from "@/lib/wallet";
 import { FxAccount } from "@/components/fx-account";
@@ -200,9 +200,8 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
             ) : sendLane === "bearer" ? (
             <div>
               <h2 className="text-2xl font-semibold tracking-tight">Bearer</h2>
-              <div className="mt-3">
-                <BearMake />
-              </div>
+              <p className="mt-1 text-sm text-white/45">The code is its own tab. USDC and SOL both leave from there.</p>
+              <Link to="/private" className="mt-3 flex h-12 items-center justify-center rounded-full bg-[#d7e36a] text-sm font-semibold text-black">Open Bearer</Link>
             </div>
             ) : (
             <div className="space-y-4">
@@ -536,7 +535,7 @@ function ChainPay({ w, cashOut = true }: { w: ReturnType<typeof useWallet>; cash
       setFlight("back");
       const ms = Math.round(performance.now() - started);
       void noteSpan({ data: { name: "send", ms, ok: false, symbol: asset.symbol } }).catch(() => undefined);
-      toast.error(e instanceof Error ? e.message : "The send did not go.");
+      toast.error(explainPayment(e));
     } finally {
       setBusy(false);
     }

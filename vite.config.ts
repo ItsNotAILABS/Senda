@@ -202,6 +202,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   optimizeDeps: {
     include: ["buffer"],
+    exclude: ["@cicero-zcash/react", "@cicero-zcash/core", "@zucchinifi/dapp-sdk"],
     rolldownOptions: {
       plugins: [
         {

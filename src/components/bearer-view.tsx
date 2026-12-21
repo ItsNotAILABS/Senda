@@ -175,7 +175,7 @@ export function BearerView({ seed }: { seed?: string }) {
     if (!bearer) return;
     setBusy(true);
     try {
-      const who = liveSolAddress() || (await connectPhantom());
+      const who = to.trim() || liveSolAddress() || (await connectPhantom());
       setTo(who);
       const signature = await releaseBear({ secret: bearer.secret, to: who, allowWallet: true });
       const witness = await settleWitness(signature);
@@ -309,7 +309,8 @@ export function BearerView({ seed }: { seed?: string }) {
     );
   }
 
-  const ready = pieces.length > 0 || (usd ?? 0) > 0;
+  const solSpendable = (sol ?? 0) > 0.002;
+  const ready = pieces.length > 0 || (usd ?? 0) > 0 || solSpendable;
   const canSplit = (usd ?? 0) > 0 && (sol ?? 0) > 0;
 
   return (
@@ -332,7 +333,7 @@ export function BearerView({ seed }: { seed?: string }) {
         <p className="text-[11px] uppercase tracking-[0.18em] text-[#d7e36a]">The claim</p>
         <h1 className="mt-2 font-display text-4xl tracking-tight">{bearer.label || "Bearer"}</h1>
         <div className="mt-3 flex items-end justify-between gap-3">
-          <p className={`font-mono text-5xl ${ready ? "senda-amount" : ""}`}>{pieces.length ? pieces.map((row) => `${row.ui} ${row.symbol}`).join(" · ") : usd == null ? (miss ? "—" : "…") : usd > 0 ? `$${usd.toFixed(2)}` : "$0.00"}</p>
+          <p className={`font-mono text-5xl ${ready ? "senda-amount" : ""}`}>{pieces.length ? pieces.map((row) => `${row.ui} ${row.symbol}`).join(" · ") : usd == null && sol == null ? (miss ? "—" : "…") : (usd ?? 0) > 0 ? `$${usd!.toFixed(2)}` : solSpendable ? `${sol!.toFixed(4)} SOL` : "$0.00"}</p>
           <div className="shrink-0 rounded-2xl bg-[#d7e36a] px-3 py-2 text-right text-black">
             <p className="font-mono text-sm font-semibold">+ {sol == null ? "…" : sol.toFixed(4)}</p>
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em]">SOL</p>
@@ -344,6 +345,8 @@ export function BearerView({ seed }: { seed?: string }) {
             <button type="button" onClick={() => load(bearer)} className="mt-3 h-11 w-full rounded-full border border-white/15 text-sm">Retry the read</button>
           </div>
         ) : null}
+        {cover ? <p className="mt-2 text-xs leading-relaxed text-white/50">{cover}</p> : null}
+        {!pieces.length && solSpendable ? <p className="mt-2 text-xs leading-relaxed text-white/50">No token is in this code. The SOL can still come back to an address you paste. This page signs with the code. Phantom does not sign the claim. The public face of the ticket cannot.</p> : null}
         <div className="mt-5 grid gap-2">
           <button type="button" disabled={busy || !ready || !covered} onClick={() => void redeem()} className={`h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black disabled:opacity-40 ${ready && covered ? "senda-claim" : ""}`}>{busy ? "Moving" : "Take it out"}</button>
           <input value={to} onChange={(event) => setTo(event.target.value)} placeholder="Solana address" spellCheck={false} className="h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-3 font-mono text-xs outline-none" />

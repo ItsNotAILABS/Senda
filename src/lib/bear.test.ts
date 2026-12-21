@@ -25,3 +25,13 @@ test("a memo in the hash is not a bearer", () => {
   assert.equal(readBearer("#hello-memo"), null);
 });
 
+test("a sealed picture is not a bearer and does not become an address", () => {
+  assert.equal(openBearer("vl1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), null);
+  assert.equal(openBearer("vt1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), null);
+  assert.equal(openBearer("/c/vl1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), null);
+  assert.equal(readBearer("#vt1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), null);
+  assert.equal(openBearer("w1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), null);
+  assert.equal(openBearer("p1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), null);
+  assert.equal(openBearer("r1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"), null);
+});
+

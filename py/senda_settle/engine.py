@@ -15,6 +15,7 @@ MAX_CENTS = 1_000_000_00
 
 DOORS: dict[str, dict[str, str]] = {
     "grok-usdc": {"destination": "Senda wallet", "opens": "grok"},
+    "grok-sol": {"destination": "Senda SOL", "opens": "grok"},
     "grok-card": {"destination": "stripe", "opens": "grok"},
     "fund-card": {"destination": "stripe", "opens": "stripe-only"},
     "card-form": {"destination": "stripe", "opens": "stripe-only"},

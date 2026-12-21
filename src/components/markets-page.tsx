@@ -148,9 +148,10 @@ export function MarketsPage({ initial }: { initial?: string }) {
 
   const local = tape.filter((r) => !query || `${r.symbol} ${r.name} ${r.id}`.toLowerCase().includes(query));
   const coins = query.length < 2 ? local : [...hits, ...local.filter((r) => !hits.some((h) => h.id === r.id))];
-  const shown = (tab === "up" ? coins.filter((r) => (r.change ?? 0) > 0) : tab === "down" ? coins.filter((r) => (r.change ?? 0) < 0) : coins)
+  const shown = (query ? coins : tab === "up" ? coins.filter((r) => (r.change ?? 0) > 0) : tab === "down" ? coins.filter((r) => (r.change ?? 0) < 0) : coins)
     .slice()
     .sort((a, b) => {
+      if (query) return 0;
       if (sort === "name") return a.symbol.localeCompare(b.symbol);
       if (sort === "price") return (b.price ?? 0) - (a.price ?? 0);
       const av = a.change == null ? -1e9 : Math.abs(a.change) <= 2 ? a.change * 100 : a.change;

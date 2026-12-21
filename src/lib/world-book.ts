@@ -439,14 +439,13 @@ export async function loadTape(): Promise<TapeRow[]> {
       if (rows.length >= 15000) break;
       if (!Array.isArray(item)) continue;
       const mint = String(item[0] || "");
-      const price = Number(item[3]);
-      if (!mint || seen.has(mint) || !(price > 0)) continue;
+      if (!mint || seen.has(mint)) continue;
       seen.add(mint);
       rows.push({
         id: mint,
         symbol: String(item[1] || ""),
         name: String(item[2] || item[1] || ""),
-        price,
+        price: null,
         change: null,
       });
     }
@@ -478,7 +477,19 @@ export const ostiumBook = createServerFn({ method: "GET" }).handler(async () => 
 
 export const jupTape = createServerFn({ method: "GET" }).handler(async () => loadTape());
 
-/** A ticker Jupiter can quote, including names that are not on the verified list. Deepest pool first. */
+/** 0 is the name you typed. Higher is a weaker match. Null means this row is not that search. */
+function queryRank(symbol: string, name: string, mint: string, q: string): number | null {
+  const s = symbol.toLowerCase();
+  const bare = s.endsWith("x") ? s.slice(0, -1) : s;
+  const n = name.toLowerCase();
+  if (s === q || bare === q || mint.toLowerCase() === q) return 0;
+  if (s.startsWith(q) || bare.startsWith(q)) return 1;
+  if (n.startsWith(q)) return 2;
+  if (s.includes(q) || n.includes(q)) return 3;
+  return null;
+}
+
+/** Search the directory and the live lists. The file does not supply the price. */
 export const searchTape = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const q = typeof input === "string" ? input : "";
@@ -488,6 +499,13 @@ export const searchTape = createServerFn({ method: "POST" })
     if (data.length < 2) return [];
     const json = await getJson(`https://lite-api.jup.ag/tokens/v2/search?query=${encodeURIComponent(data)}`, 8000).catch(() => []);
     const rows: TapeRow[] = [];
+    const seen = new Set<string>();
+    const put = (row: TapeRow) => {
+      if (!row.id || seen.has(row.id)) return;
+      seen.add(row.id);
+      rows.push(row);
+    };
+    const q = data.toLowerCase();
     if (Array.isArray(json)) {
       for (const raw of json) {
         if (!raw || typeof raw !== "object") continue;
@@ -502,11 +520,13 @@ export const searchTape = createServerFn({ method: "POST" })
           stats24h?: { priceChange?: unknown; buyVolume?: unknown; sellVolume?: unknown };
         };
         if (typeof row.id !== "string" || row.id.length < 32 || typeof row.symbol !== "string") continue;
+        const name = typeof row.name === "string" && row.name ? row.name : row.symbol;
+        if (queryRank(row.symbol, name, row.id, q) == null) continue;
         const mcap = num(row.mcap);
-        rows.push({
+        put({
           id: row.id,
           symbol: row.symbol,
-          name: typeof row.name === "string" && row.name ? row.name : row.symbol,
+          name,
           price: num(row.usdPrice),
           change: num(row.stats24h?.priceChange),
           icon: typeof row.icon === "string" ? row.icon : undefined,
@@ -515,28 +535,62 @@ export const searchTape = createServerFn({ method: "POST" })
           mcap: mcap && mcap > 0 ? mcap : undefined,
         });
       }
-      rows.sort((a, b) => (b.liquidity ?? 0) - (a.liquidity ?? 0));
     }
     try {
       const { readFileSync } = await import("node:fs");
       const book = JSON.parse(readFileSync(new URL("./book-10k.json", import.meta.url), "utf8")) as { rows?: unknown[] };
-      const seen = new Set(rows.map((row) => row.id));
-      const q = data.toLowerCase();
       for (const item of book.rows || []) {
-        if (rows.length >= 30) break;
         if (!Array.isArray(item)) continue;
         const mint = String(item[0] || "");
         const symbol = String(item[1] || "");
         const name = String(item[2] || item[1] || "");
-        const price = Number(item[3]);
-        if (!mint || seen.has(mint) || !(price > 0)) continue;
-        const hit = symbol.toLowerCase().includes(q) || name.toLowerCase().includes(q) || mint.toLowerCase() === q;
-        if (!hit) continue;
-        seen.add(mint);
-        rows.push({ id: mint, symbol, name, price, change: null });
+        if (!mint || seen.has(mint) || queryRank(symbol, name, mint, q) == null) continue;
+        put({ id: mint, symbol, name, price: null, change: null });
       }
     } catch {
       /* the book is optional while a pass is writing it */
     }
-    return rows.slice(0, 30);
+    const { discoverLease } = await import("@/lib/mint-book/book");
+    for (const row of discoverLease(data, 24)) {
+      put({
+        id: row.mint,
+        symbol: row.symbol,
+        name: row.name,
+        price: null,
+        change: null,
+      });
+    }
+    const { listSolanaXStocks } = await import("@/lib/equities");
+    const listed = await Promise.race([
+      listSolanaXStocks().catch(() => []),
+      new Promise<Awaited<ReturnType<typeof listSolanaXStocks>>>((resolve) => setTimeout(() => resolve([]), 4000)),
+    ]);
+    for (const row of listed) {
+      if (queryRank(row.symbol, row.name, row.mint, q) == null) continue;
+      put({
+        id: row.mint,
+        symbol: row.symbol,
+        name: row.halted ? `${row.name} · halted` : row.name,
+        price: null,
+        change: null,
+      });
+    }
+    rows.sort((a, b) => (queryRank(a.symbol, a.name, a.id, q) ?? 9) - (queryRank(b.symbol, b.name, b.id, q) ?? 9) || (b.liquidity ?? 0) - (a.liquidity ?? 0) || a.symbol.localeCompare(b.symbol));
+    const top = rows.slice(0, 24);
+    try {
+      const { liveMarks } = await import("@/lib/universe");
+      const marks = await liveMarks(top.map((row) => row.id));
+      for (const row of top) {
+        const px = Number(marks[row.id]?.usdPrice) || 0;
+        if (!(px > 0)) continue;
+        row.price = px;
+        const change = Number(marks[row.id]?.priceChange24h);
+        if (change) row.change = change;
+        const liquidity = Number(marks[row.id]?.liquidity) || 0;
+        if (liquidity > 0) row.liquidity = liquidity;
+      }
+    } catch {
+      /* the name still shows */
+    }
+    return top;
   });

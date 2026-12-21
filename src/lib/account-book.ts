@@ -1,5 +1,7 @@
 /** Every wallet that is open, plus every address already linked. One of them is the signer. The others stay. */
 
+import { claimBlob, deskOwner, writeBlob } from "@/lib/desk-bind";
+
 export type Seat = {
   key: string;
   name: string;
@@ -65,7 +67,8 @@ const FILLS = "senda.account.v1";
 export function listFills(): AccountFill[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = JSON.parse(localStorage.getItem(FILLS) || "[]") as AccountFill[];
+    const text = deskOwner() ? claimBlob(FILLS) : localStorage.getItem(FILLS);
+    const raw = JSON.parse(text || "[]") as AccountFill[];
     return Array.isArray(raw) ? raw.filter((row) => row && typeof row.symbol === "string" && typeof row.usd === "number") : [];
   } catch {
     return [];
@@ -77,7 +80,8 @@ export function noteFill(row: Omit<AccountFill, "id" | "at">): AccountFill {
   if (typeof window === "undefined") return next;
   const rows = [next, ...listFills()].slice(0, 200);
   try {
-    localStorage.setItem(FILLS, JSON.stringify(rows));
+    if (deskOwner()) writeBlob(FILLS, JSON.stringify(rows));
+    else localStorage.setItem(FILLS, JSON.stringify(rows));
   } catch {
     /* quota */
   }

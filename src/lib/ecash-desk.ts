@@ -13,6 +13,8 @@ import {
   markSpent,
   outstanding,
   reserve,
+  serialMark,
+  serialMarkLegacy,
   signBlind,
   unpackNote,
   verify,
@@ -121,9 +123,16 @@ export async function noteStatus() {
     outstandingUsd: outstanding(book),
     issued: book.issued,
     redeemed: book.redeemed,
-    spent: book.spent,
+    spentCount: book.spent.length,
     keys: rows.map((row) => ({ denom: row.denom, n: row.n, e: row.e })),
   };
+}
+
+function spendSerial(book: Book, serial: Uint8Array, denom: number): Book {
+  const next = serialMark(serial);
+  const prior = serialMarkLegacy(serial);
+  if (book.spent.includes(next) || book.spent.includes(prior)) throw new Error("Already spent. Nothing moved.");
+  return markSpent(book, next, denom);
 }
 
 export const ecashInfo = createServerFn({ method: "GET" }).handler(async () => noteStatus());
@@ -152,10 +161,8 @@ export const ecashRedeem = createServerFn({ method: "POST" })
     assertEpoch(opened.epoch, Date.now());
     const key = (await keysFor(opened.epoch)).find((row) => row.denom === opened.denom);
     if (!key || !verify(opened.serial, opened.sig, key)) throw new Error("Forged. Nothing was spent.");
-    const { createHash } = await import("node:crypto");
-    const serialHash = createHash("sha256").update(opened.serial).digest("hex");
     if (bytesToBig(opened.serial) === 0n) throw new Error("Forged. Nothing was spent.");
-    const book = markSpent(await loadBook(), serialHash, opened.denom);
+    const book = spendSerial(await loadBook(), opened.serial, opened.denom);
     await saveBook(book);
     return { ok: true as const, denom: opened.denom };
   });
@@ -175,10 +182,8 @@ export async function noteReissue(note: string, blinds: { blinded: string; denom
     if (!key) throw new Error("This week has no mint.");
     return key;
   });
-  const { createHash } = await import("node:crypto");
-  const serialHash = createHash("sha256").update(opened.serial).digest("hex");
   if (bytesToBig(opened.serial) === 0n) throw new Error("Forged. Nothing was spent.");
-  let book = markSpent(await loadBook(), serialHash, opened.denom);
+  let book = spendSerial(await loadBook(), opened.serial, opened.denom);
   const backingUsd = (await poolSnapshot()).usd;
   for (const row of blinds) book = reserve(book, backingUsd, row.denom);
   await saveBook(book);

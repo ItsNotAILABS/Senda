@@ -7,7 +7,6 @@ import { chainRpc, confirmSig, signAndBroadcast } from "@/lib/phantom";
 import { buildAnchorTx } from "@/lib/solana-edge";
 import { draftThing } from "@/lib/thing-route";
 import { payBatch, payUsdc } from "@/lib/solana-pay";
-import { spendCap } from "@/lib/spend-cap";
 import { launchProgram, launchRent } from "@/lib/solana-native";
 import { explainPayment } from "@/lib/payment-error";
 import { passkeyBlocks } from "@/lib/passkey";
@@ -102,7 +101,6 @@ export function LaunchDesk() {
   const [cliLine, setCliLine] = useState("");
   const [programKey, setProgramKey] = useState("");
   const [programRent, setProgramRent] = useState<number | null>(null);
-  const cap = spendCap();
 
   useEffect(() => {
     let stop = false;
@@ -353,20 +351,19 @@ export function LaunchDesk() {
     <div className="space-y-3 pb-28">
       <TokenLaunch />
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Launch</p>
-        <h2 className="mt-1 text-xl font-semibold">A thing, a price, a split.</h2>
-        <p className="mt-1 text-sm text-muted">
-          A product or a piece of software. The memo carries the hash. The name stays here. USDC moves only when Phantom signs, and only for a price already set. This is not a coin and not a claim on future revenue.
-        </p>
-        <p className="mt-2 font-mono text-xs text-white/55">{slot ? `Slot ${slot.toLocaleString("en-US")}` : "Reading the clock."} · Send cap {money(cap)}</p>
-        <p className="mt-3 text-xs text-white/45">
-          <Link to="/solana/things" className="underline">Things</Link> still seals a paper, a pass, a lineage, or a handoff. This page is the price and the split.
+        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Studio</p>
+        <h2 className="mt-1 text-3xl font-semibold tracking-tight">Launch</h2>
+        <p className="mt-2 text-sm text-white/50">Name it. Price it. Phantom signs. Not a coin.</p>
+        <p className="mt-2 text-sm text-white/45">
+          <Link to="/payments/slip" className="underline">Payslip</Link>
+          {" · "}
+          <Link to="/solana/things" className="underline">Things</Link>
+          {slot ? ` · Slot ${slot.toLocaleString("en-US")}` : ""}
         </p>
       </section>
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Solana CLI</p>
-        <h2 className="mt-1 text-lg font-semibold">An agent can open a program account.</h2>
-        <p className="mt-1 text-sm text-muted">The treasury program deploys from here. The house wallet pays the rent{programRent == null ? "" : `, about ${programRent.toFixed(3)} SOL`}. Draw stays closed. Mainnet mints use the desk above.</p>
+        <h2 className="mt-1 text-lg font-semibold">Program</h2>
+        <p className="mt-1 text-sm text-white/45">Devnet account. Draw stays closed.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" disabled={busy === "cli"} onClick={() => {
             setBusy("cli");

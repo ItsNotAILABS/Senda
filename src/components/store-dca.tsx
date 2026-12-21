@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { dcaPlan, type DcaPlan } from "@/lib/dca-plan";
+import type { DcaPlan } from "@/lib/dca-plan";
+import { priceDca } from "@/lib/desk-rules";
 import { quoteStore } from "@/lib/jup-quote";
 
 export function StoreDca({ usd }: { usd: number }) {
@@ -15,14 +16,17 @@ export function StoreDca({ usd }: { usd: number }) {
   async function price() {
     setRoundSol("");
     try {
-      const next = dcaPlan({
-        usd,
-        rounds,
-        everyDays: days,
-        strategy,
-        minUsd: strategy === "band" ? Number(low) : null,
-        maxUsd: strategy === "band" ? Number(high) : null,
+      const next = await priceDca({
+        data: {
+          usd,
+          rounds,
+          everyDays: days,
+          strategy,
+          minUsd: strategy === "band" ? Number(low) : null,
+          maxUsd: strategy === "band" ? Number(high) : null,
+        },
       });
+      if (!next.ok) throw new Error(next.error);
       setPlan(next);
       setFault("");
       const quote = await quoteStore({ data: { usd: next.perRound } });

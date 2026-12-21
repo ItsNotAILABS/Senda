@@ -412,13 +412,13 @@ export function ReclaimHost({ children }: { children: ReactNode }) {
           <button type="button" disabled={!rows?.length || busy} onClick={() => void reclaim()} className="mt-3 min-h-12 w-full rounded-full bg-[#d7e36a] text-sm font-semibold text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] disabled:opacity-40">
             {busy ? "Waiting for the wallet…" : "Sign reclaim"}
           </button>
-          <button type="button" onClick={() => { setBook(claimRecords()); setLane("bear"); }} className="mt-2 flex min-h-14 w-full items-center justify-between rounded-2xl border border-white/10 px-3 text-left">
+          <a href="/private" className="mt-2 flex min-h-14 w-full items-center justify-between rounded-2xl border border-white/10 px-3 text-left">
             <span>
               <span className="block text-sm font-semibold">Bearer</span>
               <span className="block text-xs text-white/45">A code the link did not open</span>
             </span>
             <span className="text-[#d7e36a]">→</span>
-          </button>
+          </a>
           </>
           )}
         </div>,

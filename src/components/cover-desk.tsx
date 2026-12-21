@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Shield, TrendingDown } from "lucide-react";
 import { ClearStrip } from "@/components/clear-strip";
@@ -360,14 +361,17 @@ export function CoverDesk({ names, view = "all" }: { names: HouseListing[]; view
               <p className="text-xs text-subtle">{life.term} · not a licensed policy</p>
               <h2 className="mt-2 text-4xl">{life.title}</h2>
               <p className="mt-2 text-sm text-muted">
-                {life.blurb} This does not move USDC. There is no chain policy and no payout from this page.
+                {life.blurb} This does not move USDC. There is no chain policy and no payout from this page. A written cover is a contract. It is not a licensed policy.
               </p>
+              <Link to="/contracts" className="mt-3 inline-flex min-h-11 items-center text-sm text-accent underline">Write the note</Link>
             </>
           )}
-          {owner ? (
+          {owner && mode === "drop" ? (
             <button type="button" disabled={busy} onClick={() => void open()} className="mt-5 min-h-12 rounded-full bg-accent px-6 text-sm font-semibold text-accent-fg disabled:opacity-60">
-              {busy ? "Waiting for the wallet…" : mode === "drop" ? `Sell $${usd}` : "Life does not move USDC"}
+              {busy ? "Waiting for the wallet…" : `Sell $${usd}`}
             </button>
+          ) : mode === "life" ? (
+            <p className="mt-5 text-sm text-white/45">Life does not move USDC. Nothing here is signed.</p>
           ) : (
             <div className="mt-5"><WalletPicker /></div>
           )}

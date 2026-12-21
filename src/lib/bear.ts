@@ -1,12 +1,13 @@
 /** A bear is a key in the link hash. Handing the link is the payment. The server never sees the key. */
 
 import { Buffer } from "buffer";
-import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { ACCOUNT_SIZE, createAssociatedTokenAccountIdempotentInstruction, createCloseAccountInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { broadcastSigned, phantomProvider, rpc, signAndBroadcast } from "@/lib/phantom";
 import { bearerLink, makeBearer } from "@/lib/bear-link";
 import { planSeries } from "@/lib/series-plan";
-import { assertUnlabeled, FEE_OWNER, fundSteps, splitFund, transferData, usdcTransferIx } from "@/lib/bear-plan";
+import { assertUnlabeled, FEE_OWNER, fundSteps, transferData, usdcTransferIx } from "@/lib/bear-plan";
+import { bearSplit } from "@/lib/bear-stack";
 import { spendCap } from "@/lib/spend-cap";
 import { ticketOpen, ticketSettle } from "@/lib/ticket-fns";
 
@@ -19,7 +20,31 @@ const ATA_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
 const USDC_MINT = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const SOL_FEE = 8_000_000;
 
+function fitUnits(ix: TransactionInstruction[]): number {
+  let units = 3_000;
+  for (const row of ix) {
+    const id = row.programId.toBase58();
+    if (id === SystemProgram.programId.toBase58()) units += 500;
+    else if (id === ATA_PROGRAM.toBase58()) units += 40_000;
+    else if (id === TOKEN.toBase58() || id === TOKEN_2022.toBase58()) units += 10_000;
+    else units += 12_000;
+  }
+  return Math.min(80_000, Math.max(6_000, units));
+}
+
+/** Price is zero. The signature is 5,000 lamports. A 200,000-unit limit is what makes a priority fee large. */
+function priceZero(tx: Transaction) {
+  if (tx.instructions.some((ix) => ix.programId.equals(ComputeBudgetProgram.programId))) return;
+  const units = fitUnits(tx.instructions);
+  tx.instructions = [
+    ComputeBudgetProgram.setComputeUnitLimit({ units }),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 0 }),
+    ...tx.instructions,
+  ];
+}
+
 async function signStay(tx: Transaction): Promise<string> {
+  priceZero(tx);
   const provider = phantomProvider();
   if (provider?.signTransaction) {
     const signed = await provider.signTransaction(tx);
@@ -103,10 +128,11 @@ async function rentFor(bytes: number): Promise<number> {
   return rent > 0 ? rent : bytes === 0 ? 329_600 : bytes <= ACCOUNT_SIZE ? 754_475 : 798_250;
 }
 
-/** Same cut as py/senda_cover. The amount they send is not in this number. */
+/** Same cut as py/senda_cover. 0.0016 SOL at today's rent. Higher if the floor rises. */
 export function coverLamports(tokenRent: number, systemRent: number, fee = 10_000, tokens = 1): number {
   const n = Math.max(1, tokens);
-  return n * tokenRent + systemRent + fee + 500_000;
+  const floor = n * tokenRent + systemRent + fee;
+  return Math.max(1_600_000, floor);
 }
 
 /** SOL to put in a new code so the claim cannot come up short. */
@@ -134,7 +160,14 @@ export async function claimCover(code: string): Promise<{ ok: boolean; sol: numb
   const floor = await rentFor(0);
   const need = bag.length * rent + floor + 10_000;
   const solUi = held / 1_000_000_000;
-  if (!bag.length) return { ok: false, sol: solUi, need: 0, line: "This code is empty. Nothing will move." };
+  if (!bag.length) {
+    const emptyFloor = await rentFor(0);
+    const emptyFee = 5_000;
+    if (held > emptyFloor + emptyFee) {
+      return { ok: true, sol: solUi, need: (emptyFloor + emptyFee) / 1_000_000_000, line: "This code holds SOL. The claim sends that SOL. The rent floor stays on the code." };
+    }
+    return { ok: false, sol: solUi, need: 0, line: "This code is empty. Nothing will move." };
+  }
   if (held < need) return { ok: false, sol: solUi, need: need / 1_000_000_000, line: `Short ${((need - held) / 1_000_000_000).toFixed(4)} SOL of the rent floor. Nothing will move. Your wallet is not charged.` };
   return { ok: true, sol: solUi, need: need / 1_000_000_000, line: `Rent floor is ${(rent / 1_000_000_000).toFixed(6)} SOL for the token account and ${(floor / 1_000_000_000).toFixed(6)} SOL for the code. Closing the empty account returns that rent to this wallet.` };
 }
@@ -169,7 +202,8 @@ export async function depositBear(input: { owner: string; bear: string; mint: st
   const dest = ataFor(bear, mint, program);
   const raw = BigInt(Math.round(input.amount * 10 ** input.decimals));
   if (raw <= 0n) throw new Error("Enter an amount.");
-  const cut = splitFund(raw);
+  const split = await bearSplit({ data: { raw: Number(raw) } });
+  const cut = { ticket: BigInt(split.ticket), fee: BigInt(split.fee) };
   const house = new PublicKey(FEE_OWNER);
   const feeDest = ataFor(house, mint, program);
   const destLive = await accountExists(dest);
@@ -229,8 +263,18 @@ export async function releaseBear(input: { secret: Uint8Array; to: string; allow
   const bear = Keypair.fromSecretKey(input.secret);
   if (bear.publicKey.equals(to)) throw new Error("Send it to a different wallet.");
   const bag = await bearBag(bear.publicKey.toBase58());
-  if (!bag.length) throw new Error("This code is empty. Nothing moved.");
   const ix: TransactionInstruction[] = [];
+  if (!bag.length) {
+    const sol = (await readChain("getBalance", [bear.publicKey.toBase58(), { commitment: "confirmed" }])) as { value?: number };
+    const held = Number(sol?.value || 0);
+    const floor = await rentFor(0);
+    const fee = 5_000;
+    if (held <= floor + fee) throw new Error("This code is empty. Nothing moved.");
+    const leftover = held - floor - fee;
+    const destLive = await accountExists(to);
+    if (!destLive && leftover < floor) throw new Error("That address is new and this SOL does not cover its rent. Nothing moved.");
+    ix.push(SystemProgram.transfer({ fromPubkey: bear.publicKey, toPubkey: to, lamports: leftover }));
+  } else {
   let opened = 0;
   for (const piece of bag) {
     const mint = new PublicKey(piece.mint);
@@ -253,11 +297,13 @@ export async function releaseBear(input: { secret: Uint8Array; to: string; allow
   if (leftover > 0 && (destLive || leftover >= floor)) {
     ix.push(SystemProgram.transfer({ fromPubkey: bear.publicKey, toPubkey: to, lamports: leftover }));
   }
+  }
   assertUnlabeled(ix);
   const tx = new Transaction();
   tx.feePayer = bear.publicKey;
   tx.recentBlockhash = await blockhash();
   tx.add(...ix);
+  priceZero(tx);
   tx.sign(bear);
   try {
     return await broadcastSigned(tx);
@@ -286,14 +332,13 @@ export async function fundBear(input: { owner: string; bear: string; usd: number
   const need = (await coverForNewCode()).lamports;
   const have = Number(((await readChain("getBalance", [bear.toBase58(), { commitment: "confirmed" }])) as { value?: number }).value || 0);
   const top = Math.max(0, need - have);
-  const { ensureFeeSol } = await import("@/lib/jup-sign");
-  await ensureFeeSol(owner.toBase58(), { needLamports: top + 20_000, reserveRaw: Math.round(usd * 1_000_000) });
   const sender = Number(((await readChain("getBalance", [owner.toBase58(), { commitment: "confirmed" }])) as { value?: number }).value || 0);
   if (sender < top + 15_000) {
     throw new Error(`The ${usd} USDC goes in whole. This wallet needs ${(need / 1_000_000_000).toFixed(4)} SOL beside it so they can take the code out. That SOL is not taken from the USDC.`);
   }
   const raw = BigInt(Math.round(usd * 1_000_000));
-  const cut = splitFund(raw);
+  const split = await bearSplit({ data: { raw: Number(raw) } });
+  const cut = { ticket: BigInt(split.ticket), fee: BigInt(split.fee) };
   const house = new PublicKey(FEE_OWNER);
   const feeDest = ata(house);
   const destLive = await accountExists(ata(bear));
@@ -355,6 +400,7 @@ async function moveBear(input: { secret: Uint8Array; to: PublicKey; raw: bigint;
   tx.feePayer = bear.publicKey;
   tx.recentBlockhash = await blockhash();
   tx.add(...ix);
+  priceZero(tx);
   tx.sign(bear);
   return broadcastSigned(tx);
 }
@@ -393,6 +439,7 @@ export async function cashBear(input: { secret: Uint8Array; to: string }): Promi
   tx.feePayer = bear.publicKey;
   tx.recentBlockhash = await blockhash();
   tx.add(...ix);
+  priceZero(tx);
   tx.sign(bear);
   const signature = await broadcastSigned(tx);
   if (reserved.receivers.length) await ticketSettle({ data: { ticket: bear.publicKey.toBase58(), signature } });
@@ -463,6 +510,7 @@ export async function splitSeries(input: { secret: Uint8Array; usd: number; coun
   tx.feePayer = bear.publicKey;
   tx.recentBlockhash = await blockhash();
   tx.add(...ix);
+  priceZero(tx);
   tx.sign(bear);
   const signature = await broadcastSigned(tx);
   return {

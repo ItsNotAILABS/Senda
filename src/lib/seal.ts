@@ -1,3 +1,8 @@
+import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha512 } from "@noble/hashes/sha2.js";
+import { shake256 } from "@noble/hashes/sha3.js";
+import { openBytes, sealBytes, type PrivateBox } from "@/lib/private-box";
 import { finishGrant, listBlobs, openNonce, putBlob } from "@/lib/sealed-store";
 import { deskOwner, scopedKey, slotKind } from "@/lib/desk-bind";
 
@@ -329,3 +334,195 @@ function unb64(value: string): Uint8Array {
 }
 
 install();
+
+/** Same construction as py/senda_seal/engine.py. 200,000 rounds. A wrong PIN returns nothing. */
+
+const VAULT_ROUNDS = 200_000;
+
+function catBytes(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+function b64e(bytes: Uint8Array): string {
+  return b64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+function b64d(text: string): Uint8Array {
+  const pad = text.replaceAll("-", "+").replaceAll("_", "/");
+  return unb64(pad + "=".repeat((4 - (pad.length % 4)) % 4));
+}
+
+function mulByte(a: number, b: number): number {
+  let p = 0;
+  for (let i = 0; i < 8; i += 1) {
+    if (b & 1) p ^= a;
+    const hi = a & 0x80;
+    a = (a << 1) & 0xff;
+    if (hi) a ^= 0x1b;
+    b >>= 1;
+  }
+  return p;
+}
+
+function invByte(n: number): number {
+  let r = 1;
+  let p = n;
+  let e = 254;
+  while (e) {
+    if (e & 1) r = mulByte(r, p);
+    p = mulByte(p, p);
+    e >>= 1;
+  }
+  return r;
+}
+
+function keystream(key: Uint8Array, nonce: Uint8Array, size: number): Uint8Array {
+  return shake256(catBytes([new TextEncoder().encode("senda-seal-v1"), key, nonce]), { dkLen: size });
+}
+
+function mac(key: Uint8Array, nonce: Uint8Array, cipher: Uint8Array): Uint8Array {
+  return hmac(sha512, key, catBytes([new TextEncoder().encode("senda-seal-mac-v1"), nonce, cipher]));
+}
+
+function box(plain: Uint8Array, key: Uint8Array, nonce: Uint8Array): Uint8Array {
+  const stream = keystream(key, nonce, plain.length);
+  const cipher = new Uint8Array(plain.length);
+  for (let i = 0; i < plain.length; i += 1) cipher[i] = plain[i] ^ stream[i];
+  return catBytes([nonce, mac(key, nonce, cipher), cipher]);
+}
+
+function unbox(packed: Uint8Array, key: Uint8Array): Uint8Array | null {
+  if (packed.length < 80) return null;
+  const nonce = packed.slice(0, 16);
+  const mark = packed.slice(16, 80);
+  const cipher = packed.slice(80);
+  const expect = mac(key, nonce, cipher);
+  let diff = 0;
+  for (let i = 0; i < 64; i += 1) diff |= mark[i] ^ expect[i];
+  if (diff !== 0) return null;
+  const stream = keystream(key, nonce, cipher.length);
+  const plain = new Uint8Array(cipher.length);
+  for (let i = 0; i < cipher.length; i += 1) plain[i] = cipher[i] ^ stream[i];
+  return plain;
+}
+
+function veilKey(opening: Uint8Array): Uint8Array {
+  return shake256(catBytes([new TextEncoder().encode("senda-veil-v1"), opening]), { dkLen: 32 });
+}
+
+function vaultKey(pin: string, salt: Uint8Array): Uint8Array {
+  return pbkdf2(sha512, new TextEncoder().encode(pin), salt, { c: VAULT_ROUNDS, dkLen: 32 });
+}
+
+function randomBytes(size: number): Uint8Array {
+  const out = new Uint8Array(size);
+  crypto.getRandomValues(out);
+  return out;
+}
+
+export function sealVeil(secret: Uint8Array, opening = randomBytes(16), nonce = randomBytes(16)): { blob: string; key: string } {
+  if (secret.length !== 64) throw new Error("That is not a key.");
+  return { blob: `vl1.${b64e(box(secret, veilKey(opening), nonce))}`, key: b64e(opening) };
+}
+
+export function openVeil(blob: string, opening: string): Uint8Array | null {
+  if (!blob.startsWith("vl1.")) return null;
+  try {
+    const plain = unbox(b64d(blob.slice(4)), veilKey(b64d(opening.trim())));
+    return plain && plain.length === 64 ? plain : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sealVeilStrong(secret: Uint8Array, opening = b64e(randomBytes(18))): Promise<{ blob: string; key: string }> {
+  if (secret.length !== 64) throw new Error("That is not a key.");
+  const sealed = await sealBytes(secret, opening);
+  return { blob: `vl3.${b64e(new TextEncoder().encode(JSON.stringify(sealed)))}`, key: opening };
+}
+
+export async function openVeilStrong(blob: string, opening: string): Promise<Uint8Array | null> {
+  if (!blob.startsWith("vl3.")) return null;
+  try {
+    const row = JSON.parse(new TextDecoder().decode(b64d(blob.slice(4)))) as PrivateBox;
+    const plain = await openBytes(row, opening.trim());
+    return plain.length === 64 ? plain : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sealVault(secret: Uint8Array, pin: string, salt = randomBytes(16), nonce = randomBytes(16)): string {
+  if (secret.length !== 64) throw new Error("That is not a key.");
+  if (!/^\d{6}$/.test(pin)) throw new Error("The vault takes a 6-digit PIN.");
+  return `vt1.${b64e(catBytes([salt, box(secret, vaultKey(pin, salt), nonce)]))}`;
+}
+
+export function openVault(blob: string, pin: string): Uint8Array | null {
+  if (!blob.startsWith("vt1.") || !/^\d{6}$/.test(pin)) return null;
+  try {
+    const packed = b64d(blob.slice(4));
+    if (packed.length < 96) return null;
+    const plain = unbox(packed.slice(16), vaultKey(pin, packed.slice(0, 16)));
+    return plain && plain.length === 64 ? plain : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sealedBlob(text: string): string | null {
+  const hit = text.trim().match(/(?:^|\/)(vl3\.[A-Za-z0-9_-]+|v[lt]1\.[A-Za-z0-9_-]+)/);
+  return hit?.[1] ?? null;
+}
+
+function shareAt(secret: Uint8Array, coeff: Uint8Array, x: number): Uint8Array {
+  const y = new Uint8Array(64);
+  for (let i = 0; i < 64; i += 1) y[i] = secret[i] ^ mulByte(coeff[i], x);
+  return y;
+}
+
+export function lineSplit(secret: Uint8Array): { wallet: string; pocket: string; paper: string } {
+  if (secret.length !== 64) throw new Error("That is not a key.");
+  const slope = randomBytes(64);
+  return {
+    wallet: `w1.${b64e(shareAt(secret, slope, 1))}`,
+    pocket: `p1.${b64e(shareAt(secret, slope, 2))}`,
+    paper: `r1.${b64e(shareAt(secret, slope, 3))}`,
+  };
+}
+
+export function lineJoin(left: string, right: string): Uint8Array | null {
+  const marks: Record<string, number> = { "w1.": 1, "p1.": 2, "r1.": 3 };
+  function part(text: string): { x: number; y: Uint8Array } | null {
+    const hit = Object.keys(marks).find((prefix) => text.startsWith(prefix));
+    if (!hit) return null;
+    try {
+      const y = b64d(text.slice(hit.length));
+      return y.length === 64 ? { x: marks[hit], y } : null;
+    } catch {
+      return null;
+    }
+  }
+  const a = part(left.trim());
+  const b = part(right.trim());
+  if (!a || !b || a.x === b.x) return null;
+  const span = a.x ^ b.x;
+  const secret = new Uint8Array(64);
+  for (let i = 0; i < 64; i += 1) {
+    secret[i] = mulByte(a.y[i], mulByte(b.x, invByte(span))) ^ mulByte(b.y[i], mulByte(a.x, invByte(span)));
+  }
+  return secret;
+}
+
+export async function openSealed(blob: string, key: string): Promise<Uint8Array | null> {
+  if (blob.startsWith("vt1.")) return openVault(blob, key);
+  if (blob.startsWith("vl1.")) return openVeil(blob, key);
+  if (blob.startsWith("vl3.")) return openVeilStrong(blob, key);
+  return null;
+}

@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from senda_ticket.engine import Book
+from senda_ticket.engine import Book, main, protocol
 
 
 class TicketTest(unittest.TestCase):
@@ -37,6 +37,31 @@ class TicketTest(unittest.TestCase):
         self.assertIn("uint256 public constant FEE_BPS = 10;", text)
         self.assertIn("(raw * FEE_BPS) / 10_000", text)
         self.assertIn("if (!row.open) revert Taken();", text)
+
+    def test_protocol_names_the_owner_and_refuses_a_stranger(self):
+        ticket = protocol("ticket")
+        self.assertTrue(ticket["ok"])
+        self.assertEqual(ticket["owner"], "senda_ticket")
+        self.assertEqual(ticket["holds"], "key")
+        self.assertEqual(ticket["contract"], "BearerTicket")
+        self.assertEqual(ticket["shield"], "senda-shield")
+        self.assertIn("confidential rail", ticket["line"])
+        self.assertEqual(protocol("veil")["owner"], "senda_seal")
+        self.assertEqual(protocol("vault")["owner"], "senda_seal")
+        self.assertIn("PIN", protocol("vault")["line"])
+        self.assertFalse(protocol("mixer")["ok"])
+
+    def test_protocol_answers_on_stdin(self):
+        import io
+        import json
+        from unittest.mock import patch
+
+        buf = io.StringIO()
+        with patch("sys.stdin", io.StringIO('{"kind":"ticket"}')), patch("sys.stdout", buf):
+            main()
+        body = json.loads(buf.getvalue())
+        self.assertEqual(body["holds"], "key")
+        self.assertEqual(body["contract"], "BearerTicket")
 
 
 if __name__ == "__main__":

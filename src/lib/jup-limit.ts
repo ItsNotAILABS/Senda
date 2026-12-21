@@ -3,6 +3,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { noteSkippedFee, orderFeeAttach } from "@/lib/desk-fee";
+import { orderOnStack } from "@/lib/stack-rule.server";
 
 const CREATE = "https://lite-api.jup.ag/trigger/v1/createOrder";
 const EXECUTE = "https://lite-api.jup.ag/trigger/v1/execute";
@@ -10,8 +11,10 @@ const EXECUTE = "https://lite-api.jup.ag/trigger/v1/execute";
 function limitBody(
   input: { maker: string; inputMint: string; outputMint: string; makingAmount: string; takingAmount: string; expiredAt?: number },
   withFee: boolean,
+  feeBps: string,
 ) {
   const fee = withFee ? orderFeeAttach(input.outputMint) : {};
+  if (fee.feeBps) fee.feeBps = feeBps;
   const params: { makingAmount: string; takingAmount: string; feeBps?: string; expiredAt?: string } = {
     makingAmount: input.makingAmount,
     takingAmount: input.takingAmount,
@@ -41,10 +44,13 @@ export const jupLimitCreate = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data }) => {
+    const ruled = await orderOnStack("limit");
+    if (!ruled.ok || ruled.live !== true) return { ok: false as const, reason: ruled.error || "Limit is not a live rail." };
+    const feeBps = String(ruled.feeBps ?? 0);
     const res = await fetch(CREATE, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify(limitBody(data, true)),
+      body: JSON.stringify(limitBody(data, true, feeBps)),
       signal: AbortSignal.timeout(8000),
     });
     const json = (await res.json()) as { requestId?: string; transaction?: string; error?: string; code?: number };
@@ -57,7 +63,7 @@ export const jupLimitCreate = createServerFn({ method: "POST" })
       const again = await fetch(CREATE, {
         method: "POST",
         headers: { accept: "application/json", "content-type": "application/json" },
-        body: JSON.stringify(limitBody(data, false)),
+        body: JSON.stringify(limitBody(data, false, feeBps)),
         signal: AbortSignal.timeout(8000),
       });
       const plain = (await again.json()) as { requestId?: string; transaction?: string; error?: string };

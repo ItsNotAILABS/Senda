@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
-import { assertEpoch, assertPrivateBook, blind, changeDenoms, emptyBook, epochNow, markSpent, packNote, packPurse, reserve, signBlind, splitUsd, unblind, unpackNote, unpackPurse, verify, type MintSecret } from "./ecash.ts";
+import { assertEpoch, assertPrivateBook, blind, cannotLink, changeDenoms, emptyBook, epochNow, markSpent, packNote, packPurse, reserve, serialMark, signBlind, splitUsd, unblind, unpackNote, unpackPurse, verify, type MintSecret } from "./ecash.ts";
 
 function mint(): MintSecret {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 1024, publicExponent: 65537 });
@@ -11,6 +11,18 @@ function mint(): MintSecret {
   const d = Buffer.from(jwk.d, "base64url");
   return { n: BigInt("0x" + n.toString("hex")).toString(), e: BigInt("0x" + e.toString("hex")).toString(), d: BigInt("0x" + d.toString("hex")).toString() };
 }
+
+test("the mint's number cannot be matched to the serial or the spent mark", () => {
+  const key = mint();
+  const serial = crypto.getRandomValues(new Uint8Array(32));
+  const hidden = blind(serial, key);
+  assert.equal(cannotLink(hidden.blinded, serial), true);
+  assert.equal(cannotLink(BigInt("0x" + [...serial].map((b) => b.toString(16).padStart(2, "0")).join("")), serial), false);
+  const sig = unblind(signBlind(hidden.blinded, key), hidden.r, key);
+  const note = packNote(serial, 5, epochNow(), sig, key);
+  assert.equal(note.includes(hidden.blinded.toString()), false);
+  assert.notEqual(serialMark(serial), serialMark(new Uint8Array(32)));
+});
 
 test("the mint signs a serial it never sees", () => {
   const key = mint();
@@ -31,7 +43,8 @@ test("unbacked, forged, double-spend, and expiry are refused", () => {
   const hash = "ab".repeat(32);
   book = markSpent(book, hash, 5);
   assert.throws(() => markSpent(book, hash, 5), /Already spent/);
-  assert.throws(() => markSpent(book, "cd".repeat(32), 5), /Forged/);
+  assert.throws(() => markSpent(book, "cd".repeat(64), 5), /Forged/);
+  assert.throws(() => markSpent(book, "ab".repeat(16), 5), /not a serial hash/);
   assert.throws(() => assertEpoch(epochNow() - 1, Date.now()), /expired/);
 });
 

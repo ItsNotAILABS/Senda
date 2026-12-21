@@ -1,9 +1,9 @@
 import { pixCheck } from "@/lib/pix";
 import { speiCheck } from "@/lib/spei";
 
-export const HOUSE_RULES = "senda.rails.4";
+export const HOUSE_RULES = "senda.rails.5";
 
-export type Desk = "rosis" | "house";
+export type Desk = "rosis" | "house" | "nigeria";
 
 export type Field = {
   id: string;
@@ -154,12 +154,34 @@ export const CORRIDORS: Corridor[] = [
       { id: "cci", label: "CCI", hint: "20 digits" },
     ],
   },
+  {
+    id: "ng-bank",
+    country: "Nigeria",
+    rail: "Bank account",
+    ccy: "NGN",
+    desk: "nigeria",
+    minUsd: 10,
+    maxUsd: 5_000,
+    feeBps: 50,
+    feeUsd: 0.5,
+    fields: [
+      { id: "name", label: "Name on the account", hint: "As the bank has it" },
+      { id: "bank", label: "Bank", hint: "The name on the account. OPay, PalmPay, Kuda, and Moniepoint are names, not apps this desk calls." },
+      { id: "account", label: "Account", hint: "10 digits" },
+    ],
+  },
 ];
 
 const GT_BANKS = ["banco industrial", "banrural", "bac", "g&t", "gt"];
 
 export function corridorById(id: string): Corridor | undefined {
   return CORRIDORS.find((row) => row.id === id);
+}
+
+export function deskPosts(desk: Desk): string {
+  if (desk === "nigeria") return "The Nigeria book posts the naira";
+  if (desk === "rosis") return "Rosis posts the local credit";
+  return "House posts the US credit";
 }
 
 function digits(value: string): string {
@@ -210,6 +232,10 @@ export function checkAccount(corridor: Corridor, account: Record<string, string>
   }
   if (corridor.id === "ar-cvu" && digits(account.cvu || "").length !== 22) return "A CBU or CVU is 22 digits.";
   if (corridor.id === "pe-cci" && digits(account.cci || "").length !== 20) return "A CCI is 20 digits.";
+  if (corridor.id === "ng-bank") {
+    if ((account.bank || "").trim().length < 2) return "Name the bank on the account.";
+    if (digits(account.account || "").length !== 10) return "A Nigerian account is 10 digits.";
+  }
   return null;
 }
 

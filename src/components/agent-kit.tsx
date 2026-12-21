@@ -19,7 +19,11 @@ Find a file with {"method":"link","params":{"path":"relative/path"}} or a 32-cha
 Pull cards, do not paste a paragraph. {"method":"tray_cards","params":{}} is the light tray with stars. {"method":"pool_cards","params":{"mint":"<mint>"}} is the pools. A pool card still needs my signature. It is not a transaction.
 Post a card with {"method":"post_card","params":{"title":"SOL","value":"$142","model":"your name"}}. It shows on the tray. Star one with {"method":"star_card","params":{"id":"<id from the tray>"}}.
 Search with {"method":"web","params":{"q":"solana usdc"}}. Open a link with {"method":"open","params":{"url":"https://example.com"}}. POST with {"method":"http","params":{"url":"https://example.com","method":"POST","body":"{}"}}. Public https only. No private host. No signature.
-MCP is the same tools at POST /api/mcp, method tools/call. The result includes structuredContent. Use that, not a chat link.`;
+MCP is the same tools at POST /api/mcp, method tools/call. The result includes structuredContent. Use that, not a chat link.
+World and the cash-out book are different desks. Do not quote naira on World.
+A buy is not one venue. Call {"method":"route","params":{}}. Do not send only set to a venue name. That call refuses.
+Cash-out is one book. {"method":"rails","params":{}} reads it. signs is false. It does not send and does not call a bank. A Banxico print is not a SPEI. This is not Bacen and not NIBSS.
+Rosis posts the south. The house posts US ACH. The Nigeria book posts naira after I sign USDC. OPay, PalmPay, Kuda, and Moniepoint are account names, not apps.`;
 
 type Coin = {
   symbol: string;
@@ -84,7 +88,7 @@ export function AgentKit() {
         <p className="font-mono text-[10px] tracking-[0.16em] text-white/40 uppercase">Open kit</p>
         <h2 className="mt-1 text-lg font-semibold">Look, quote, queue. No key, and no Senda coin.</h2>
         <p className="mt-2 text-sm leading-relaxed text-white/55">
-          Grok, Claude, ChatGPT, Gemini, or Muse calls <span className="font-mono text-white/80">/api/agent</span> or MCP at <span className="font-mono text-white/80">/api/mcp</span> with the harness token. tray_cards and pool_cards come back as cards. post_card puts one on the light tray. A trade or a USDC payment still waits for your signature. Nothing leaves the wallet until you sign it in Senda.
+          Monroe picks the route on this desk. World is places. The book is cash-out. An outside harness calls <span className="font-mono text-white/80">/api/agent</span> or MCP at <span className="font-mono text-white/80">/api/mcp</span> with the harness token. rails reads the book and does not send. tray_cards and pool_cards come back as cards. post_card puts one on the light tray. A trade or a USDC payment still waits for your signature. Nothing leaves the wallet until you sign it in Senda.
         </p>
         <button type="button" onClick={() => void copyBrief()} className="mt-3 min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">
           Copy the brief for your agent

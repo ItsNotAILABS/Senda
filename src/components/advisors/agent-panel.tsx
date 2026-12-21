@@ -98,7 +98,7 @@ export function AgentPanel() {
         <p className="font-mono text-[10px] tracking-[0.16em] text-[#d6ff4a] uppercase">Devnet agent</p>
         <h2 className="mt-1 text-lg font-semibold">A key that stays sealed</h2>
         <p className="mt-1 text-xs leading-relaxed text-white/45">
-          The secret is encrypted in this browser with PBKDF2-SHA256, 250,000 rounds, then AES-GCM. Senda does not keep the passphrase or the key. This address is Solana devnet. It cannot spend mainnet USDC. A strategy Sign still asks Phantom.
+          The secret is encrypted in this browser with PBKDF2-SHA256, 250,000 rounds, then AES-GCM. Senda does not keep the passphrase or the key. This phone is the account. This address spends devnet only. It cannot spend mainnet USDC. Mainnet still asks Phantom or Coffer. A strategy Sign still asks Phantom.
         </p>
         <label className="mt-3 block text-xs text-white/45">
           Name

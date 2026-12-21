@@ -74,12 +74,14 @@ export function PayScan({ onCode }: { onCode: (text: string) => void }) {
 
   return (
     <div>
-      <div className="flex gap-2">
+      <p className="text-sm font-medium text-white">Point the camera at the square code.</p>
+      <p className="mt-1 text-xs leading-relaxed text-white/50">That square is the QR. You can also choose a picture of it, or paste the link under this.</p>
+      <div className="mt-3 flex gap-2">
         <button type="button" onClick={() => setOn((v) => !v)} className="min-h-12 flex-1 rounded-full bg-white px-4 text-sm font-semibold text-black">
-          {on ? "Stop" : "Scan"}
+          {on ? "Close the camera" : "Open the camera"}
         </button>
         <button type="button" onClick={() => fileRef.current?.click()} className="min-h-12 flex-1 rounded-full border border-white/15 px-4 text-sm font-semibold">
-          Load a photo
+          Choose a picture
         </button>
         <input
           ref={fileRef}
@@ -99,7 +101,7 @@ export function PayScan({ onCode }: { onCode: (text: string) => void }) {
           <video ref={videoRef} muted playsInline className="aspect-square w-full object-cover" />
           <div className="pointer-events-none absolute inset-6 rounded-2xl border-2 border-[#d7e36a]/80" />
           <span className="senda-scan pointer-events-none absolute inset-x-8 h-[2px] bg-[#d7e36a] shadow-[0_0_12px_#d7e36a]" />
-          <p className="absolute inset-x-0 bottom-3 text-center text-xs font-semibold text-white">Hold the code in the frame</p>
+          <p className="absolute inset-x-0 bottom-3 text-center text-xs font-semibold text-white">Put the square code inside the box</p>
         </div>
       ) : null}
     </div>

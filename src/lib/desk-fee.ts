@@ -1,6 +1,7 @@
 /** One fee, on entry. A market buy is 0.10%. A resting buy is 0.05% when the fill can pay USDC. Selling to USDC and closing are free. */
 
 import { PublicKey } from "@solana/web3.js";
+import { SENDA_USDC } from "@/lib/senda-receive";
 import { chosenAccount } from "@/lib/wallets";
 
 /** Resting buy, charged on the fill when Jupiter can take it in USDC. */
@@ -8,6 +9,8 @@ export const ORDER_FEE_BPS = 5;
 export const DEEP_FEE_BPS = ORDER_FEE_BPS;
 /** Market buy or opening a position. */
 export const MARKET_FEE_BPS = 10;
+/** A trade the agent created. A trade a person places is not this rate. */
+export const AGENT_FEE_BPS = 2;
 /** Older wider book. Still recognized so a leftover caller does not drop its fee. */
 export const DESK_FEE_BPS = 8;
 export const SEND_FEE_BPS = 10;
@@ -92,7 +95,7 @@ export function deskFeeLine(usd: number): string {
   const rest = tradeSpread(usd, "order", "buy");
   const entryShown = entry.usd > 0 ? `$${entry.usd.toFixed(4)}` : "$0";
   const restShown = rest.usd > 0 ? `$${rest.usd.toFixed(4)}` : "$0";
-  return `A market buy is 0.10%, ${entryShown} on this size. A limit, stop, TWAP, or DCA is 0.05%, ${restShown}, taken in USDC before it rests. A market sell to USDC is free. Leaving Solana is 0.05% on Standard, 0.15% on Faster, and 0.40% on Fastest. A USDC send is 0.10%.`;
+  return `A market buy is 0.10%, ${entryShown} on this size. A limit, stop, TWAP, or DCA is 0.05%, ${restShown}, taken in USDC before it rests. A market sell to USDC is free. Leaving Solana is 0.05% on Standard, 0.15% on Faster, and 0.40% on Fastest. A USDC send is 0.10%. A trade the agent creates is 0.02%.`;
 }
 
 export function feeQuoteParam(bps = 0): string {
@@ -175,17 +178,19 @@ export function tradeSpread(usd: number, lane: TradeLane = "hand", side: FeeSide
   if (lane === "convert" || side === "sell") {
     return { bps: 0, usd: 0, why: "Selling to USDC and closing are free." };
   }
+  const agent = lane === "agent" || lane === "batch";
   const resting = lane === "order";
-  const base = resting ? ORDER_FEE_BPS : MARKET_FEE_BPS;
+  const base = agent ? AGENT_FEE_BPS : resting ? ORDER_FEE_BPS : MARKET_FEE_BPS;
   const bps = chargedBps(base, owner);
   const cut = Math.round(((usd * bps) / 10_000) * 10_000) / 10_000;
   const who = lane === "batch" ? "Agent batch" : lane === "agent" ? "Agent" : resting ? "Resting buy" : "Entry";
   const rate = `${(bps / 100).toFixed(2)}%`;
   const cutLine = bps < base ? ` Recovery is on, so this is ${base - bps} bps under the desk rate.` : "";
+  const scope = agent ? " This trade was created by the agent. A trade you place is still 0.10% on a market buy and 0.05% when it rests." : "";
   return {
     bps,
     usd: cut,
-    why: `${who}. ${rate}, $${cut.toFixed(4)}. One fee, on the way in. A sell to USDC is free.${cutLine}`,
+    why: `${who}. ${rate}, $${cut.toFixed(4)}. One fee, on the way in. A sell to USDC is free.${cutLine}${scope}`,
   };
 }
 

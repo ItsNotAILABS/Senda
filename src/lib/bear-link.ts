@@ -41,7 +41,7 @@ export function bearerLink(secret: Uint8Array, label = ""): string {
 export function readBearer(hash: string): Bearer | null {
   const raw = hash.replace(/^#/, "").trim();
   if (!raw || raw.includes("&") || raw.toLowerCase().includes("memo")) return null;
-  if (raw.startsWith("tn.") || raw.startsWith("tk.")) return null;
+  if (raw.startsWith("tn.") || raw.startsWith("tk.") || raw.startsWith("vl1.") || raw.startsWith("vt1.") || raw.startsWith("w1.") || raw.startsWith("p1.") || raw.startsWith("r1.")) return null;
   const cut = raw.indexOf("~");
   const key = cut === -1 ? raw : raw.slice(0, cut);
   const note = cut === -1 ? "" : cleanLabel(decodeURIComponent(raw.slice(cut + 1)));

@@ -151,7 +151,7 @@ export const ensureHoldWallet = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ network: z.enum(["devnet", "mainnet-beta"]) }).parse(input))
   .handler(async ({ data }): Promise<CofferListed> => {
     const token = await apiKey();
-    if (!token) throw new Error("COFFER_API_KEY is not set. No long-term wallet was opened.");
+    if (!token) throw new Error("The treasury note on this host has no Coffer line. No long-term wallet was opened.");
     const listed = await listAll(token);
     const found = pickProduction(listed, "Senda hold", data.network);
     if (found?.id && found.address) {
@@ -175,7 +175,7 @@ export const ensureProductionWallets = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ network: z.enum(["devnet", "mainnet-beta"]) }).parse(input))
   .handler(async ({ data }): Promise<ProductionWallet[]> => {
     const token = await apiKey();
-    if (!token) throw new Error("COFFER_API_KEY is not set. No production wallet was opened.");
+    if (!token) throw new Error("The treasury note on this host has no Coffer line. No production wallet was opened.");
     return openProduction(token, data.network);
   });
 
@@ -194,7 +194,7 @@ export const ensureSpendNest = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ network: z.enum(["devnet", "mainnet-beta"]) }).parse(input))
   .handler(async ({ data }): Promise<SpendNest> => {
     const token = await apiKey();
-    if (!token) throw new Error("COFFER_API_KEY is not set. No limit was set.");
+    if (!token) throw new Error("The treasury note on this host has no Coffer line. No limit was set.");
     await openProduction(token, data.network);
     const listed = await listAll(token);
     let parent = listed.find((row) => row.type === "nested" && row.label === "Senda limits" && (row.network || data.network) === data.network);

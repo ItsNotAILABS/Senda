@@ -1,4 +1,4 @@
-/** Mayan quote. The referrer is Senda's Solana address. The person pays 8 bps. */
+/** Mayan quote. Senda prices 8 bps on top. A quote is not thrown out when Mayan leaves the fee off. */
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -53,7 +53,9 @@ function lines(amount: number, quote: Json): FeeLine[] {
   const hcBox = row.hcSwiftDeposit;
   const hc = hcBox && typeof hcBox === "object" && !Array.isArray(hcBox) ? num(hcBox.relayerFee64) / 1e6 : 0;
   const referrer = num(row.referrerFeeUsd);
-  const named = protocol + bridge + hc + referrer;
+  const attached = num(row.referrerBps) === MAYAN_FEE_BPS && referrer > 0;
+  const ours = Math.round(amount * MAYAN_FEE_BPS * 100) / 1_000_000;
+  const named = protocol + bridge + hc + (attached ? referrer : 0);
   const spread = Math.max(0, Math.round((amount - out - named) * 1e6) / 1e6);
   const who = `${MAYAN_FEE_ADDRESS.slice(0, 4)}…${MAYAN_FEE_ADDRESS.slice(-4)}`;
   return [
@@ -61,8 +63,8 @@ function lines(amount: number, quote: Json): FeeLine[] {
     { name: "Mayan Swift", value: hc > 0 ? `$${money(hc)}` : "None on this route", note: hc > 0 ? "Hyperliquid deposit" : "No separate Swift line" },
     { name: "Circle CCTP", value: bridge > 0 ? `$${money(bridge)}` : "None on this route", note: bridge > 0 ? "Named on the quote" : "Not itemized inside this route" },
     { name: "Mayan protocol", value: protocol > 0 ? `$${money(protocol)}` : "$0.00", note: "Their fee" },
-    { name: "Senda", value: referrer > 0 ? `$${money(referrer)}` : "$0.00", note: `${MAYAN_FEE_BPS} bps. You pay it. It lands at ${who}.` },
-    { name: "Route spread", value: spread > 0 ? `$${money(spread)}` : "$0.00", note: "Send minus receive, after the lines above." },
+    { name: "Senda", value: `$${money(attached ? referrer : ours)}`, note: attached ? `${MAYAN_FEE_BPS} bps. You pay it inside this signature. It lands at ${who}.` : `${MAYAN_FEE_BPS} bps, priced on this desk. Mayan's amount is unchanged. This signature does not add a second transfer.` },
+    { name: "Route spread", value: spread > 0 ? `$${money(spread)}` : "$0.00", note: attached ? "Send minus receive, after the lines above." : "Send minus receive, after Mayan's lines. The Senda line is not taken out of it." },
     { name: "You receive", value: `$${money(out)}`, note: typeof row.clientEta === "string" ? row.clientEta : "Quote" },
   ];
 }
@@ -72,7 +74,7 @@ export const mayanQuote = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<MoveQuote> => {
     const lane = MOVE_LANES.find((row) => row.id === data.lane);
     if (!lane) throw new Error("That destination is not on this rail.");
-    const q = new URLSearchParams({
+    const base = {
       amountIn: String(data.amount),
       fromToken: USDC,
       fromChain: "solana",
@@ -86,17 +88,26 @@ export const mayanQuote = createServerFn({ method: "POST" })
       sdkVersion: "15_3_0",
       solanaProgram: "FC4eXxkyrMPTjiYUpp4EAnkmwMbQyZ6NDCh1kfLn6vsf",
       forwarderAddress: "0x337685fdaB40D39bd02028545a4FfA7D287cC3E2",
-      referrer: MAYAN_FEE_ADDRESS,
-      referrerBps: String(MAYAN_FEE_BPS),
-    });
-    const res = await fetch(`https://price-api.mayan.finance/v3/quote?${q}`, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(12_000),
-    });
-    const body = (await res.json()) as { quotes?: Json[]; msg?: string };
-    const quote = body.quotes?.[0];
-    if (!res.ok || !quote || typeof quote !== "object" || Array.isArray(quote)) throw new Error(body.msg || "Mayan did not quote.");
-    if (num(quote.referrerBps) !== MAYAN_FEE_BPS) throw new Error("Mayan did not attach the Senda fee. The quote was not used.");
+    };
+    async function pull(withFee: boolean) {
+      const q = new URLSearchParams(base);
+      if (withFee) {
+        q.set("referrer", MAYAN_FEE_ADDRESS);
+        q.set("referrerBps", String(MAYAN_FEE_BPS));
+      }
+      const res = await fetch(`https://price-api.mayan.finance/v3/quote?${q}`, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(12_000),
+      });
+      const body = (await res.json()) as { quotes?: Json[]; msg?: string };
+      const row = body.quotes?.[0];
+      const ok = Boolean(res.ok && row && typeof row === "object" && !Array.isArray(row));
+      return { ok, quote: ok ? row : undefined, msg: body.msg };
+    }
+    let got = await pull(true);
+    if (!got.ok) got = await pull(false);
+    if (!got.ok || !got.quote) throw new Error(got.msg || "Mayan did not quote.");
+    const quote = got.quote;
     return {
       lane: lane.id,
       amount: data.amount,

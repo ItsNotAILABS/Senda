@@ -7,9 +7,10 @@ import { keptBears } from "@/lib/bear-book";
 import { openBearer } from "@/lib/bear-link";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { pickOwner } from "@/lib/phantom";
-import { readKit, writeKit, HOUSE_BADGES } from "@/lib/profile-kit";
-import { loadProfile } from "@/lib/account-profile";
+import { readKit } from "@/lib/profile-kit";
+import { loadWalletAccount } from "@/lib/wallet-account";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
+import { sealOpen } from "@/lib/seal";
 
 function short(s: string): string {
   if (s.length < 12) return s;
@@ -24,28 +25,34 @@ export function ProfileDesk() {
   const name = fallback ? "No account" : user?.displayName || "Signed out";
   const mail = fallback ? "" : user?.primaryEmail || "";
   const [badge, setBadge] = useState("");
-  const [bears, setBears] = useState(keptBears(owner));
+  const [accountName, setAccountName] = useState("");
+  const title = accountName || (owner ? short(owner) : name);
+  const [bears, setBears] = useState(keptBears(""));
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const pull = () => setBadge(readKit().badge);
     pull();
     window.addEventListener("senda-kit", pull);
-    if (user && !user.isDevFallback) {
-      void loadProfile()
-        .then((row) => {
-          const local = readKit();
-          const untouched = !local.badge || local.badge === HOUSE_BADGES[0].src;
-          if (row.badge && untouched) {
-            writeKit({ ...local, badge: row.badge, stickers: row.stickers });
-            setBadge(row.badge);
-          }
-        })
+    if (owner) {
+      void loadWalletAccount({ data: { wallet: owner } })
+        .then((row) => setAccountName(row.displayName))
         .catch(() => undefined);
     }
     return () => window.removeEventListener("senda-kit", pull);
-  }, [user]);
+  }, [owner, user]);
   useEffect(() => {
-    setBears(keptBears(owner));
-  }, [owner]);
+    const pull = () => {
+      setOpen(sealOpen());
+      setBears(keptBears(""));
+    };
+    pull();
+    window.addEventListener("senda-seal", pull);
+    window.addEventListener("focus", pull);
+    return () => {
+      window.removeEventListener("senda-seal", pull);
+      window.removeEventListener("focus", pull);
+    };
+  }, []);
   return (
     <main className="space-y-3 px-3 py-3 lg:px-4">
       <header className="flex items-start gap-3">
@@ -54,12 +61,16 @@ export function ProfileDesk() {
         </span>
         <div>
           <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Profile</p>
-          <h1 className="text-3xl tracking-tight">{name}</h1>
+          <h1 className="text-3xl tracking-tight">{title}</h1>
           {mail ? <p className="text-sm text-muted">{mail}</p> : null}
         </div>
       </header>
       <section className="rounded-2xl border border-white/10 p-4">
-        {fallback ? (
+        {owner ? (
+          <p className="text-sm text-muted">
+            This address is the account. The same wallet on another phone is this account. A sign-in email is not.
+          </p>
+        ) : fallback ? (
           <p className="text-sm text-muted">
             This is not you. Sign-in is off, so the app was printing Dev User and dev@example.com. That address was never onboarded. There is no Senda account, no KYC, and no profile that follows you to another computer. The wallet is what signs.
           </p>
@@ -89,8 +100,11 @@ export function ProfileDesk() {
                   <div className="flex items-start gap-3">
                     {row.carrier === "qr" ? <PayQr value={href} /> : null}
                     <div className="min-w-0">
-                      <p className="font-semibold">{opened?.label || "Bearer"}</p>
+                      <p className="font-semibold">{opened?.label || "Bearer"}{row.face ? ` · $${row.face}` : ""}</p>
                       <p className="mt-1 break-all font-mono text-[11px] text-white/45">{opened?.address || "The code did not read."}</p>
+                      {row.signature ? (
+                        <a href={`https://solscan.io/tx/${row.signature}`} className="mt-1 block font-mono text-[11px] text-white/45">{row.signature.slice(0, 8)}…</a>
+                      ) : null}
                       <a href={href} className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-accent">Open this code</a>
                     </div>
                   </div>
@@ -99,7 +113,7 @@ export function ProfileDesk() {
             })}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-white/55">None yet. A bearer issued from this wallet stays here after the page reloads.</p>
+          <p className="mt-2 text-sm text-white/55">{open ? "None yet. A bearer issued from this phone stays here after the page reloads." : "Sign in. The codes this phone issued stay in the vault until this visit is open."}</p>
         )}
       </section>
       <BadgeBoard />

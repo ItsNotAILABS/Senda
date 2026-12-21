@@ -589,6 +589,25 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
           </button>
         ))}
       </div>
+      <div className={shot === "tv" ? "hidden" : "flex gap-1 overflow-x-auto border-b border-[#1a1c24] px-2 py-1"}>
+        {DRAW_TOOLS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setTool((cur) => (cur === id ? "" : id));
+              setDraft(null);
+              setAim(null);
+            }}
+            className={`h-8 shrink-0 rounded-full px-2.5 text-[11px] ${tool === id ? "bg-[#d1d4dc] text-[#131722]" : "text-[#787b86]"}`}
+          >
+            {label}
+          </button>
+        ))}
+        <button type="button" disabled={plots.length === 0} onClick={() => keep(plots.slice(0, -1))} className="h-8 shrink-0 rounded-full px-2.5 text-[11px] text-[#787b86] disabled:opacity-40">
+          Undo
+        </button>
+      </div>
       {tool ? (
         <div className="flex items-center gap-2 border-b border-[#1a1c24] px-3 py-1.5">
           <p className="text-[12px] text-[#d1d4dc]">{draft ? "Tap the second point." : "Tap the chart. The line stays."}</p>

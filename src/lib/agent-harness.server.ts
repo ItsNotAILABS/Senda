@@ -644,10 +644,10 @@ export async function harnessCall(method: string, token: string, params: Record<
       batch: true,
       legs: queued,
       total,
-      bps: queued[0]?.bps ?? 10,
+      bps: queued[0]?.bps ?? 2,
       credit: false,
       signs: false,
-      note: "Queued as a batch. 0.10% on each market ticket, any size. The fee is the charge. This turn does not also spend an agent credit. The wallet has not signed.",
+      note: "Queued as a batch. 0.02% on each ticket the agent creates. The fee is the charge. This turn does not also spend an agent credit. The wallet has not signed.",
     };
   }
 
@@ -751,7 +751,7 @@ export async function harnessCall(method: string, token: string, params: Record<
       launches: rows,
       feeBps: feeOn(1).bps,
       feeCollected: false,
-      note: "Jupiter's recent mints, including pump.fun when Jupiter marks that launchpad. A score is a similarity to a clean launch, not a promise. A market is 0.10%. A limit is 0.05%.",
+      note: "Jupiter's recent mints, including pump.fun when Jupiter marks that launchpad. A score is a similarity to a clean launch, not a promise. A trade the agent creates is 0.02%.",
     };
   }
 
@@ -795,12 +795,12 @@ export async function harnessCall(method: string, token: string, params: Record<
     const status = order === "limit" ? "resting" : "queued";
     const why = order === "limit"
       ? `limit=${limitPx}|${String(params.why || "Limit on a new mint.").slice(0, 160)}`
-      : String(params.why || `${launch.launchpad}. Market 0.10%.`).slice(0, 200);
+      : String(params.why || `${launch.launchpad}. Agent 0.02%.`).slice(0, 200);
     await sql.query(
       "INSERT INTO agent_intent (id, harness_id, mission_id, symbol, mint, side, usd, why, status) VALUES ($1, $2, $3, $4, $5, 'buy', $6, $7, $8)",
       [id, harness, missionId, launch.symbol, launch.mint, usd, why, status],
     );
-    return { id, symbol: launch.symbol, mint: launch.mint, usd, status, fee: feeOn(usd, order === "limit" ? "order" : "market"), signs: false, note: status === "queued" ? "Queued. The wallet has not signed. A market is 0.10%." : "Resting until the price is at or under the limit. A limit is 0.05%." };
+    return { id, symbol: launch.symbol, mint: launch.mint, usd, status, fee: feeOn(usd, order === "limit" ? "order" : "market"), signs: false, note: status === "queued" ? "Queued. The wallet has not signed. The agent rate is 0.02%." : "Resting until the price is at or under the limit. The agent rate is 0.02%." };
   }
 
   if (method === "wake_limits") {
@@ -1128,10 +1128,85 @@ export async function harnessCall(method: string, token: string, params: Record<
     return publicNet({ op, q, body, authorization });
   }
 
+  if (method === "moe") {
+    const { seatTrade } = await import("@/lib/agent-moe.mjs");
+    const task = params.task === "risk" || params.task === "plan" || params.task === "transfer" ? params.task : "trade";
+    return seatTrade({
+      task,
+      symbol: typeof params.symbol === "string" ? params.symbol : "",
+      mint: typeof params.mint === "string" ? params.mint : "",
+      bars: Array.isArray(params.bars) ? params.bars : [],
+      source: typeof params.source === "string" ? params.source : "price-only",
+    });
+  }
+
+  if (method === "chains") {
+    const { agentChains } = await import("@/lib/agent-chains");
+    return { signs: false, ...agentChains() };
+  }
+
+  if (method === "contracts") {
+    return {
+      signs: false,
+      deployed: false,
+      solidity: [
+        { name: "BearerTicket", feeBps: 10, rule: "The first claim takes the ticket. Ten basis points leave in the same funding call." },
+        { name: "AgentAudit", rule: "Stores a SHA-512 checkpoint every hundred entries. It does not move money." },
+      ],
+      soroban: [
+        { name: "BearerTicket", feeBps: 10, rule: "The same ten basis point ticket on Stellar. Source only. Not deployed." },
+      ],
+      solana: "The live programs stay the ones this desk already asks a wallet to sign. This call does not deploy.",
+    };
+  }
+
+  if (method === "route") {
+    const { pyJson } = await import("@/lib/host-engine");
+    const body = (await pyJson("senda_route", JSON.stringify({ only: params.only ?? null }))) as { ok?: boolean };
+    if (!body.ok) throw new HarnessError(400, "A buy is not one venue.");
+    return body;
+  }
+
+  if (method === "rails") {
+    const { CORRIDORS, HOUSE_RULES, deskPosts } = await import("@/lib/house-rails");
+    return {
+      signs: false,
+      rules: HOUSE_RULES,
+      books: {
+        rosis: "Posts the local credit in Mexico, Guatemala, El Salvador, Brazil, Colombia, Argentina, and Peru.",
+        house: "Posts the US ACH credit.",
+        nigeria: "Posts naira to a 10-digit account after USDC lands. Not a NIP call.",
+      },
+      corridors: CORRIDORS.map((row) => ({
+        id: row.id,
+        country: row.country,
+        rail: row.rail,
+        ccy: row.ccy,
+        desk: row.desk,
+        minUsd: row.minUsd,
+        maxUsd: row.maxUsd,
+        feeBps: row.feeBps,
+        feeUsd: row.feeUsd,
+        posts: deskPosts(row.desk),
+        fields: row.fields.map((field) => field.id),
+      })),
+    };
+  }
+
+  if (method === "zcash") {
+    const { fetchZcashInfra } = await import("@/lib/zcash-status.mjs");
+    return fetchZcashInfra();
+  }
+
   throw new HarnessError(404, "That harness call does not exist.");
 }
 
 export const MCP_TOOLS = [
+  { name: "moe", description: "Seat Genesis and Utility on a name. task is trade, risk, plan, or transfer. A transfer seats Utility only. Neither expert signs, and neither one submits an order.", inputSchema: { type: "object", properties: { task: { type: "string" }, symbol: { type: "string" }, mint: { type: "string" } } } },
+  { name: "chains", description: "Solana plus the EVM chains an agent may name. sign true means this desk can ask a wallet to send that USDC. sign false means the address is named and nothing is sent.", inputSchema: { type: "object", properties: {} } },
+  { name: "contracts", description: "The Solidity bearer and audit, and the Soroban bearer with the same 10 bps rule. None of these are deployed by this call. Solana signing stays on the programs the desk already uses.", inputSchema: { type: "object", properties: {} } },
+  { name: "rails", description: "The house book. Rosis posts the south, the house posts US ACH, and the Nigeria book posts naira after USDC lands. This call does not send and does not call a bank.", inputSchema: { type: "object", properties: {} } },
+  { name: "zcash", description: "Read the public Zcash lightwallet server. It returns the mainnet tip when that server is ready. It does not hold a key and does not send ZEC.", inputSchema: { type: "object", properties: {} } },
   { name: "open_harness", description: "Do not call this if a person already pasted a bearer. A token opened here is not the one stored on their phone, so they cannot sign the queue. If you have no token, stop and tell them to open Settings, Agent token, Get the token, and paste the brief.", inputSchema: { type: "object", properties: { owner: { type: "string" }, previous: { type: "string" } } } },
   { name: "post_face", description: "Add a card to this wallet's Markets row, the scroll under the balance. name is the label. url is an https image. to is an optional path in the app, like /invest. It does not change the balance. The person can hold the card to move it or take it off.", inputSchema: { type: "object", properties: { name: { type: "string" }, url: { type: "string" }, to: { type: "string" } }, required: ["name", "url"] } },
   { name: "desk", description: "Who this harness pays, how many missions are open, and how many trades are waiting for a signature. Does not sign.", inputSchema: { type: "object", properties: {} } },
@@ -1145,15 +1220,15 @@ export const MCP_TOOLS = [
   { name: "list_trackers", description: "Tracked names with a live price, 24h change, and short venue.", inputSchema: { type: "object", properties: {} } },
   { name: "open_mission", description: "Open a bankroll and a daily aim on an executable strategy. The aim is risk for the day, not promised profit.", inputSchema: { type: "object", properties: { strategyId: { type: "string" }, bankrollUsd: { type: "number" }, aimUsd: { type: "number" } }, required: ["strategyId", "bankrollUsd", "aimUsd"] } },
   { name: "quote", description: "Quote a catalog name in USDC. side is buy or sell. Does not sign.", inputSchema: { type: "object", properties: { symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" } }, required: ["symbol", "usd"] } },
-  { name: "queue_trade", description: "Queue a market buy or sell on an open mission. A clip or coherence mission accepts side. Dip and momentum keep their own rule. model is your name, shown to the person who signs. Does not sign. A market is 0.10%. The fee is the charge. This does not also spend an agent credit.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" }, why: { type: "string" }, model: { type: "string" } }, required: ["missionId", "symbol", "usd"] } },
-  { name: "queue_batch", description: "Queue 2 to 8 market trades on one open mission. 0.10% on each ticket at any size. The fee is the charge. This does not also spend an agent credit. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, legs: { type: "array", items: { type: "object" } } }, required: ["missionId", "legs"] } },
+  { name: "queue_trade", description: "Queue a market buy or sell on an open mission. A clip or coherence mission accepts side. Dip and momentum keep their own rule. model is your name, shown to the person who signs. Does not sign. A trade this agent creates is 0.02%. The fee is the charge. This does not also spend an agent credit.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" }, side: { type: "string" }, why: { type: "string" }, model: { type: "string" } }, required: ["missionId", "symbol", "usd"] } },
+  { name: "queue_batch", description: "Queue 2 to 8 market trades on one open mission. 0.02% on each ticket the agent creates. The fee is the charge. This does not also spend an agent credit. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, legs: { type: "array", items: { type: "object" } } }, required: ["missionId", "legs"] } },
   { name: "discover", description: "Live Jupiter names that are also on this catalog. A row is not a trade.", inputSchema: { type: "object", properties: { limit: { type: "number" } } } },
   { name: "release", description: "Drop a queued trade and give the day's aim back. Does not sign.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "queue_pay", description: "Queue a USDC payment to a Solana address. It spends today's mission aim. Does not sign. The person signs it in Senda.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, to: { type: "string" }, usd: { type: "number" }, memo: { type: "string" } }, required: ["missionId", "to", "usd"] } },
   { name: "list_missions", description: "Open missions and what is left today.", inputSchema: { type: "object", properties: {} } },
   { name: "list_intents", description: "Queued, resting, signed, and released trades for this harness.", inputSchema: { type: "object", properties: {} } },
   { name: "check_coin", description: "Look up one Solana coin on Jupiter before anyone buys. Returns holders, liquidity, mint authority, freeze authority, and a rug refusal when one applies. Does not trade and does not create a wallet.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
-  { name: "queue_launch", description: "Queue a buy of a new mint after the rug gates. order is market or limit. A market order must quote. A limit rests. Does not sign. A market is 0.10%. A limit is 0.05%. Not a second charge.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, mint: { type: "string" }, usd: { type: "number" }, order: { type: "string" }, limitPrice: { type: "number" }, why: { type: "string" } }, required: ["missionId", "mint", "usd"] } },
+  { name: "queue_launch", description: "Queue a buy of a new mint after the rug gates. order is market or limit. A market order must quote. A limit rests. Does not sign. A trade this agent creates is 0.02%. Not a second charge.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, mint: { type: "string" }, usd: { type: "number" }, order: { type: "string" }, limitPrice: { type: "number" }, why: { type: "string" } }, required: ["missionId", "mint", "usd"] } },
   { name: "wake_limits", description: "Move a resting limit to the sign queue once the live price is at or under the limit and the rug gates still pass.", inputSchema: { type: "object", properties: {} } },
   { name: "market_matrix", description: "Score a catalog name from real Solana pool candles. Volume signals stay off when the pool volume is missing. Does not trade.", inputSchema: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] } },
   { name: "queue_matrix", description: "Queue a buy only when pool volume is real, the matrix is a bullish watch, and ATR is at most 8% of price. Does not sign.", inputSchema: { type: "object", properties: { missionId: { type: "string" }, symbol: { type: "string" }, usd: { type: "number" } }, required: ["missionId", "symbol", "usd"] } },

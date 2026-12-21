@@ -228,8 +228,8 @@ function localTalk(text: string, book: Book[], cap: number, agents: { name: stri
     return { text: "Mexico is a USDC send to the Solana address Bitso shows, quoted in pesos. SPEI stays in Bitso. Brazil, Guatemala, El Salvador, Colombia, Argentina, and Peru are on the house corridors. You still sign USDC.", trace, proposal: null };
   }
   if (/\bnigeria\b|\bnaira\b/i.test(text)) {
-    trace.push({ tool: "International", detail: "No naira payout" });
-    return { text: "Open World. USDC to a Solana address works now. cNGN is a swap on Solana. A naira payout into OPay, PalmPay, Kuda, or Moniepoint is not connected.", trace, proposal: null };
+    trace.push({ tool: "International", detail: "Nigeria book" });
+    return { text: "Nigeria cash-out is the second book, not World. You sign USDC. The Nigeria book posts naira to a 10-digit account. OPay, PalmPay, Kuda, and Moniepoint are names on that account. It does not call NIP. cNGN is still a token swap.", trace, proposal: null };
   }
   if (/\brent\b|empty account/i.test(text)) {
     trace.push({ tool: "Rent", detail: "Empty accounts only" });

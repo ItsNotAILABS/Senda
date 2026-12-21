@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@bonfida/spl-name-service": "^4.0.1",
+    "@cicero-zcash/react": "^0.2.11",
     "@coral-xyz/anchor": "^0.32.1",
     "@electric-sql/pglite": "^0.5.4",
     "@hookform/resolvers": "^5.7.0",

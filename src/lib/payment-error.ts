@@ -10,6 +10,8 @@ export function explainPayment(error: unknown): string {
   if (/nothing was allowed/i.test(text)) return text;
   if (/nothing was changed/i.test(text)) return text;
   if (/user rejected|rejected the request|user denied|closed the prompt/i.test(text)) return "The wallet declined. Nothing was sent.";
+  if (/malicious|request blocked|blowfish/i.test(text)) return "The wallet blocked this request. Nothing moved. The tokens are still in this wallet.";
+  if (/unexpected error/i.test(text)) return "The wallet closed the request. Nothing moved. The tokens are still in this wallet.";
   if (/not a solana address|invalid public key|non-base58|invalid character/i.test(text)) return "That is not a Solana address. Nothing was sent.";
   if (/same account|pay someone else/i.test(text)) return "The sender and the receiver are the same account. Nothing was sent.";
   if (/not enough|insufficient|custom program error: 0x1\b/i.test(text)) return text.includes("Nothing was sent") ? text : "The account does not have enough for the amount and the fee. Nothing was sent.";
@@ -20,7 +22,7 @@ export function explainPayment(error: unknown): string {
   }
   if (/blockhash not found|blockhash expired/i.test(text)) return "The quote expired. Nothing was sent. Try again.";
   if (/coffer|401|unauthorized/i.test(text)) return text.includes("Nothing was sent") ? text : "Coffer did not open the wallet. Nothing was sent.";
-  if (/expected|invalid_type|too_small|too_big/i.test(text)) return "That payment was not a valid amount or address. Nothing was sent.";
+  if (/\bexpected\b|invalid_type|too_small|too_big/i.test(text)) return "That payment was not a valid amount or address. Nothing was sent.";
   if (text.length > 220) return `${text.slice(0, 220)} Check it before trying again.`;
   return text;
 }

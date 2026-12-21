@@ -295,13 +295,15 @@ function ChartBook({
     rows.push({ id: h.mint, symbol: h.symbol, name: h.name, price: h.last, change: h.change24h });
   }
   const book = rows.filter((r) => !query || `${r.symbol} ${r.name} ${r.id}`.toLowerCase().includes(query));
-  book.sort((a, b) => {
-    if (sort === "name") return a.symbol.localeCompare(b.symbol);
-    if (sort === "price") return b.price - a.price;
-    const av = a.change == null ? -1e9 : Math.abs(a.change) <= 2 ? a.change * 100 : a.change;
-    const bv = b.change == null ? -1e9 : Math.abs(b.change) <= 2 ? b.change * 100 : b.change;
-    return sort === "loss" ? av - bv : bv - av;
-  });
+  if (!query) {
+    book.sort((a, b) => {
+      if (sort === "name") return a.symbol.localeCompare(b.symbol);
+      if (sort === "price") return b.price - a.price;
+      const av = a.change == null ? -1e9 : Math.abs(a.change) <= 2 ? a.change * 100 : a.change;
+      const bv = b.change == null ? -1e9 : Math.abs(b.change) <= 2 ? b.change * 100 : b.change;
+      return sort === "loss" ? av - bv : bv - av;
+    });
+  }
   const pick = book.find((r) => r.id === chartId) ?? book[0] ?? null;
 
   return (

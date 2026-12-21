@@ -3,7 +3,7 @@ import { PRO_POINTS, PRO_TERMS, loadPro, savePro, settle, walletStopped, type Pr
 
 type Intent = ProIntent & { mint: string; why: string; signature: string };
 
-const CAPS = [0.5, 1, 5, 25] as const;
+const CAPS = [5, 25, 50, 100] as const;
 const IMPACTS = [1, 3, 5] as const;
 
 /** Opt-in signer for buys. Off until the terms are accepted. The wallet still approves. */
@@ -30,7 +30,7 @@ export function ProPanel({
   }
 
   function accept() {
-    const next: ProState = { version: PRO_TERMS, acceptedAt: new Date().toISOString(), armed: false, maxTradeUsd: 5, maxImpact: 1 };
+    const next: ProState = { version: PRO_TERMS, acceptedAt: new Date().toISOString(), armed: false, maxTradeUsd: 50, maxImpact: 1 };
     savePro(next);
     setState(next);
   }

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import sys
+
 from senda_bear.engine import split_fund
+
+# Live Solana USDC sits on the key. This book is the ERC-20 twin, not a second escrow.
 
 
 class Book:
@@ -51,3 +56,69 @@ class Book:
         row["claimer"] = sender
         self._move(token, "contract", sender, amount)
         return {"ok": True, "face": "final", "claimer": sender, "amount": amount, "again": False}
+
+
+_ROWS: dict[str, dict[str, str]] = {
+    "ticket": {
+        "owner": "senda_ticket",
+        "holds": "key",
+        "contract": "BearerTicket",
+        "shield": "senda-shield",
+        "line": "The key holds the USDC. No program escrows it. BearerTicket is the same 10 bps and first-claim rule for an ERC-20 chain, and this book is that contract. SendaShield reads the fund. Hiding the amount is the confidential rail, not this ticket.",
+    },
+    "voucher": {
+        "owner": "senda_ticket",
+        "holds": "key",
+        "contract": "BearerTicket",
+        "shield": "senda-shield",
+        "line": "The key holds the USDC. The slice is an app rule. Another Solana tool with the secret can ignore it. BearerTicket is the ERC-20 twin. SendaShield reads the fund.",
+    },
+    "time": {
+        "owner": "senda_ticket",
+        "holds": "key",
+        "contract": "BearerTicket",
+        "shield": "senda-shield",
+        "line": "The key holds the USDC. The date is an app rule. Another tool with the secret can open it early. BearerTicket is the ERC-20 twin. SendaShield reads the fund.",
+    },
+    "split": {
+        "owner": "senda_ticket",
+        "holds": "key",
+        "contract": "BearerTicket",
+        "shield": "senda-shield",
+        "line": "One fund, then new keys. The 10 bps is taken once. Each new ticket is its own code. BearerTicket is the ERC-20 twin. SendaShield reads that fund.",
+    },
+    "veil": {
+        "owner": "senda_seal",
+        "holds": "key",
+        "contract": "BearerTicket",
+        "shield": "senda-shield",
+        "line": "senda_seal owns the picture. The opening key is not in it. The USDC still sits on a key, and the chain still shows the move. SendaShield reads that move. This is not the confidential rail.",
+    },
+    "vault": {
+        "owner": "senda_seal",
+        "holds": "key",
+        "contract": "BearerTicket",
+        "shield": "senda-shield",
+        "line": "senda_seal owns the PIN. Six digits open the token on this phone. The USDC still sits on a key. SendaShield reads the fund. A stolen picture can be guessed. This is not the confidential rail.",
+    },
+}
+
+
+def protocol(kind: str) -> dict:
+    row = _ROWS.get(kind)
+    if not row:
+        return {"ok": False, "reason": "kind"}
+    return {"ok": True, "kind": kind, **row}
+
+
+def main() -> None:
+    try:
+        body = json.loads(sys.stdin.read() or "{}")
+    except json.JSONDecodeError:
+        json.dump({"ok": False, "reason": "bad json"}, sys.stdout)
+        return
+    json.dump(protocol(str(body.get("kind") or "")), sys.stdout)
+
+
+if __name__ == "__main__":
+    main()

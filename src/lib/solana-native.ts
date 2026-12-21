@@ -92,7 +92,7 @@ export const agentTransfer = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data }) => {
     const token = await cofferKey();
-    if (!token) throw new Error("COFFER_API_KEY is not set. The agent did not spend.");
+    if (!token) throw new Error("The treasury note on this host has no Coffer line. The agent did not spend.");
     await judgeSpend(token, data.fromId, data.to, String(Math.round(data.sol * 1_000_000_000)));
     const res = await fetch(`https://coffer.pocketnova.app/v1/wallets/${data.fromId}/export`, {
       method: "POST",
@@ -165,7 +165,7 @@ export const cappedUsdc = createServerFn({ method: "POST" })
     const token = await cofferKey();
     if (!token) {
       await writePolicy(prior);
-      throw new Error("COFFER_API_KEY is not set. Nothing was signed.");
+      throw new Error("The treasury note on this host has no Coffer line. Nothing was signed.");
     }
     try {
       await judgeSpend(token, data.fromId, data.to, String(Math.round(data.usd * 1_000_000)), "USDC");
@@ -299,7 +299,7 @@ export const reviewSend = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data }) => {
     const token = await cofferKey();
-    if (!token) throw new Error("COFFER_API_KEY is not set. Nothing was reviewed.");
+    if (!token) throw new Error("The treasury note on this host has no Coffer line. Nothing was reviewed.");
     const raw = await builtTransfer(token, data.fromId, data.to, data.sol);
     const sim = await simulateBuilt(raw);
     return { ...sim, sol: data.sol, feeSol: 0.000005 };
@@ -325,7 +325,7 @@ export const commitSend = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data }) => {
     const token = await cofferKey();
-    if (!token) throw new Error("COFFER_API_KEY is not set. Nothing was signed.");
+    if (!token) throw new Error("The treasury note on this host has no Coffer line. Nothing was signed.");
     const raw = await builtTransfer(token, data.fromId, data.to, data.sol);
     const sim = await simulateBuilt(raw);
     if (!sim.ok) throw new Error(sim.why);
@@ -373,7 +373,7 @@ export const agentTrade = createServerFn({ method: "POST" })
     const token = await cofferKey();
     if (!token) {
       await writePolicy(prior);
-      throw new Error("COFFER_API_KEY is not set. Nothing was traded.");
+      throw new Error("The treasury note on this host has no Coffer line. Nothing was traded.");
     }
     try {
       await judgeBuild(token, `${data.fromId}/swap/build`, {

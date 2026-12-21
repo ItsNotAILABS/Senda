@@ -1,0 +1,11 @@
+export type LiquifyIntent={owner:string;inputMint:string;outputMint:string;amount:string;slippageBps:number;minimumOut?:string};
+export type LiquifyOrder= {requestId:string;transaction:string;outAmount:string;router:"metis"|"jupiterz"|"dflow"|"okx";feeBps:number;inAmount?:string;otherAmountThreshold?:string;transactionVersion?:number;taker?:string;inputMint?:string;outputMint?:string};
+export type LiquifyTicket=LiquifyIntent&{userId:string;requestId:string;messageHash:string;otherSignaturesHash:string;outAmount:string;router:LiquifyOrder["router"];feeBps:number;issuedAt:number;expiresAt:number;lookupUntil:number};
+export function rawAmount(v:unknown):boolean;
+export function assertIntent<T extends LiquifyIntent>(v:T):T;
+export function assertOrder(v:unknown,intent:LiquifyIntent):LiquifyOrder;
+export function hashBytes(bytes:Uint8Array):string;
+export function makeTicket(data:Omit<LiquifyTicket,"issuedAt"|"expiresAt"|"lookupUntil">,secret:string,now?:number):string;
+export function readTicket(ticket:string,secret:string,userId:string,options?:{now?:number;lookup?:boolean}):LiquifyTicket;
+export function chainOutcome(value:any):{status:"pending"|"confirmed"|"finalized"|"failed";slot:number|null};
+export function providerOutcome(value:any):{status:"Success"|"Failed";signature:string|null;totalInput:string|null;totalOutput:string|null;code:number|null};

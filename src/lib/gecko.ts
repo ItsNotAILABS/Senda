@@ -80,7 +80,8 @@ export async function geckoMintPrices(ids: string[]): Promise<Map<string, number
     if (!r.ok || !r.body || typeof r.body !== "object") continue;
     const body = r.body as Record<string, { usd?: number }>;
     for (const id of chunk) {
-      const px = Number(body[id]?.usd);
+      const row = body[id] || body[id.toLowerCase()];
+      const px = Number(row?.usd);
       if (px > 0) out.set(id, px);
     }
   }

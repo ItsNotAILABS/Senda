@@ -62,7 +62,7 @@ export function MarketsPage() {
   const names = usePreNames();
   const navigate = useNavigate();
   const [gate, setGate] = useState<VerifiedAsset[] | null>(null);
-  const [note, setNote] = useState("Asking Jupiter for a $25 fill…");
+  const [note, setNote] = useState("Asking the venues for a $25 fill…");
   useEffect(() => {
     let live = true;
     getVerifiedAssets()
@@ -71,7 +71,7 @@ export function MarketsPage() {
         setGate(book.assets.filter((a) => a.kind === "prestock"));
         setNote(book.note);
       })
-      .catch(() => live && setNote("Jupiter did not answer. Nothing is listed."));
+      .catch(() => live && setNote("The venues did not answer. Nothing is listed."));
     return () => {
       live = false;
     };

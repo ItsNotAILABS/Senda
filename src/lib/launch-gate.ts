@@ -1,9 +1,9 @@
 /** Rug gates for a new Solana mint. A failure refuses the buy before the wallet opens. */
 
 import { cosine } from "./matdaemon.ts";
-import { MARKET_FEE_BPS, tradeSpread } from "./desk-fee.ts";
+import { AGENT_FEE_BPS, tradeSpread } from "./desk-fee.ts";
 
-export const LAUNCH_FEE_BPS = MARKET_FEE_BPS;
+export const LAUNCH_FEE_BPS = AGENT_FEE_BPS;
 export const SERIAL_DEV = 8;
 
 export type Launch = {
@@ -53,6 +53,7 @@ export function launchScore(row: Launch): { score: number; ms: number; refused: 
 }
 
 export function feeOn(usd: number, lane: "market" | "order" = "market"): { bps: number; usd: number; collected: false } {
-  const spread = tradeSpread(usd, lane === "order" ? "order" : "hand");
+  void lane;
+  const spread = tradeSpread(usd, "agent", "buy");
   return { bps: spread.bps, usd: spread.usd, collected: false };
 }

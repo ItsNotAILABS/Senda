@@ -7,6 +7,7 @@ import { BundleDesk } from "@/components/bundle-desk";
 import { MoneyBar } from "@/components/money-bar";
 import { TabLead } from "@/components/tab-lead";
 import { bookLevel, pushLevel, review, type Gate } from "@/lib/agent-risk";
+import { gateRisk } from "@/lib/desk-rules";
 import { recall, remember } from "@/lib/agent-memory";
 import { JOBS, think, type Job, type Queue } from "@/lib/agent-shift";
 import { ACTIONS, ORDER_TYPES, STRATEGIES, type AgentAction, type OrderType } from "@/lib/agent-book";
@@ -385,15 +386,15 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
         queued ??
         [...pool].sort((a, b) => (row.side === "sell" ? (b.premium ?? 0) - (a.premium ?? 0) : (a.premium ?? 0) - (b.premium ?? 0)))[0];
       if (!pick) throw new Error("No name inside this envelope.");
-      const g = review({
-        symbol: pick!.symbol,
-        side,
-        usd: Math.min(row.queue?.usd ?? row.maxUsd, spendCap()),
-        premium: pick!.premium,
-        change24h: pick!.change24h,
-        series,
-        cap: Math.min(row.maxUsd, spendCap()),
+      const g = await gateRisk({
+        data: {
+          side,
+          usd: Math.min(row.queue?.usd ?? row.maxUsd, spendCap()),
+          cap: Math.min(row.maxUsd, spendCap()),
+          series,
+        },
       });
+      if (!g.ok) throw new Error(g.error);
       if (g.blocked) throw new Error(g.blocked);
       if (!pick) throw new Error("No name inside this envelope.");
       if (order === "limit" && px > 0) {
@@ -407,7 +408,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
       assertAgentBox({ usd: g.usd, mint: pick.mint, allowed: pool.map((n) => n.mint), cap: Math.min(row.maxUsd, spendCap()) });
       const preview = await guardRoute({ mint: pick.mint, side, usd: g.usd, price: pick.last, symbol: pick.symbol, maxImpact: row.maxImpact });
       const done = await runPrestock({ owner: who, mint: pick.mint, side, usd: g.usd, price: pick.last });
-      const line = `${side} ${pick.symbol} $${g.usd} · ${done.signature.slice(0, 8)} · ${g.tape}`;
+      const line = `${side} ${pick.symbol} $${g.usd} · ${done.signature.slice(0, 8)}`;
       writeLog(row.id, line);
       patchEnvelope(row.id, {
         queue: null,
@@ -439,7 +440,7 @@ export function AgentsDesk({ names }: { names: HouseListing[] }) {
     if (t.includes("vault") || t.includes("park")) return "The vault is a second address. A swap from that address is refused. Park sends USDC or SOL there. You sign.";
     if (t.includes("peso") || t.includes("mexico") || t.includes("bitso")) return "USDC to the Solana address Bitso shows is quoted in pesos. SPEI stays in Bitso. I do not send it.";
     if (t.includes("rent") || t.includes("empty account")) return "Empty token accounts are on the wallet card. Close empty returns that SOL to this wallet. You sign. An account that still holds tokens stays.";
-    if (t.includes("nigeria") || t.includes("naira")) return "USDC can be sent on Solana. A naira bank payout is not connected.";
+    if (t.includes("nigeria") || t.includes("naira")) return "Nigeria cash-out is on the house book. You sign USDC. The Nigeria book posts the naira. It does not call NIP.";
     return null;
   }
 

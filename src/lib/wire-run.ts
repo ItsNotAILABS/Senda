@@ -62,10 +62,7 @@ function run(cmd: string, args: string[], input: string, cwd?: string, ms = 1400
 async function binary(): Promise<string> {
   if (built) return built;
   const out = "/tmp/senda-wire";
-  if (!nodeExists(out)) {
-    const dir = `${process.cwd()}/go/sendawire`;
-    await run("go", ["build", "-o", out, "."], "", dir, 40000);
-  }
+  if (!nodeExists(out)) throw new Error("The wire puller is not built. The desk reads the feeds itself.");
   built = out;
   return out;
 }

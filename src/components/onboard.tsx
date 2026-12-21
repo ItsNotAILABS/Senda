@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Fingerprint, ArrowLeft } from "lucide-react";
 import { loadWallet, saveWallet, linkChain } from "@/lib/wallet";
 import { unlockSeal } from "@/lib/seal";
+import { claimScreen } from "@/lib/desk-bind";
 import { connectWallet, type WalletId } from "@/lib/wallets";
+import { useLang } from "@/lib/i18n";
 import {
   createPassphrasePassport,
   createPhonePassport,
@@ -27,6 +29,7 @@ const RAIN = ["01", "SENDA", "10", "φ", "ア", "カ", "7F", "USDC", "キ", "0x"
 function seatPhone() {
   const address = passportSolana();
   if (!address) return;
+  claimScreen(address);
   const next = linkChain(loadWallet(), address, "This phone", "solana");
   if (!("error" in next)) saveWallet(next);
   window.dispatchEvent(new Event("senda-seal"));
@@ -34,7 +37,7 @@ function seatPhone() {
 
 function doorOpen() {
   try {
-    return sessionStorage.getItem("senda.door") === "wallet";
+    return sessionStorage.getItem("senda.gate.v2") === "1";
   } catch {
     return false;
   }
@@ -42,14 +45,16 @@ function doorOpen() {
 
 /** Phone door, or the wallet they already use. */
 export function Onboard() {
-  const [phase, setPhase] = useState<"off" | "rain" | "wall" | "pin" | "wallets">("off");
+  const [phase, setPhase] = useState<"off" | "rain" | "wall" | "pin" | "wallets" | "in">("off");
   const [pinFor, setPinFor] = useState<"create" | "open">("open");
   const [pin, setPin] = useState("");
   const [note, setNote] = useState("");
   const [line, setLine] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [openedAddr, setOpenedAddr] = useState("");
+  const { lang, t, setLang } = useLang();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (passportUnlocked() || doorOpen()) return;
     setPhase("rain");
     const timer = window.setTimeout(() => setPhase("wall"), 5600);
@@ -62,9 +67,31 @@ export function Onboard() {
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  function lookAround() {
+    try {
+      sessionStorage.setItem("senda.door", "guest");
+      sessionStorage.setItem("senda.gate.v2", "1");
+    } catch {
+      /* the desk still opens for this visit */
+    }
+    setPhase("off");
+  }
+
+  function reveal(address: string) {
+    setOpenedAddr(address);
+    setPhase("in");
+    window.setTimeout(() => setPhase("off"), 1300);
+  }
+
   function opened() {
     seatPhone();
-    setPhase("off");
+    try {
+      sessionStorage.setItem("senda.door", "phone");
+      sessionStorage.setItem("senda.gate.v2", "1");
+    } catch {
+      /* the visit still opened */
+    }
+    reveal(passportSolana());
   }
 
   async function signIn() {
@@ -131,14 +158,16 @@ export function Onboard() {
       const next = linkChain(loadWallet(), linked.address, linked.label, kind);
       if ("error" in next) throw new Error(next.error);
       saveWallet(next);
+      claimScreen(linked.address);
       if (linked.chain === "solana") void unlockSeal(linked.address).catch(() => undefined);
       try {
         sessionStorage.setItem("senda.door", "wallet");
+        sessionStorage.setItem("senda.gate.v2", "1");
       } catch {
         /* the visit still opened */
       }
       window.dispatchEvent(new Event("senda-seal"));
-      setPhase("off");
+      reveal(linked.address);
     } catch (e) {
       setNote(e instanceof Error ? e.message : "That wallet did not connect.");
       setBusy(false);
@@ -158,7 +187,7 @@ export function Onboard() {
   );
 
   if (phase === "rain") {
-    const words = ["The key stays on this phone.", "A wallet you already have still signs.", "No password. No account on a server."];
+    const words = [t.gate1, t.gate2, t.gate3];
     return (
       <div className="senda-gate" role="dialog" aria-label="Senda">
         {rain}
@@ -172,18 +201,33 @@ export function Onboard() {
     );
   }
 
+  if (phase === "in") {
+    const shown = openedAddr.length > 12 ? `${openedAddr.slice(0, 4)}…${openedAddr.slice(-4)}` : openedAddr;
+    return (
+      <div className="senda-gate" role="dialog" aria-label="Account open">
+        {rain}
+        <div className="senda-gate-mark">
+          <p className="senda-gate-kicker">02</p>
+          <p className="senda-gate-word">Open</p>
+          <div className="senda-gate-rule" />
+          <p className="senda-gate-sub">{shown || "This address"}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="senda-gate" role="dialog" aria-label="Open Senda">
       {rain}
-      <div className="relative z-[1] flex min-h-0 flex-1 flex-col">
+      <div className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-y-auto pb-24">
         {phase === "pin" || phase === "wallets" ? (
           <button type="button" onClick={() => { setPhase("wall"); setNote(""); }} className="flex items-center gap-1 text-sm text-[#9dffb0]">
-            <ArrowLeft className="size-4" /> Back
+            <ArrowLeft className="size-4" /> {t.back}
           </button>
         ) : <div className="h-5" />}
         <div className="flex flex-1 flex-col items-center justify-center px-2 text-center">
           <p className="font-mono text-[11px] tracking-[0.28em] text-[#39ff6a]">SENDA</p>
-          <h1 className="mt-3 text-[2.1rem] leading-none font-semibold tracking-tight">Open the desk</h1>
+          <h1 className="mt-3 text-[2.1rem] leading-none font-semibold tracking-tight">{t.open}</h1>
           {phase === "pin" ? (
             <div className="mt-8 w-full max-w-sm">
               <p className="text-sm text-white/55">{pinFor === "create" ? "This phone has no biometric key. A PIN wraps it. It stays here." : "This phone wallet opens with the PIN."}</p>
@@ -198,8 +242,12 @@ export function Onboard() {
               ))}
             </div>
           ) : (
-            <p className="mt-4 max-w-[18rem] text-[15px] leading-snug text-white/50">A new key stays on this phone. The wallet you already use signs the same way it always has.</p>
+            <p className="mt-4 max-w-[18rem] text-[15px] leading-snug text-white/50">{t.wall}</p>
           )}
+          <div className="mt-6 flex gap-2">
+            <button type="button" onClick={() => setLang("en")} className={`h-8 rounded-full px-3 text-xs ${lang === "en" ? "bg-[#39ff6a] text-black" : "text-white/50"}`}>EN</button>
+            <button type="button" onClick={() => setLang("es")} className={`h-8 rounded-full px-3 text-xs ${lang === "es" ? "bg-[#39ff6a] text-black" : "text-white/50"}`}>ES</button>
+          </div>
         </div>
         {note ? <p className="relative mb-3 text-center text-sm text-[#ffb4b4]">{note}</p> : null}
         {phase === "pin" ? (
@@ -210,13 +258,16 @@ export function Onboard() {
           <>
             <button type="button" disabled={busy} onClick={() => void signIn()} className="relative flex h-14 items-center justify-center gap-2 rounded-full bg-[#39ff6a] text-base font-semibold text-black disabled:opacity-50">
               <Fingerprint className="size-5" />
-              {busy ? "Asking the phone…" : "Sign in"}
+              {busy ? "…" : t.signIn}
             </button>
             <button type="button" disabled={busy} onClick={() => void create()} className="relative mt-2 h-12 rounded-full border border-[#39ff6a]/40 text-sm font-semibold text-[#d8ffe2] disabled:opacity-50">
-              {busy ? "Creating…" : "New wallet on this phone"}
+              {busy ? "…" : t.newWallet}
             </button>
             <button type="button" disabled={busy} onClick={() => { setNote(""); setPhase("wallets"); }} className="relative mt-3 h-12 text-sm font-semibold text-white/70">
-              I already have a wallet
+              {t.haveWallet}
+            </button>
+            <button type="button" disabled={busy} onClick={lookAround} className="relative mt-1 h-12 text-sm font-semibold text-white/45">
+              {t.look}
             </button>
           </>
         ) : null}

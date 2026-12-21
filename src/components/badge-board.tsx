@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 /** Profile picture, house badges, a sticker for the next swap, and one the person makes. */
 export function BadgeBoard() {
   const [kit, setKit] = useState<ProfileKit>({ badge: HOUSE_BADGES[0].src, stickers: [], made: [] });
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     setKit(readKit());
@@ -17,13 +18,30 @@ export function BadgeBoard() {
   }
 
   function onFile(file: File | undefined) {
-    if (!file || !file.type.startsWith("image/")) return;
-    if (file.size > 350_000) return;
+    if (!file || !file.type.startsWith("image/")) {
+      setNote("That file is not a picture.");
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => setNote("That picture did not open.");
     reader.onload = () => {
-      const src = String(reader.result || "");
-      if (!src.startsWith("data:image/")) return;
-      save({ ...kit, badge: src, made: [src, ...kit.made.filter((row) => row !== src)] });
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 512 / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const src = canvas.toDataURL("image/jpeg", 0.72);
+        if (!src.startsWith("data:image/") || src.length > 380_000) {
+          setNote("That picture did not fit.");
+          return;
+        }
+        setNote("");
+        save({ ...kit, badge: src, made: [src, ...kit.made.filter((row) => row !== src)] });
+      };
+      img.onerror = () => setNote("That picture did not open.");
+      img.src = String(reader.result || "");
     };
     reader.readAsDataURL(file);
   }
@@ -59,6 +77,7 @@ export function BadgeBoard() {
         Make one
         <input type="file" accept="image/*" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
       </label>
+      {note ? <p className="mt-2 text-sm text-down">{note}</p> : null}
       <p className="mt-4 font-mono text-[11px] tracking-[0.16em] text-white/40 uppercase">On the next swap</p>
       <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
         {FLOOR_STICKERS.map((row) => (

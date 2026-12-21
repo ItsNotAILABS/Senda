@@ -173,6 +173,7 @@ export async function quoteBridge(input: {
     lifiQuote(input, atoms).catch(() => null),
     input.src.kind === "solana" ? relayQuote(input, atoms).catch(() => null) : null,
     input.src.kind === "solana" ? mayanLane(input).catch(() => null) : null,
+    acrossQuote(input, atoms).catch(() => null),
   ]);
   const ready = lanes.filter((row): row is BridgeQuote => row != null && (!!row.mayan || !!row.tx.data));
   if (!ready.length) throw new Error("No bridge returned an order for that route.");
@@ -208,6 +209,68 @@ function lifiHops(steps: LifiStep[] | undefined, fallback: string): string[] {
 
 const LIFI_SOL = "1151111081099710";
 const RELAY_SOL = 792703809;
+const RELAY_ID: Record<string, number> = {
+  ethereum: 1,
+  base: 8453,
+  arbitrum: 42161,
+  polygon: 137,
+  optimism: 10,
+  avalanche: 43114,
+  bnb: 56,
+  robinhood: 4663,
+  hyperevm: 999,
+};
+const ACROSS_SOL = "34268394551451";
+const ACROSS_CHAIN: Record<string, string> = {
+  solana: ACROSS_SOL,
+  ethereum: "1",
+  base: "8453",
+  arbitrum: "42161",
+  polygon: "137",
+  optimism: "10",
+  avalanche: "43114",
+  bnb: "56",
+};
+
+async function acrossQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigint): Promise<BridgeQuote | null> {
+  const origin = ACROSS_CHAIN[input.src.id];
+  const dest = ACROSS_CHAIN[input.dst.id];
+  if (!origin || !dest || input.tokenIn.address === NATIVE || input.tokenOut.address === NATIVE) return null;
+  const q = new URLSearchParams({
+    tradeType: "exactInput",
+    amount: atoms.toString(),
+    inputToken: input.tokenIn.address,
+    outputToken: input.tokenOut.address,
+    originChainId: origin,
+    destinationChainId: dest,
+    depositor: input.sender,
+    recipient: input.recipient,
+  });
+  const res = await fetch(`https://app.across.to/api/swap/approval?${q}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+  const body = (await res.json()) as {
+    expectedOutputAmount?: string;
+    swapTx?: { ecosystem?: string; data?: string; to?: string; value?: string };
+  };
+  const raw = body.expectedOutputAmount;
+  const tx = body.swapTx;
+  if (!res.ok || !raw || !tx?.data) return null;
+  const receive = Number(raw) / 10 ** input.tokenOut.decimals;
+  if (!(receive > 0)) return null;
+  const solana = input.src.kind === "solana";
+  if (solana && tx.ecosystem && tx.ecosystem !== "svm") return null;
+  if (!solana && !tx.to) return null;
+  return {
+    send: input.amount,
+    receive,
+    receiveSymbol: input.tokenOut.symbol,
+    impact: input.amount > 0 ? (input.amount - receive) / input.amount : 0,
+    tx: solana ? { data: tx.data, encoding: "base64" } : { data: tx.data, to: tx.to, value: tx.value },
+    srcKind: input.src.kind,
+    venue: "Across",
+    hops: [hop("Across", input.tokenIn.symbol, input.tokenOut.symbol)],
+    cut: "",
+  };
+}
 
 async function lifiQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigint): Promise<BridgeQuote | null> {
   const fromChain = input.src.kind === "solana" ? LIFI_SOL : String(input.src.chainId);
@@ -263,7 +326,8 @@ async function mayanLane(input: Parameters<typeof quoteBridge>[0]): Promise<Brid
 }
 
 async function relayQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigint): Promise<BridgeQuote | null> {
-  if (input.dst.kind !== "evm") return null;
+  const destinationChainId = RELAY_ID[input.dst.id];
+  if (!destinationChainId) return null;
   const res = await fetch("https://api.relay.link/quote/v2", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -271,7 +335,7 @@ async function relayQuote(input: Parameters<typeof quoteBridge>[0], atoms: bigin
       user: input.sender,
       recipient: input.recipient,
       originChainId: RELAY_SOL,
-      destinationChainId: input.dst.chainId,
+      destinationChainId,
       originCurrency: input.tokenIn.address,
       destinationCurrency: input.tokenOut.address,
       amount: atoms.toString(),

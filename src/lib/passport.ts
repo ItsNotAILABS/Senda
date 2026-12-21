@@ -345,6 +345,12 @@ export async function unlockPhonePassport(): Promise<{ pub: string; door: Door }
   }
 }
 
+/** Signs the message with the key that is open for this visit. Refuses if the box is locked. */
+export function signPassport(message: Uint8Array): Uint8Array {
+  if (!secret || secret.length !== nacl.sign.secretKeyLength) throw new Error("Sign in. The phone key is locked.");
+  return nacl.sign.detached(message, secret);
+}
+
 export async function approveSection(agent: string, section: Section): Promise<Receipt> {
   if (!secret || !master || !pub) throw new Error("Open the passport first.");
   const name = agentName(agent);

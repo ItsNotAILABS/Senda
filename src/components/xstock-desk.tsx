@@ -12,6 +12,7 @@ import { type OptContract, type OptTenor } from "@/lib/option-chain";
 import { formatUsd, type HouseListing } from "@/lib/sol-house";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { MarkFace } from "@/components/holding-cards";
+import { routeLaw } from "@/lib/route-law";
 import { cn } from "@/lib/utils";
 
 const ETF = new Set(["SPY", "QQQ", "IWM", "DIA", "GLD", "SLV", "TLT", "HYG", "XLE", "XLF", "XLK", "URA", "USO", "UNG", "VTI", "VOO", "ARKK", "EEM", "EFA", "IBIT", "GDX", "GDXJ", "SMH", "SOXX", "IYR", "XBI", "KWEB", "EWZ", "EWJ", "FXI", "TIP", "LQD", "BND", "VNQ", "XOP", "COPX", "SIL", "PPLT", "CPER", "GLDX"]);
@@ -91,7 +92,7 @@ export function XStockDesk({
   }, [owner, stock?.mint, positions.length]);
 
   async function sellWallet() {
-    if (!stock || !(last > 0)) return;
+    if (!stock || stock.halted || !(last > 0)) return;
     setWorking(true);
     try {
       const who = await signer();
@@ -107,7 +108,7 @@ export function XStockDesk({
   }
 
   async function park() {
-    if (!stock) return;
+    if (!stock || stock.halted) return;
     setWorking(true);
     try {
       const who = await signer();
@@ -151,6 +152,7 @@ export function XStockDesk({
   }
 
   async function sellPosition(row: SharePosition) {
+    if (stock?.halted) return;
     setWorking(true);
     try {
       const who = await signer();
@@ -195,9 +197,7 @@ export function XStockDesk({
   return (
     <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div>
-        <p className="text-sm text-muted">
-          Every Solana xStock. Buy and sell go through Jupiter. Phantom signs. Parking moves the shares this wallet holds into a contract you name. That contract can send them, give them back, or sell them.
-        </p>
+        <p className="text-sm text-muted">{routeLaw().line}</p>
         <div className="mt-3 flex gap-1">
           {(
             [
@@ -252,8 +252,9 @@ export function XStockDesk({
         <p className="mt-1 font-mono text-xs text-subtle">
           {stock.underlying || "—"} · {stock.exchange || "—"}
           {stock.isin ? ` · ${stock.isin}` : ""}
-          {stock.halted ? " · halted" : stock.open ? ` · ${stock.period || "open"}` : " · closed"}
+          {stock.halted ? "" : stock.open ? ` · ${stock.period || "open"}` : " · closed"}
         </p>
+        {stock.halted ? <p className="mt-1 text-sm text-muted">The issuer halted it.</p> : null}
         <p className="mt-2 font-mono text-2xl tabular-nums">{last > 0 ? formatUsd(last) : "No Jupiter last"}</p>
         <div className="mt-3 overflow-hidden rounded-2xl bg-black/30">
           <LiveChart mint={stock.mint} symbol={stock.symbol} live={last || undefined} />
@@ -287,17 +288,23 @@ export function XStockDesk({
             </button>
           ))}
         </div>
-        <FillButton
-          mint={stock.mint}
-          usd={usd}
-          price={last}
-          symbol={stock.symbol}
-          label={last > 0 ? `Buy $${usd} of ${stock.symbol}` : "No price"}
-          className="mt-3 min-h-11 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg"
-        />
+        {stock.halted ? (
+          <button type="button" disabled className="mt-3 min-h-11 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg disabled:opacity-40">
+            {last > 0 ? `Buy $${usd} of ${stock.symbol}` : "No price"}
+          </button>
+        ) : (
+          <FillButton
+            mint={stock.mint}
+            usd={usd}
+            price={last}
+            symbol={stock.symbol}
+            label={last > 0 ? `Buy $${usd} of ${stock.symbol}` : "No price"}
+            className="mt-3 min-h-11 w-full rounded-full bg-accent text-sm font-semibold text-accent-fg"
+          />
+        )}
         <button
           type="button"
-          disabled={working || busy || !(heldUi > 0) || !(last > 0)}
+          disabled={working || busy || stock.halted || !(heldUi > 0) || !(last > 0)}
           onClick={() => void sellWallet()}
           className="mt-2 min-h-11 w-full rounded-full border border-white/15 text-sm font-semibold disabled:opacity-40"
         >
@@ -309,7 +316,7 @@ export function XStockDesk({
         </label>
         <button
           type="button"
-          disabled={working || busy || !(heldUi > 0)}
+          disabled={working || busy || stock.halted || !(heldUi > 0)}
           onClick={() => void park()}
           className="mt-2 min-h-11 w-full rounded-full bg-white/10 text-sm font-semibold disabled:opacity-40"
         >
@@ -329,7 +336,7 @@ export function XStockDesk({
                   <button type="button" disabled={working} onClick={() => void takeBack(row)} className="min-h-10 flex-1 rounded-full border border-white/15 text-xs font-semibold">
                     Take back
                   </button>
-                  <button type="button" disabled={working || !(px[row.mint] > 0)} onClick={() => void sellPosition(row)} className="min-h-10 flex-1 rounded-full bg-accent text-xs font-semibold text-accent-fg disabled:opacity-40">
+                  <button type="button" disabled={working || stock.halted || !(px[row.mint] > 0)} onClick={() => void sellPosition(row)} className="min-h-10 flex-1 rounded-full bg-accent text-xs font-semibold text-accent-fg disabled:opacity-40">
                     Sell
                   </button>
                 </div>
@@ -349,7 +356,7 @@ export function XStockDesk({
         {house ? (
           <div className="mt-4">
             <p className="text-sm font-semibold">Contract on the last</p>
-            <OptionChain stock={house} tenor={tenor} onTenor={onTenor} busy={busy || working} onBuy={(c) => onBuyContract(c, house)} />
+            <OptionChain stock={house} tenor={tenor} onTenor={onTenor} busy={busy || working || stock.halted} onBuy={(c) => { if (!stock.halted) onBuyContract(c, house); }} />
             <p className="mt-2 text-xs text-muted">A call or put still posts a USDC debit. It does not move these shares. Close returns the debit.</p>
           </div>
         ) : null}

@@ -1,6 +1,6 @@
 import { getSql } from "@/lib/db";
 import { corridorUsdc } from "@/lib/senda-receive";
-import { HOUSE_RULES, checkAccount, corridorById, price, type Corridor } from "@/lib/house-rails";
+import { HOUSE_RULES, checkAccount, corridorById, deskPosts, price, type Corridor, type Desk } from "@/lib/house-rails";
 import { fillReference, speiCheck, type SpeiPayout } from "@/lib/spei";
 import { pixCheck, type PixPayout } from "@/lib/pix";
 
@@ -13,7 +13,7 @@ export type HouseOrder = {
   corridor: string;
   country: string;
   rail: string;
-  desk: "rosis" | "house";
+  desk: Desk;
   ccy: string;
   usd: number;
   rate: number;
@@ -43,8 +43,20 @@ export function collectAccount(corridorId: string): Record<string, string> | nul
   return null;
 }
 
+async function ngnPrint(): Promise<number> {
+  const res = await fetch("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json", {
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`Rates ${res.status}`);
+  const body = (await res.json()) as { usd?: { ngn?: number } };
+  const rate = Number(body.usd?.ngn) || 0;
+  if (!(rate > 0)) throw new Error("No NGN rate.");
+  return rate;
+}
+
 async function rateFor(corridor: Corridor): Promise<number> {
   if (corridor.ccy === "USD") return 1;
+  if (corridor.ccy === "NGN") return ngnPrint();
   const res = await fetch(`https://api.frankfurter.app/latest?from=USD&to=${FX.join(",")}`, {
     signal: AbortSignal.timeout(8000),
   });
@@ -106,10 +118,13 @@ export async function quoteHouse(input: { corridor: string; usd: number; account
         ? collect
           ? "Pay this local account. USDC is released only after the house marks it."
           : "The house has not issued a collect account on this corridor yet."
-        : corridor.desk === "rosis"
-          ? "Rosis posts the local credit. The house keeps this row."
-          : "The house posts the US credit. The house keeps this row.",
+        : `${deskPosts(corridor.desk)}. The house keeps this row.${corridor.desk === "nigeria" ? " This is not a NIP call." : ""}`,
   };
+}
+
+function deskOf(raw: unknown): Desk {
+  if (raw === "house" || raw === "nigeria" || raw === "rosis") return raw;
+  return "rosis";
 }
 
 function rowOf(raw: Record<string, unknown>): HouseOrder {
@@ -126,7 +141,7 @@ function rowOf(raw: Record<string, unknown>): HouseOrder {
     corridor: String(raw.corridor),
     country: String(raw.country),
     rail: String(raw.rail),
-    desk: raw.desk === "house" ? "house" : "rosis",
+    desk: deskOf(raw.desk),
     ccy: String(raw.ccy),
     usd: Number(raw.usd),
     rate: Number(raw.rate),
@@ -185,6 +200,10 @@ function trackingOk(clave: string, corridor: string): string | null {
   if (corridor === "br-pix") {
     if (/^E\d{20}[A-Za-z0-9]{11}$/.test(clave)) return null;
     return "A Pix end-to-end id is 32 characters and starts with E. Leave it blank if Rosis has not posted one. This row is not a Bacen receipt.";
+  }
+  if (corridor === "ng-bank") {
+    if (/^[A-Za-z0-9-]{1,64}$/.test(clave)) return null;
+    return "That session id is up to 64 letters, digits, or hyphens. Leave it blank if the book has not posted one. This row is not a NIP receipt.";
   }
   if (/^[A-Za-z0-9]{1,30}$/.test(clave)) return null;
   return corridor === "mx-spei"

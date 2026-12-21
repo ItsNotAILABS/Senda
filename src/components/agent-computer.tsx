@@ -32,9 +32,9 @@ function arenaStored(owner: string): string {
 async function arenaVerb(verb: string, rest: string, owner: string): Promise<string> {
   if (verb === "key") {
     const key = rest.trim();
-    if (key.length < 8) return "Paste the api_key after arena key. The desk seal encrypts it. It is not printed back, and it is not a Solana key.";
+    if (key.length < 8) return "Paste the api_key after arena key. It stays in this browser. It is not printed back, and it is not a Solana key.";
     localStorage.setItem(arenaKeyFor(owner), key);
-    return "Arena key is on this phone. The desk seal encrypts it. It was not printed back.";
+    return "Arena key is on this phone. It stays in this browser. It was not printed back.";
   }
   const authorization = arenaStored(owner);
   if (!authorization) return "The arena key is not on this phone. arena key, then the api_key. If the desk is sealed, open the passport first.";
@@ -298,7 +298,7 @@ export function AgentComputer({ names, envelopeId }: { names: HouseListing[]; en
     }
     setCmd("");
     setBusy(true);
-    setLines((ls) => [...ls, { who: "you", text }]);
+    setLines((ls) => [...ls, { who: "you", text: /^arena\s+key\b/i.test(text) ? "arena key" : text }]);
     try {
       const textOut = await answer(text);
       setLines((ls) => [...ls, { who: "box", text: textOut }]);

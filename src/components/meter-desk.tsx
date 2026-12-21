@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { EventBoard } from "@/components/event-board";
 import { x402Ticket, type X402Ticket } from "@/lib/x402-nets";
 import { payUsdcEvm } from "@/lib/usdc-evm";
-import { checkParallaxDevnet, PARALLAX_CLUSTER, PARALLAX_RPC } from "@/lib/parallax-devnet";
 import { getLiquifyLadder, type LiquifyResult } from "@/lib/liquify";
 import { appendAudit } from "@/lib/agent-rail/audit";
 import { billBody } from "@/lib/agent-rail/sdk";
@@ -34,10 +33,6 @@ export function MeterDesk() {
   const [book, setBook] = useState<Settlement[]>([]);
   const [ladder, setLadder] = useState<LiquifyResult | null>(null);
   const [busy, setBusy] = useState("");
-  const [devUsd, setDevUsd] = useState("5");
-  const [devImpact, setDevImpact] = useState("0.4");
-  const [devBudget, setDevBudget] = useState("20");
-  const [devNote, setDevNote] = useState("");
   const payRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -118,16 +113,6 @@ export function MeterDesk() {
     } finally {
       setBusy("");
     }
-  }
-
-  function runDevnet() {
-    const row = checkParallaxDevnet({
-      cluster: PARALLAX_CLUSTER,
-      usd: Number(devUsd),
-      impact: Number(devImpact),
-      budget: Number(devBudget),
-    });
-    setDevNote(row.why);
   }
 
   const ticket = required?.accepts.find((row) => row.id === picked) ?? required?.accepts[0];
@@ -284,23 +269,8 @@ export function MeterDesk() {
           </ul>
         ) : null}
         <p className="mt-3 text-xs text-white/40">
-          <Link to="/liquify" className="underline">Liquify</Link> is the quote curve. <Link to="/solana/launch" className="underline">Launch</Link> is the license. <Link to="/invest" className="underline">Trade</Link> is the book you sign yourself.
+          <Link to="/liquify" className="underline">Liquify</Link> is the quote curve. <Link to="/solana/launch" className="underline">Launch</Link> is the license. <Link to="/invest" className="underline">Trade</Link> is the book you sign yourself. The devnet check is on <Link to="/devnet" hash="check" className="underline">Devnet</Link>.
         </p>
-      </section>
-
-      <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Parallax · {PARALLAX_CLUSTER}</p>
-        <h2 className="mt-1 text-lg font-semibold">A separate devnet control.</h2>
-        <p className="mt-1 text-sm text-muted">This check only accepts devnet. It does not read the mainnet spend cap, it does not sign, and it cannot move USDC. RPC {PARALLAX_RPC}.</p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <input value={devUsd} onChange={(e) => setDevUsd(e.target.value)} aria-label="Devnet size" inputMode="decimal" className={`${field} font-mono`} />
-          <input value={devImpact} onChange={(e) => setDevImpact(e.target.value)} aria-label="Devnet impact" inputMode="decimal" className={`${field} font-mono`} />
-          <input value={devBudget} onChange={(e) => setDevBudget(e.target.value)} aria-label="Devnet budget" inputMode="decimal" className={`${field} font-mono`} />
-        </div>
-        <button type="button" onClick={runDevnet} className="mt-3 min-h-12 w-full rounded-full bg-white/10 text-sm font-semibold">
-          Run the devnet check
-        </button>
-        {devNote ? <p className="mt-2 text-sm text-white/70">{devNote}</p> : null}
       </section>
 
       <EventBoard />

@@ -16,7 +16,7 @@ const RAILS: { id: EnvelopeRail; label: string; line: string }[] = [
   { id: "revolut", label: "Revolut", line: "Their Revtag. Your Revolut app pays it." },
   { id: "usdc", label: "USDC", line: "A Solana address. The wallet signs." },
   { id: "pre", label: "PreStock", line: "A live name. Jupiter, then a signature." },
-  { id: "cover", label: "Cover", line: "A USDC premium. You sign it on Cover." },
+  { id: "cover", label: "Cover", line: "A sell of what you hold. Life does not move USDC." },
 ];
 
 const CCYS: SleeveCcy[] = ["USD", "EUR", "GBP", "MXN"];

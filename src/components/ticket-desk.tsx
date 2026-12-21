@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowDownToLine, Plus, StickyNote, WalletCards } from "lucide-react";
 import { toast } from "sonner";
-import { BearMake } from "@/components/bear-make";
 import { PayScan } from "@/components/pay-scan";
+import { SealedOpen } from "@/components/senda-private";
 import { PrivateNote } from "@/components/private-note";
 import { SeriesLaunch } from "@/components/series-launch";
-import { bearBag } from "@/lib/bear";
+import { bearBag, bearerSol } from "@/lib/bear";
 import { keptBears, noteEmptied } from "@/lib/bear-book";
 import { bearerLink, joinTwin, openBearer } from "@/lib/bear-link";
+import { lineJoin, openSealed, sealedBlob } from "@/lib/seal";
 import { useWalletCtx } from "@/lib/wallet-context";
 
 function money(n: number) {
@@ -16,7 +17,12 @@ function money(n: number) {
 }
 
 function openSame(text: string) {
-  const opened = openBearer(text);
+  const trimmed = text.trim();
+  if (sealedBlob(trimmed)) {
+    toast.message("That picture is sealed. The key stays on this page.");
+    return;
+  }
+  const opened = openBearer(trimmed);
   if (!opened) {
     toast.error("That is not a bearer. A link, a token, and a photo of the QR are the same key.");
     return;
@@ -41,30 +47,39 @@ export function TicketDesk() {
   const [check, setCheck] = useState("");
   const [face, setFace] = useState("");
   const [scan, setScan] = useState(false);
-  const [book, setBook] = useState({ held: 0, faces: 0, empty: 0, n: 0, at: "" });
+  const [book, setBook] = useState({ held: 0, sol: 0, faces: 0, empty: 0, sealed: 0, n: 0, at: "" });
+  const [openKey, setOpenKey] = useState("");
+  const [live, setLive] = useState<Uint8Array | null>(null);
 
   useEffect(() => {
     let stop = false;
     const rows = keptBears(owner);
     void (async () => {
       let held = 0;
+      let sol = 0;
       let faces = 0;
       let empty = 0;
+      let sealed = 0;
       for (const row of rows) {
+        if (row.token.startsWith("vl1.") || row.token.startsWith("vt1.")) {
+          sealed += 1;
+          continue;
+        }
         const opened = openBearer(row.token);
         if (!opened) continue;
         faces += row.face || 0;
         try {
-          const bag = await bearBag(opened.address);
+          const [bag, engine] = await Promise.all([bearBag(opened.address), bearerSol(opened.address)]);
           const usd = bag.find((piece) => piece.symbol === "USDC")?.ui ?? 0;
           held += usd;
+          sol += engine;
           if (!(usd > 0)) empty += 1;
           noteEmptied(opened.address, row.kind || opened.label || "Bearer", usd);
         } catch {
           /* A failed read is not an empty ticket. */
         }
       }
-      if (!stop) setBook({ held, faces, empty, n: rows.length, at: new Date().toISOString().slice(0, 19).replace("T", " ") });
+      if (!stop) setBook({ held, sol, faces, empty, sealed, n: rows.length, at: new Date().toISOString().slice(0, 19).replace("T", " ") });
     })();
     return () => {
       stop = true;
@@ -80,17 +95,21 @@ export function TicketDesk() {
     if (!trimmed) return;
     const opened = openBearer(trimmed);
     const address = opened?.address || (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed) ? trimmed : "");
+    if (sealedBlob(trimmed)) {
+      setFace("That picture is sealed. Checking does not open it, and the key is not put in the address.");
+      return;
+    }
     if (!address) {
       setFace("That is not a ticket code or a claim link. Nothing was spent.");
       return;
     }
     try {
-      const bag = await bearBag(address);
+      const [bag, sol] = await Promise.all([bearBag(address), bearerSol(address)]);
       const usd = bag.find((piece) => piece.symbol === "USDC")?.ui ?? 0;
       const holds = bag.map((piece) => `${piece.ui} ${piece.symbol}`).join(" · ") || "$0.00";
       const local = keptBears("").find((row) => openBearer(row.token)?.address === address);
       const name = local?.kind || "bearer";
-      setFace(`${holds} · ${name} · ${usd > 0 ? "funded" : "empty"}. Checking does not spend it.`);
+      setFace(`${holds} · ${sol.toFixed(5)} SOL · ${name} · ${usd > 0 ? "funded" : "empty"}. Checking does not spend it.`);
     } catch (error) {
       setFace(error instanceof Error ? error.message : "The address did not answer. Nothing was spent.");
     }
@@ -135,7 +154,7 @@ export function TicketDesk() {
         <p className="mt-3 text-xs leading-relaxed text-white/45">
           {book.n === 0
             ? "No cash on this device yet. Make a note below and fund it once. From then it moves hand to hand. Whoever holds it holds the value."
-            : `${book.n} on this phone. ${money(book.held)} is sitting on those addresses. ${book.empty} ${book.empty === 1 ? "is" : "are"} still empty.`}
+            : `${book.n} on this phone. ${money(book.held)} is sitting on those addresses. ${book.sol.toFixed(4)} SOL is beside it. ${book.empty} ${book.empty === 1 ? "is" : "are"} still empty.${book.sealed ? ` ${book.sealed} sealed ${book.sealed === 1 ? "picture stays" : "pictures stay"} closed on this read.` : ""}`}
         </p>
 
         <section className="mt-4 rounded-[28px] border border-[#c6a36a]/50 bg-[#14160f] p-4">
@@ -144,7 +163,7 @@ export function TicketDesk() {
             <p className="text-[11px] text-[#d6ff4a]">{book.held > 0 && backed ? "On the tickets" : "Read from the addresses"}</p>
           </div>
           <p className="mt-2 text-sm text-white/70">
-            Each ticket is its own address. {money(book.faces)} face value on this phone · {money(book.held)} USDC on those addresses · {money(outstanding)} still outstanding.
+            Each ticket is its own address. {money(book.faces)} face value on this phone · {money(book.held)} USDC on those addresses · {book.sol.toFixed(4)} SOL beside them · {money(outstanding)} still outstanding.
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             {([
@@ -205,24 +224,49 @@ export function TicketDesk() {
           <button type="button" onClick={() => setKind("notes")} className={`h-11 rounded-full px-4 text-sm font-semibold ${kind === "notes" ? "bg-[#d6ff4a] text-[#101210]" : "bg-white/10"}`}>Notes</button>
         </div>
         <div className="mt-4">
-          {kind === "bearer" ? <BearMake /> : <PrivateNote />}
+          {kind === "bearer" ? <Link to="/private" className="flex h-12 items-center justify-center rounded-full bg-[#d6ff4a] text-sm font-semibold text-[#101210]">Open Bearer</Link> : <PrivateNote />}
         </div>
         <form
           id="receive"
           className="mt-4 rounded-[28px] border border-white/10 bg-[#16181a] p-4"
           onSubmit={(event) => {
             event.preventDefault();
-            openSame(code);
+            const trimmed = code.trim();
+            const blob = sealedBlob(trimmed);
+            if (!blob) {
+              openSame(trimmed);
+              return;
+            }
+            void openSealed(blob, openKey.trim()).then((secret) => {
+              if (!secret) {
+                toast.error(blob.startsWith("vt1.") ? "That PIN does not open it. Nothing was spent." : "That key does not open it. Nothing was spent.");
+                return;
+              }
+              setOpenKey("");
+              setLive(secret);
+              toast.success("Open. The picture stays sealed.");
+            });
           }}
         >
           <p className="font-mono text-[11px] text-[#d6ff4a]">3 Receive</p>
           <h2 className="mt-1 text-2xl font-semibold text-white">Open what you were handed</h2>
           <p className="mt-1 text-sm text-white/50">A tap, a paste, and a photo of the QR open the same code. The claim spends the SOL already inside it.</p>
           <div className="mt-3">
-            <PayScan onCode={(text) => openSame(text)} />
+            <PayScan onCode={(text) => {
+              const blob = sealedBlob(text);
+              if (blob) {
+                setCode(blob);
+                setLive(null);
+                toast.message(blob.startsWith("vt1.") ? "Vault. Enter the PIN. The picture is not enough." : "Veil. Enter the opening key. The picture is not enough.");
+                return;
+              }
+              openSame(text);
+            }} />
           </div>
-          <input value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste the link or the token" className="mt-3 h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-3 font-mono text-xs outline-none" />
+          <input value={code} onChange={(event) => { setCode(event.target.value); setLive(null); }} placeholder="Paste the link or the token" className="mt-3 h-12 w-full rounded-2xl border border-white/10 bg-black/30 px-3 font-mono text-xs outline-none" />
+          {sealedBlob(code) ? <input value={openKey} onChange={(event) => setOpenKey(sealedBlob(code)?.startsWith("vt1.") ? event.target.value.replace(/\D/g, "").slice(0, 6) : event.target.value)} inputMode={sealedBlob(code)?.startsWith("vt1.") ? "numeric" : "text"} autoComplete="off" placeholder={sealedBlob(code)?.startsWith("vt1.") ? "6-digit PIN" : "Opening key"} className="mt-2 h-12 w-full rounded-2xl border border-[#d6ff4a]/40 bg-black/30 px-3 font-mono text-sm outline-none" /> : null}
           <button type="submit" className="mt-3 h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">Open it</button>
+          {live ? <SealedOpen secret={live} /> : null}
           <div className="mt-4 border-t border-white/10 pt-3">
             <p className="text-[11px] uppercase tracking-[0.14em] text-[#c6a36a]">Twin — both pieces</p>
             <input value={notePiece} onChange={(event) => setNotePiece(event.target.value)} placeholder="Note piece" className="mt-2 h-11 w-full rounded-2xl border border-white/10 bg-black/30 px-3 font-mono text-xs outline-none" />
@@ -230,7 +274,19 @@ export function TicketDesk() {
             <button
               type="button"
               onClick={() => {
-                const joined = joinTwin(notePiece, cardPiece);
+                const left = notePiece.trim();
+                const right = cardPiece.trim();
+                if (/^[wpr]1\./.test(left) && /^[wpr]1\./.test(right)) {
+                  const secret = lineJoin(left, right);
+                  if (!secret) {
+                    toast.error("Those two shares do not open it. Nothing was spent.");
+                    return;
+                  }
+                  setLive(secret);
+                  toast.success("Open. The key is in memory. It is not in the address.");
+                  return;
+                }
+                const joined = joinTwin(left, right);
                 if (!joined) {
                   toast.error("Those two pieces do not make a bearer. Nothing was spent.");
                   return;

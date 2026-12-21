@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { BearMake } from "@/components/bear-make";
 import { PrivateRail } from "@/components/private-rail";
 import { WalletSend } from "@/components/wallet-send";
 import { AGENT, HOUSE, houseUsdc } from "@/lib/house-send";
@@ -64,7 +64,7 @@ export function PayServices({ rail }: { rail: string }) {
           </div>
         </div>
       ) : null}
-      {which === "bearer" ? <div className="mt-4"><BearMake /></div> : null}
+      {which === "bearer" ? <Link to="/private" className="mt-4 flex h-12 items-center justify-center rounded-full bg-[#d7e36a] text-sm font-semibold text-black">Open Bearer</Link> : null}
       {which === "notes" ? <div className="mt-4"><PrivateRail rail={rail} /></div> : null}
     </section>
   );

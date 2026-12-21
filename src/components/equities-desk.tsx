@@ -152,12 +152,16 @@ export function EquitiesDesk({ book, view = "all", note }: { book: EquityBook; v
               <div className="mt-4 rounded-xl border border-border p-4">
                 <p className="text-xs text-subtle">Buy</p>
                 <Quote mint={stock.mint} usd={usd} />
-                <FillButton
-                  mint={stock.mint}
-                  usd={usd}
-                  label={`Buy $${usd} in your wallet`}
-                  className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-accent"
-                />
+                {stock.halted ? (
+                  <p className="mt-3 text-sm text-white/45">The issuer halted it. Nothing is signed.</p>
+                ) : (
+                  <FillButton
+                    mint={stock.mint}
+                    usd={usd}
+                    label={`Buy $${usd} in your wallet`}
+                    className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-accent"
+                  />
+                )}
               </div>
               {reserve ? (
                 <div className="mt-3 rounded-xl border border-border p-4">
@@ -183,10 +187,12 @@ export function EquitiesDesk({ book, view = "all", note }: { book: EquityBook; v
 function XMarket({ stocks, symbol, onPick }: { stocks: ListedStock[]; symbol: string; onPick: (symbol: string) => void }) {
   const [tape, setTape] = useState(tapeNow);
   const [q, setQ] = useState("");
+  const [cap, setCap] = useState(24);
   useEffect(() => watchTape(setTape), []);
   const byMint = useMemo(() => new Map(tape.map((row) => [row.id, row])), [tape]);
   const needle = q.trim().toLowerCase();
   const rows = stocks.filter((stock) => !needle || `${stock.symbol} ${stock.name}`.toLowerCase().includes(needle));
+  const shown = rows.slice(0, cap);
   const stock = stocks.find((row) => row.symbol === symbol) ?? rows[0] ?? null;
   const quote = stock ? byMint.get(stock.mint) : undefined;
   const price = stock?.price || quote?.price || 0;
@@ -212,15 +218,25 @@ function XMarket({ stocks, symbol, onPick }: { stocks: ListedStock[]; symbol: st
             <LiveChart compact mint={stock.mint} symbol={stock.symbol} live={price} />
           </div>
           <div className="mt-3">
-            <FillButton mint={stock.mint} usd={25} label={`Buy $25 ${stock.symbol}`} className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#d7e36a] text-sm font-semibold text-black" />
+            {stock.halted ? (
+              <button type="button" disabled className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-white/40">The issuer halted it</button>
+            ) : (
+              <FillButton mint={stock.mint} usd={25} label={`Buy $25 ${stock.symbol}`} className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#d7e36a] text-sm font-semibold text-black" />
+            )}
           </div>
         </>
       ) : (
         <p className="text-sm text-white/45">No listed names.</p>
       )}
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a share" className="mt-4 min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none" />
+      <div className="mt-4 flex items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.16em] text-[#d7e36a]">The book</p>
+          <p className="mt-1 text-sm text-white/45">{rows.length.toLocaleString("en-US")} xStocks. Priced names sit first. You sign the buy.</p>
+        </div>
+      </div>
+      <input value={q} onChange={(e) => { setQ(e.target.value); setCap(24); }} placeholder="Find a share" className="mt-3 min-h-11 w-full rounded-full bg-[#1c1c1e] px-4 text-sm outline-none" />
       <ul className="mt-3 overflow-hidden rounded-2xl glass">
-        {rows.map((row) => {
+        {shown.map((row) => {
           const mark = byMint.get(row.mint);
           const px = row.price || mark?.price || 0;
           const ch = row.price ? (row.change ?? null) : (mark?.change ?? row.change ?? null);
@@ -243,7 +259,12 @@ function XMarket({ stocks, symbol, onPick }: { stocks: ListedStock[]; symbol: st
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-white/40">{rows.length.toLocaleString("en-US")} xStocks. Borrow sits under the book. You sign the buy.</p>
+      {shown.length < rows.length ? (
+        <button type="button" onClick={() => setCap((n) => n + 40)} className="mt-3 min-h-11 w-full rounded-full border border-white/15 text-sm font-semibold">
+          Show {Math.min(40, rows.length - shown.length)} more
+        </button>
+      ) : null}
+      <p className="mt-2 text-xs text-white/40">Borrow sits under the book. A halted name can still be read. It is not a buy.</p>
     </section>
   );
 }
@@ -255,12 +276,12 @@ function Quote({ mint, usd }: { mint: string; usd: number }) {
     setQ(null);
     quoteJup({ data: { mint, usd, side: "buy" } })
       .then((r) => live && setQ(r))
-      .catch(() => live && setQ({ error: "No Jupiter route" }));
+      .catch(() => live && setQ({ error: "Jupiter did not quote. The buy still asks the other venues." }));
     return () => {
       live = false;
     };
   }, [mint, usd]);
-  if (!q) return <p className="mt-2 text-sm text-muted">Asking Jupiter…</p>;
+  if (!q) return <p className="mt-2 text-sm text-muted">Asking the book…</p>;
   if ("error" in q) return <p className="mt-2 text-sm text-down">{q.error}</p>;
   return (
     <p className="mt-2 font-mono text-sm">
