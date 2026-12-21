@@ -1,0 +1,1 @@
+{"name":"senda-launch-operator","private":true,"type":"module","scripts":{"test":"node --test launch.test.mjs"},"dependencies":{"@solana/web3.js":"1.99.0","@solana/spl-token":"0.4.15","@metaplex-foundation/mpl-token-metadata":"2.13.0"}}

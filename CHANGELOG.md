@@ -1,5 +1,9 @@
 # Senda
 
+## 1.0.50
+
+- The SENDA launch proposal shows the fixed supply and escrow unlock schedule. No token has been issued. Wallets, payments and trading stay unchanged.
+
 ## 1.0.49
 
 - The automatic Paper Arena swap is gone. That was not an agent. Relay can now quote Robinhood Chain and HyperEVM. Across still cannot.

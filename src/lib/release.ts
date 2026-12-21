@@ -7,6 +7,7 @@ export type ReleaseEntry = {
 };
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
+  { version: "1.0.50", notes: ["The SENDA launch proposal shows the fixed supply and escrow unlock schedule. No token has been issued."], held: "Wallets, payments and trading stay unchanged; issuance requires an audited deployed program and external signatures." },
   {
     version: "1.0.49",
     notes: [
