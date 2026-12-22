@@ -199,7 +199,7 @@ export async function historyOf(address: string, limit: number) {
   const head = rows.slice(0, 8).filter((row) => row.signature);
   const full = await Promise.all(
     head.map((row) =>
-      askNode("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]).catch(() => null),
+      askNode("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }]).catch(() => null),
     ),
   );
   const bySig = new Map(head.map((row, i) => [row.signature, full[i]?.result as ParsedTx | null]));

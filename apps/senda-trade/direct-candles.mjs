@@ -29,7 +29,7 @@ export async function collectDirect({rpc,pool,mint,limit=24}){
  const success=rows.filter(r=>r.err===null),blocks=new Map();
  function block(slot){if(!blocks.has(slot))blocks.set(slot,rpc("getBlock",[slot,{...cfg,transactionDetails:"signatures",rewards:false}]));return blocks.get(slot);}
  const scanned=await parallel(success,async row=>{
-  const tx=await rpc("getTransaction",[row.signature,{...cfg,encoding:"json",maxSupportedTransactionVersion:0}]);
+  const tx=await rpc("getTransaction",[row.signature,{...cfg,encoding:"json",maxSupportedTransactionVersion: 2}]);
   if(!tx||tx.slot!==row.slot||tx.transaction?.signatures?.[0]!==row.signature||tx.meta?.err!==null||!Number.isSafeInteger(tx.blockTime))throw Error("Unresolved transaction");
   const hits=extractPrints(tx,{pool,mint,decimals,signature:row.signature,slot:row.slot,index:0});
   if(!hits.length)return [];

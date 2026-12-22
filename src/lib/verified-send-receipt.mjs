@@ -4,7 +4,7 @@
  * This is a UI provenance guard, not an independent on-chain settlement verifier.
  */
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
+const SIGNATURE = /^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/;
 const RAW = /^[1-9][0-9]*$/;
 
 export function verifiedSendReceipt({ owner, signature, rows } = {}) {

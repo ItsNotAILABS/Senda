@@ -119,7 +119,7 @@ async function readTx(signature: string): Promise<unknown> {
           jsonrpc: "2.0",
           id: 1,
           method: "getTransaction",
-          params: [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }],
+          params: [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 2 }],
         }),
       });
       const json = (await res.json()) as { result?: unknown; error?: { message?: string } };

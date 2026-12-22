@@ -56,7 +56,7 @@ export async function nativeSample(rpc,{pool,mint,limit=30,seconds=300}){
   if(row.err!==null)continue;
   if(typeof row.signature!=="string"||!Number.isSafeInteger(row.slot)){rejected++;continue;}
   try{
-   const tx=await rpc("getTransaction",[row.signature,{...cfg,encoding:"json",maxSupportedTransactionVersion:1}]);
+   const tx=await rpc("getTransaction",[row.signature,{...cfg,encoding:"json",maxSupportedTransactionVersion: 2}]);
    if(!tx||tx.slot!==row.slot||tx.meta?.err!==null||tx.transaction?.signatures?.[0]!==row.signature)throw Error("Missing transaction");
    const hits=extractPrints(tx,{pool,mint,decimals,signature:row.signature,slot:row.slot,index:0});
    if(hits.length){

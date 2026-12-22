@@ -225,7 +225,7 @@ async function chainMoves(address: string) {
     const rows = (Array.isArray(sigs.result) ? sigs.result : []) as Array<{ signature?: string; blockTime?: number | null }>;
     const full = await Promise.all(
       rows.slice(0, 12).filter((row) => row.signature).map((row) =>
-        askNode("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]).catch(() => null),
+        askNode("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }]).catch(() => null),
       ),
     );
     return rows.slice(0, 12).map((row, i) => ({ signature: row.signature || "", time: row.blockTime || null, tx: (full[i]?.result || null) as Parsed | null }));

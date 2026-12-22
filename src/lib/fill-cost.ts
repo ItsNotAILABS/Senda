@@ -37,7 +37,7 @@ function keyAt(tx: TxMeta, i: number): string {
 export async function readSolSpend(signature: string, owner: string): Promise<SolSpend | null> {
   const tx = (await chainRpc("getTransaction", [
     signature,
-    { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" },
+    { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" },
   ])) as TxMeta | null;
   if (!tx?.meta || tx.meta.err) return null;
   const feeLamports = Number(tx.meta.fee) || 0;

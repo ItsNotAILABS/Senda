@@ -30,11 +30,11 @@ export async function verifyWalletEd25519(wallet,message,signature){
  const imported=await globalThis.crypto.subtle.importKey("raw",pubkey,{name:"Ed25519"},false,["verify"]);
  return globalThis.crypto.subtle.verify("Ed25519",imported,signature,message);
 }
+import { PACKET_LIMITS, validateTransactionPacketSize } from "./post-quantum/index.mjs";
 export function decodeBase64(value){
- if(typeof value!=="string"||!value.length||value.length>2200||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))
+ if(typeof value!=="string"||!value.length||value.length>PACKET_LIMITS.v2CurrentBase64MaxChars||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))
   throw Error("Invalid transaction base64");
  const decoded=globalThis.atob(value);
  const result=Uint8Array.from(decoded,ch=>ch.charCodeAt(0));
- if(result.length>1232||result.length<64)throw Error("Unexpected transaction packet size");
- return result;
+ return validateTransactionPacketSize(result);
 }
