@@ -32,6 +32,7 @@ const PRESTOCKS = "https://prestocks.com/api/prestocks";
 const QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
 const QUOTE_API = "https://api.jup.ag/swap/v1/quote";
 const PRICE = "https://lite-api.jup.ag/price/v3?ids=";
+const PRICE_API = "https://api.jup.ag/price/v3?ids=";
 const LIFI = "https://li.quest/v1/quote";
 const LLAMA = "https://coins.llama.fi";
 const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
@@ -526,6 +527,34 @@ export async function marketSnapshot({ query } = {}) {
     };
   }
   if (solMatch) {
+    let priceUsd = tapeRow?.usd ?? tapeRow?.price ?? null;
+    let change24hFrac = tapeRow?.change24h != null ? Number(tapeRow.change24h) : null;
+    let source = tapeRow ? "jupiter/defillama" : "book-only";
+    let note = "Solana book market. Wallet signs via Jupiter.";
+    if (!(priceUsd > 0) && solMatch.mint) {
+      for (const base of [PRICE, PRICE_API]) {
+        try {
+          const res = await fetch(base + encodeURIComponent(solMatch.mint), {
+            headers: { accept: "application/json", "user-agent": "Senda/1.0 (no custody)" },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) continue;
+          const body = await res.json();
+          const row = body?.[solMatch.mint];
+          if (row && Number(row.usdPrice) > 0) {
+            priceUsd = Number(row.usdPrice);
+            change24hFrac = row.priceChange24h != null && Number.isFinite(Number(row.priceChange24h)) ? Number(row.priceChange24h) / 100 : null;
+            source = "jupiter";
+            break;
+          }
+        } catch {
+          // try fallback endpoint; if unreachable keep priceUsd null
+        }
+      }
+      if (!(priceUsd > 0)) {
+        note = "Solana book market. Wallet signs via Jupiter. Live price unavailable (Jupiter unreachable).";
+      }
+    }
     return {
       found: true,
       kind: "solana",
@@ -535,10 +564,10 @@ export async function marketSnapshot({ query } = {}) {
       decimals: solMatch.decimals,
       venue: solMatch.sign,
       signable: solMatch.sign === "jupiter",
-      priceUsd: tapeRow?.usd ?? tapeRow?.price ?? null,
-      change24hPct: tapeRow?.change24h != null ? Math.round(Number(tapeRow.change24h) * 10000) / 100 : null,
-      source: tapeRow ? "jupiter/defillama" : "book-only",
-      note: "Solana book market. Wallet signs via Jupiter.",
+      priceUsd,
+      change24hPct: change24hFrac != null ? Math.round(change24hFrac * 10000) / 100 : null,
+      source,
+      note,
     };
   }
   if (evmMatch) {

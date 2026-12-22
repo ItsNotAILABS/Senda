@@ -83,15 +83,21 @@ test("market_snapshot resolves SOL, OPENAI, and ETH without throwing on EVM rows
   assert.equal(sol.found, true);
   assert.equal(sol.kind, "solana");
   assert.equal(sol.symbol, "SOL");
+  assert.equal(typeof sol.priceUsd, "number", "SOL market_snapshot should return numeric priceUsd");
+  assert.ok(sol.priceUsd > 0, "SOL priceUsd should be > 0");
 
   const openai = await callTool("market_snapshot", { query: "OPENAI" });
   assert.equal(openai.found, true);
   assert.equal(openai.symbol, "OPENAI");
+  assert.equal(typeof openai.priceUsd, "number", "OPENAI market_snapshot should return numeric priceUsd");
+  assert.ok(openai.priceUsd > 0, "OPENAI priceUsd should be > 0");
 
   const eth = await callTool("market_snapshot", { query: "ETH" });
   assert.equal(eth.found, true);
   assert.equal(eth.kind, "evm");
   assert.equal(eth.tape, "ETH");
+  assert.equal(typeof eth.priceUsd, "number", "ETH market_snapshot should return numeric priceUsd");
+  assert.ok(eth.priceUsd > 0, "ETH priceUsd should be > 0");
 
   for (const q of ["sol", "openai", "eth"]) {
     const res = await handleAgentHttp("POST", JSON.stringify({ name: "market_snapshot", arguments: { query: q } }));

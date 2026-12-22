@@ -22,7 +22,9 @@ const state = {
   researchCountdown: 45,
   chatHistory: [],
   model: null,
+  marketRetryCount: 0,
 };
+let marketRetryTimer = null;
 
 try {
   const saved = JSON.parse(localStorage.getItem("senda_agent_paper_blotter") || "[]");
@@ -145,6 +147,7 @@ function renderSelectedMarket() {
   el("selectedLogo").src = LOGO_MAP[m.symbol.toUpperCase()] || "/favicon.svg";
   el("selectedPrice").textContent = fmtUsd(m.price);
   const subParts = [m.venue.toUpperCase()];
+  if (m.price == null) subParts.push("price unavailable");
   if (m.change24h != null) subParts.push("24h " + fmtPct(m.change24h));
   if (m.premiumPct != null) subParts.push("prem " + fmtPct(m.premiumPct));
   el("selectedChange").textContent = subParts.join(" · ");
@@ -267,6 +270,22 @@ async function loadMarkets() {
     renderTicker();
     renderMarketSelect();
     renderBlotter();
+    const solMkt = list.find((m) => m.symbol.toUpperCase() === "SOL");
+    if ((!solMkt || !(solMkt.price > 0)) && state.marketRetryCount < 3) {
+      state.marketRetryCount += 1;
+      const delay = state.marketRetryCount * 3000;
+      if (marketRetryTimer) clearTimeout(marketRetryTimer);
+      marketRetryTimer = setTimeout(() => {
+        marketRetryTimer = null;
+        void loadMarkets();
+      }, delay);
+    } else if (solMkt && solMkt.price > 0) {
+      state.marketRetryCount = 0;
+      if (marketRetryTimer) {
+        clearTimeout(marketRetryTimer);
+        marketRetryTimer = null;
+      }
+    }
     return data;
   } catch {
     el("tickerStrip").innerHTML = '<span class="ticker-loading">Market feed offline</span>';

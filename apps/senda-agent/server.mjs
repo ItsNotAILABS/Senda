@@ -27,20 +27,26 @@ let marketCache = { ts: 0, payload: null };
 
 async function getMarketsPayload() {
   const now = Date.now();
-  if (marketCache.payload && now - marketCache.ts < 15_000) return marketCache.payload;
+  if (marketCache.payload && now - marketCache.ts < (marketCache.ttlMs || 15_000)) return marketCache.payload;
   const book = markets();
   const [tapeRes, printsRes] = await Promise.allSettled([chainTape(), listPrints()]);
   const tape = tapeRes.status === "fulfilled" ? tapeRes.value : { ok: false, rows: [] };
-  const hasSol = (tape.rows || []).some((r) => String(r.symbol || "").toUpperCase() === "SOL" && (r.usd ?? r.price) > 0);
+  let hasSol = (tape.rows || []).some((r) => String(r.symbol || "").toUpperCase() === "SOL" && (r.usd ?? r.price) > 0);
   if (!hasSol) {
-    try {
-      const solRes = await fetch("https://lite-api.jup.ag/price/v3?ids=So11111111111111111111111111111111111111112", {
-        headers: { accept: "application/json", "user-agent": "Senda/1.0 (no custody)" },
-        signal: AbortSignal.timeout(5000),
-      });
-      if (solRes.ok) {
+    const solMint = "So11111111111111111111111111111111111111112";
+    const urls = [
+      "https://lite-api.jup.ag/price/v3?ids=" + solMint,
+      "https://api.jup.ag/price/v3?ids=" + solMint,
+    ];
+    for (const url of urls) {
+      try {
+        const solRes = await fetch(url, {
+          headers: { accept: "application/json", "user-agent": "Senda/1.0 (no custody)" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!solRes.ok) continue;
         const j = await solRes.json();
-        const row = j?.["So11111111111111111111111111111111111111112"];
+        const row = j?.[solMint];
         if (row && Number(row.usdPrice) > 0) {
           tape.rows = [
             {
@@ -51,16 +57,18 @@ async function getMarketsPayload() {
               name: "Solana",
               usd: Number(row.usdPrice),
               change24h: row.priceChange24h != null ? Number(row.priceChange24h) / 100 : null,
-              mint: "So11111111111111111111111111111111111111112",
+              mint: solMint,
               sign: "jupiter",
             },
             ...(tape.rows || []),
           ];
           tape.ok = true;
+          hasSol = true;
+          break;
         }
+      } catch {
+        // try next Jupiter endpoint; keep honest unavailable if all unreachable
       }
-    } catch {
-      // keep honest unavailable if Jupiter unreachable
     }
   }
   const prints = printsRes.status === "fulfilled" ? printsRes.value : [];
@@ -70,7 +78,7 @@ async function getMarketsPayload() {
     tape,
     prints,
   };
-  marketCache = { ts: now, payload };
+  marketCache = { ts: now, ttlMs: hasSol ? 15_000 : 2_000, payload };
   return payload;
 }
 

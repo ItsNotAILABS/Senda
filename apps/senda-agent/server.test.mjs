@@ -26,6 +26,11 @@ test("standalone server serves UI, health, MCP HTTP API, and honest research sta
     assert.equal(mcpList.sign, false);
     assert.ok(mcpList.tools.some((t) => t.name === "build_order_intent"));
     assert.ok(mcpList.tools.some((t) => t.name === "wallet_account"));
+    assert.ok(mcpList.tools.some((t) => t.name === "post_quantum_spec"));
+
+    const marketsRes = await (await fetch(base + "/api/markets")).json();
+    const solRow = (marketsRes.tape?.rows || []).find((r) => String(r.symbol || "").toUpperCase() === "SOL");
+    assert.ok(solRow && typeof solRow.usd === "number" && solRow.usd > 0, "SOL should have a live numeric usd price in /api/markets");
 
     const chatRes = await fetch(base + "/api/chat", {
       method: "POST",
