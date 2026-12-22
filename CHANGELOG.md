@@ -1,5 +1,10 @@
 # Senda
 
+## 1.0.50
+
+- Review SOL, ETH and BTC perpetuals before signing: Jupiter entry, open fee and liquidation at a glance.
+- Quotes expire or are discarded when wallet or inputs change. A signed Jupiter request is not a fill.
+
 ## 1.0.49
 
 - The automatic Paper Arena swap is gone. That was not an agent. Relay can now quote Robinhood Chain and HyperEVM. Across still cannot.

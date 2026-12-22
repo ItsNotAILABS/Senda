@@ -8,6 +8,11 @@ export type ReleaseEntry = {
 
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: "1.0.50",
+    notes: ["Review SOL, ETH and BTC perpetuals before signing: Jupiter entry, open fee and liquidation at a glance."],
+    held: "Quotes expire or are discarded when wallet or inputs change. A signed Jupiter request is not a fill.",
+  },
+  {
     version: "1.0.49",
     notes: [
       "The automatic Paper Arena swap is gone. That was not an agent. Relay can now quote Robinhood Chain and HyperEVM. Across still cannot.",

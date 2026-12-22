@@ -4,6 +4,9 @@ import { activeSolProvider } from "@/lib/wallets";
 import { connectPhantom, phantomProvider, signSerializedTx, waitForInjected, type PhantomProvider } from "@/lib/phantom";
 import { insideWalletApp, isPhoneBrowser, startMobileSign } from "@/lib/mobile-wallet";
 
+import { jupPerpDeskOpen } from "@/lib/jup-perp-api";
+import { assertLeverageSigner, bindLeverageReview, type LeverageReview } from "@/lib/leverage-review";
+
 const BASE = "https://perps-api.jup.ag/v1";
 
 export const PERP_MARKETS = [
@@ -44,16 +47,7 @@ export type PerpPosition = {
   pnlPct: number;
 };
 
-export type PerpQuote = {
-  tx: string;
-  entry: number;
-  liq: number;
-  sizeUsd: number;
-  collateralUsd: number;
-  feeUsd: number;
-  leverage: number;
-  side: "long" | "short";
-};
+export type PerpQuote = LeverageReview;
 
 type ErrBody = { message?: string; code?: string };
 
@@ -156,42 +150,9 @@ export async function quoteIncrease(input: {
   leverage: number;
   side: "long" | "short";
 }): Promise<PerpQuote> {
-  if (!(input.collateralUsd >= 10)) throw new Error("Collateral starts at $10 of USDC.");
-  if (!(input.leverage >= 1.1) || input.leverage > 50) throw new Error("Leverage on this desk is 1.1× to 50×.");
-  const res = await call<{
-    serializedTxBase64?: string | null;
-    quote?: {
-      averagePriceUsd: string;
-      liquidationPriceUsd: string;
-      positionSizeUsd: string;
-      positionCollateralUsd: string;
-      openFeeUsd: string;
-      leverage: string;
-      side: "long" | "short";
-    };
-  }>("/positions/increase", {
-    method: "POST",
-    body: JSON.stringify({
-      walletAddress: input.walletAddress,
-      asset: input.asset,
-      inputToken: "USDC",
-      inputTokenAmount: String(Math.round(input.collateralUsd * 1e6)),
-      side: input.side,
-      leverage: input.leverage.toFixed(1),
-      maxSlippageBps: "100",
-    }),
-  });
-  if (!res.serializedTxBase64 || !res.quote) throw new Error("Jupiter did not build a transaction.");
-  return {
-    tx: res.serializedTxBase64,
-    entry: usd6(res.quote.averagePriceUsd),
-    liq: usd6(res.quote.liquidationPriceUsd),
-    sizeUsd: usd6(res.quote.positionSizeUsd),
-    collateralUsd: usd6(res.quote.positionCollateralUsd),
-    feeUsd: usd6(res.quote.openFeeUsd),
-    leverage: Number(res.quote.leverage) || input.leverage,
-    side: res.quote.side,
-  };
+  const startedAt = Date.now();
+  const intent = { owner: input.walletAddress, asset: input.asset, side: input.side, collateral: input.collateralUsd, leverage: input.leverage };
+  return bindLeverageReview(await jupPerpDeskOpen({ data: intent }), intent, startedAt);
 }
 
 export async function quoteClose(positionPubkey: string): Promise<string> {
@@ -222,12 +183,21 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /** Sign the request Jupiter built, then hand it back so their keeper can fill it. */
-export async function signPerpRequest(b64: string, action: "increase-position" | "decrease-position"): Promise<string> {
+export async function signPerpRequest(
+  b64: string,
+  action: "increase-position" | "decrease-position",
+  review?: LeverageReview,
+): Promise<string> {
   const { Buffer } = await import("buffer");
   if (!globalThis.Buffer) globalThis.Buffer = Buffer;
   const { VersionedTransaction } = await import("@solana/web3.js");
   const tx = VersionedTransaction.deserialize(b64ToBytes(b64));
   const p = (await waitForInjected(insideWalletApp() ? 4000 : 400)) ?? ((activeSolProvider() as PhantomProvider | null) ?? phantomProvider());
+  if (action === "increase-position") {
+    if (!review || review.tx !== b64 || Date.now() >= review.expiresAt) throw new Error("Quote expired. Review again before signing.");
+    assertLeverageSigner(review.intent.owner, tx.message.staticAccountKeys
+      .slice(0, tx.message.header.numRequiredSignatures).map((key) => key.toBase58()), p?.publicKey?.toString());
+  }
   if (!p?.signTransaction && !p?.signAndSendTransaction) {
     if (isPhoneBrowser() && !insideWalletApp() && !location.pathname.startsWith("/wallets/app")) {
       startMobileSign(tx.serialize(), { kind: "perp", action });
