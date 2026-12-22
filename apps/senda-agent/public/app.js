@@ -20,6 +20,8 @@ const state = {
   blotter: [],
   mcpTools: [],
   researchCountdown: 45,
+  chatHistory: [],
+  model: null,
 };
 
 try {
@@ -500,11 +502,16 @@ function appendMessage(role, text, opts = {}) {
   if (role === "user") {
     node.innerHTML = '<p class="msg-text">' + esc(text) + "</p>";
   } else {
+    const engineTag = opts.engine
+      ? '<span class="msg-engine' + (opts.engine === "model" ? " is-model" : "") + '">' +
+        esc(opts.engine === "model" ? "AI MODEL" + (opts.modelName ? " · " + opts.modelName : "") : opts.engine === "model_unavailable" ? "AI MODEL UNAVAILABLE" : "COMMAND ROUTER") +
+        "</span>"
+      : "";
     const pills = (opts.toolCalls || [])
       .map((tc) => '<span class="tool-pill ' + (tc.ok ? "ok" : "err") + '">' + esc(tc.name) + " · " + tc.ms + "ms</span>")
       .join("");
     node.innerHTML =
-      '<div class="msg-head"><span class="msg-role-agent">SENDA AGENT</span><span>' +
+      '<div class="msg-head"><span class="msg-role-agent">SENDA AGENT</span>' + engineTag + "<span>" +
       esc(time) +
       "</span></div>" +
       '<p class="msg-text">' +
@@ -544,14 +551,23 @@ async function sendChat(message) {
         context: {
           selectedSymbol: m?.symbol || "SOL",
           wallet: state.walletAddress || undefined,
+          history: state.chatHistory.slice(-12),
         },
       }),
     });
     const data = await res.json();
-    appendMessage("agent", data.reply || data.error || "No response.", {
+    const reply = data.reply || data.error || "No response.";
+    if (data.model) renderModelStatus(data.model, data.modelStatus);
+    appendMessage("agent", reply, {
       toolCalls: data.toolCalls || [],
       card: data.card,
+      engine: data.engine === "model" ? (data.modelStatus && data.modelStatus !== "ready" ? "model_unavailable" : "model") : data.engine,
+      modelName: data.engine === "model" ? data.modelName || data.model?.model : null,
     });
+    if (data.ok !== false && data.reply) {
+      state.chatHistory.push({ role: "user", content: trimmed }, { role: "assistant", content: String(reply) });
+      if (state.chatHistory.length > 24) state.chatHistory = state.chatHistory.slice(-24);
+    }
     if (data.card?.type === "paper_fill" && data.card.fill) {
       state.blotter.unshift(data.card.fill);
       saveBlotter();
@@ -561,6 +577,41 @@ async function sendChat(message) {
     appendMessage("agent", "Agent request failed: " + (err instanceof Error ? err.message : "Network error"));
   } finally {
     el("sendBtn").disabled = false;
+  }
+}
+
+function renderModelStatus(model, turnStatus) {
+  if (!model) return;
+  state.model = model;
+  const chip = el("modelStatusChip");
+  const banner = el("modelBanner");
+  const on = Boolean(model.connected);
+  if (chip) {
+    chip.textContent = on ? "AI model: " + (model.model || "connected") : "AI model: not connected";
+    chip.classList.toggle("is-on", on);
+    chip.classList.toggle("is-off", !on);
+    chip.title = model.note || "";
+  }
+  if (banner) {
+    banner.hidden = false;
+    banner.classList.toggle("is-on", on);
+    if (!on) {
+      banner.textContent = "AI model not connected. Messages are answered by the Senda command router using live MCP tools, not by a language model.";
+    } else if (turnStatus && turnStatus !== "ready") {
+      banner.textContent = "AI model " + (model.model || "") + " is configured but " + (turnStatus === "invalid" ? "its last reply was withheld by Senda's checks" : "unavailable right now") + ". No model reply is invented.";
+    } else {
+      banner.textContent = "AI model connected: " + (model.model || "") + ". It answers through Senda MCP tools; prices come from tool results. Slash commands still use the command router.";
+    }
+  }
+}
+
+async function loadModelStatus() {
+  try {
+    const res = await fetch("/api/model");
+    const data = await res.json();
+    renderModelStatus(data);
+  } catch {
+    renderModelStatus({ connected: false, note: "Model status unavailable." });
   }
 }
 
@@ -891,8 +942,9 @@ function wireEvents() {
     e.preventDefault();
     void sendChat(el("chatInput").value);
   });
-
   el("clearChatBtn").addEventListener("click", () => {
+
+    state.chatHistory = [];
     el("chatFeed").innerHTML = "";
     appendMessage("agent", "Session cleared. Senda Agent Desk is active in Paper & Quote-Only mode.");
   });
@@ -992,7 +1044,7 @@ async function boot() {
   updateRiskReadout();
   renderBlotter();
 
-  const [mkt] = await Promise.all([loadMarkets(), loadResearch(""), loadMcpTools()]);
+  const [mkt] = await Promise.all([loadMarkets(), loadResearch(""), loadMcpTools(), loadModelStatus()]);
   appendMessage(
     "agent",
     "Senda Agent Desk is live. Paper Trade & Quote-Only Unsigned Order Intent modes are active — Senda never holds keys and never signs on your behalf.",

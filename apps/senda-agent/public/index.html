@@ -70,6 +70,7 @@
             </div>
             <div class="panel-actions">
               <span class="status-chip" id="agentStatusChip">20 MCP tools ready</span>
+              <span class="status-chip model-chip is-off" id="modelStatusChip" title="Checking AI model status">AI model: checking…</span>
               <button class="btn-ghost btn-xs" id="clearChatBtn" type="button">Clear</button>
             </div>
           </div>
@@ -82,6 +83,8 @@
             <button class="chip-btn" data-prompt="Check research status" type="button">Research status</button>
             <button class="chip-btn" data-prompt="Show MCP tools for external agents" type="button">External MCP</button>
           </div>
+
+          <div class="model-banner" id="modelBanner" role="status" hidden></div>
 
           <div class="chat-feed" id="chatFeed" role="log" aria-live="polite"></div>
 

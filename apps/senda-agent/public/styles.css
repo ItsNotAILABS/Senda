@@ -1245,3 +1245,40 @@ button {
     gap: 2px;
   }
 }
+
+/* AI MODEL STATUS */
+.model-chip.is-off {
+  color: #ffb454;
+  background: rgba(255, 180, 84, 0.1);
+  border-color: rgba(255, 180, 84, 0.35);
+}
+.model-chip.is-on {
+  color: var(--lime);
+}
+.model-banner {
+  margin: 8px 14px 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  border: 1px solid rgba(255, 180, 84, 0.35);
+  background: rgba(255, 180, 84, 0.08);
+  color: #ffcf8a;
+}
+.model-banner.is-on {
+  border-color: rgba(214, 255, 74, 0.25);
+  background: var(--lime-dim);
+  color: var(--lime);
+}
+.msg-engine {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.msg-engine.is-model {
+  color: var(--lime);
+  border-color: rgba(214, 255, 74, 0.3);
+}

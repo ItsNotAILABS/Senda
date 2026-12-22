@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, extname, join, normalize } from "node:path";
 import { TOOLS, chainTape, handleAgentHttp, listPrints, markets } from "../../mcp/tools.mjs";
 import { runAgentTurn } from "./agent-engine.mjs";
+import { modelStatus, runModelTurn } from "./model-engine.mjs";
 import { getAlwaysOnResearch } from "./research-service.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -155,6 +156,10 @@ export function createAppServer() {
         return sendJson(res, 200, payload);
       }
 
+      if (path === "/api/model" && method === "GET") {
+        return sendJson(res, 200, { ok: true, ...modelStatus() });
+      }
+
       if (path === "/api/chat" && method === "POST") {
         const raw = await readBody(req);
         let parsed = {};
@@ -163,8 +168,22 @@ export function createAppServer() {
         } catch {
           return sendJson(res, 400, { ok: false, error: "Invalid JSON body." });
         }
-        const result = await runAgentTurn(parsed.message, parsed.context || {});
-        return sendJson(res, 200, { ok: true, ...result });
+        const message = typeof parsed.message === "string" ? parsed.message : "";
+        const context = parsed.context && typeof parsed.context === "object" ? parsed.context : {};
+        const status = modelStatus();
+        // Slash commands always run through the deterministic command router.
+        // Natural-language messages go to the model when it is connected.
+        if (status.connected && message.trim() && !message.trim().startsWith("/")) {
+          const modelResult = await runModelTurn(message, context);
+          if (modelResult) return sendJson(res, 200, { ok: true, ...modelResult, model: { ...status } });
+        }
+        const result = await runAgentTurn(message, context);
+        return sendJson(res, 200, {
+          ok: true,
+          ...result,
+          engine: "command_router",
+          model: { ...status },
+        });
       }
 
       if (method === "GET") {
@@ -186,8 +205,12 @@ export function createAppServer() {
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
-  const port = Number(process.env.SENDA_AGENT_PORT || 4173);
-  const host = process.env.SENDA_AGENT_HOST || "127.0.0.1";
+  // Port: SENDA_AGENT_PORT wins, then the host platform's PORT, then 4173.
+  const port = Number(process.env.SENDA_AGENT_PORT || process.env.PORT || 4173);
+  // Host: explicit SENDA_AGENT_HOST wins. When a platform supplies PORT (hosted),
+  // bind all interfaces so the platform router can reach it. Local default stays loopback.
+  const hosted = Boolean(process.env.PORT) || process.env.SENDA_AGENT_HOSTED === "true";
+  const host = process.env.SENDA_AGENT_HOST || (hosted ? "0.0.0.0" : "127.0.0.1");
   const server = createAppServer();
   server.listen(port, host, () => {
     console.log("Senda Standalone Agent Desk listening on http://" + host + ":" + port);
