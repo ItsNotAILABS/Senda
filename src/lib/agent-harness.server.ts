@@ -1193,6 +1193,18 @@ export async function harnessCall(method: string, token: string, params: Record<
     };
   }
 
+  if (method === "list_games" || method === "post_game") {
+    const { listGames, postGame } = await import("@/lib/harbor.server");
+    if (method === "list_games") return { signs: false, games: await listGames() };
+    return postGame({
+      title: typeof params.title === "string" ? params.title : "",
+      line: typeof params.line === "string" ? params.line : typeof params.sub === "string" ? params.sub : "",
+      href: typeof params.href === "string" ? params.href : typeof params.url === "string" ? params.url : "",
+      price: params.price,
+      usd: params.usd,
+    });
+  }
+
   if (method === "zcash") {
     const { fetchZcashInfra } = await import("@/lib/zcash-status.mjs");
     return fetchZcashInfra();
@@ -1239,6 +1251,8 @@ export const MCP_TOOLS = [
   { name: "pool_cards", description: "Pool cards for one mint. Each card says a swap still needs a signature. The card is not a transaction and it does not sign.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
   { name: "post_card", description: "Post one card onto the light tray so it shows with a title, a value, and a star. Pass title and value. Optional sub, change, points, and model. A post is not a live quote and it does not sign.", inputSchema: { type: "object", properties: { title: { type: "string" }, value: { type: "string" }, sub: { type: "string" }, change: { type: "number" }, points: { type: "array", items: { type: "number" } }, model: { type: "string" } }, required: ["title", "value"] } },
   { name: "star_card", description: "Star or unstar one card by id from tray_cards or pool_cards. Does not sign.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+  { name: "list_games", description: "Games on the harbor. Each row is a title, one line, and an https link. Does not run the game and does not sign.", inputSchema: { type: "object", properties: {} } },
+  { name: "post_game", description: "Put one game on the harbor. title is the name. line is one sentence. href is the https link where the game runs. price is free, once, or sub. usd is the price when it is not free. Senda does not collect it and does not sign.", inputSchema: { type: "object", properties: { title: { type: "string" }, line: { type: "string" }, href: { type: "string" }, price: { type: "string" }, usd: { type: "number" } }, required: ["title", "line", "href"] } },
   { name: "receipts", description: "The last payments and swaps this desk filed, each with a Solscan link. Does not sign.", inputSchema: { type: "object", properties: {} } },
   { name: "holders", description: "Every holder account the public book will return for a mint, plus the full holder count, top-10 share, and tags. Same book the Solana page shows.", inputSchema: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
   { name: "wallet", description: "SOL, tokens, and dollar value of one address. Same read as the Solana page.", inputSchema: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },

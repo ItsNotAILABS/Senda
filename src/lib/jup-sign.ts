@@ -12,6 +12,7 @@ import { SENDA_SOL } from "@/lib/senda-receive";
 import { priorityPlan } from "@/lib/priority-pick";
 import { routeAfterJupiter } from "@/lib/sol-sign";
 import { jupAuthHeaders } from "@/lib/jup-key";
+import { cachedJson } from "@/lib/net-cache";
 import { raydiumSwap } from "@/lib/raydium";
 import { routerRoute, routerToast, routeBand, venueSwapBody } from "@/lib/senda-router";
 import { routePro } from "@/lib/route-pro";
@@ -368,17 +369,10 @@ export async function quoteRoute(input: {
     for (const url of QUOTE_URLS) {
       try {
         const quoteUrl = url(qs);
-        const res = await fetch(quoteUrl, { headers: { accept: "application/json", ...jupAuthHeaders(quoteUrl) } });
-        const text = await res.text();
-        let quote: RawQuote = {};
-        try {
-          quote = JSON.parse(text) as RawQuote;
-        } catch {
-          lane = res.status === 429 ? "Jupiter is busy. Wait a moment." : "Jupiter did not quote.";
-          continue;
-        }
-        if (!res.ok || !quote.outAmount) {
-          lane = res.status === 429 ? "Jupiter is busy. Wait a moment." : quote.error || `Jupiter quote ${res.status}`;
+        const r = await cachedJson(quoteUrl, 1_500, { headers: { accept: "application/json", ...jupAuthHeaders(quoteUrl) } });
+        const quote = (r.body && typeof r.body === "object" ? r.body : {}) as RawQuote;
+        if (!r.ok || !quote.outAmount) {
+          lane = r.status === 429 ? "Jupiter is busy. Wait a moment." : quote.error || `Jupiter quote ${r.status}`;
           continue;
         }
         const done = finish(quote);
@@ -595,9 +589,9 @@ export async function ultraGasless(input: {
     taker: input.owner,
   });
   const url = `https://api.jup.ag/ultra/v1/order?${q}`;
-  const res = await fetch(url, { headers: { accept: "application/json", ...jupAuthHeaders(url) } }).catch(() => null);
-  if (!res?.ok) return null;
-  const order = (await res.json()) as { transaction?: string | null; requestId?: string; gasless?: boolean; outAmount?: string };
+  const r = await cachedJson(url, 2_000, { headers: { accept: "application/json", ...jupAuthHeaders(url) } }).catch(() => null);
+  if (!r?.ok || !r.body || typeof r.body !== "object") return null;
+  const order = r.body as { transaction?: string | null; requestId?: string; gasless?: boolean; outAmount?: string };
   if (!order.transaction || !order.requestId || order.gasless !== true) return null;
   return { transaction: order.transaction, requestId: order.requestId, outAmount: String(order.outAmount || "0") };
 }
@@ -629,9 +623,9 @@ export async function metaOrder(input: {
     taker: input.owner,
   });
   const url = `https://api.jup.ag/swap/v2/order?${q}`;
-  const res = await fetch(url, { headers: { accept: "application/json", ...jupAuthHeaders(url) } }).catch(() => null);
-  if (!res?.ok) return null;
-  const order = (await res.json()) as { transaction?: string | null; requestId?: string; outAmount?: string; router?: string };
+  const r = await cachedJson(url, 2_000, { headers: { accept: "application/json", ...jupAuthHeaders(url) } }).catch(() => null);
+  if (!r?.ok || !r.body || typeof r.body !== "object") return null;
+  const order = r.body as { transaction?: string | null; requestId?: string; outAmount?: string; router?: string };
   if (!order.transaction || !order.requestId || !order.outAmount) return null;
   return { transaction: order.transaction, requestId: order.requestId, outAmount: String(order.outAmount), router: order.router || "" };
 }
@@ -672,9 +666,9 @@ async function debridgeSwap(input: {
     senderAddress: input.owner,
     slippage: "auto",
   });
-  const res = await fetch(`https://dln.debridge.finance/v1.0/chain/transaction?${q}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
-  if (!res?.ok) return null;
-  const body = (await res.json()) as { tx?: { data?: string }; tokenOut?: { amount?: string } };
+  const res = await cachedJson(`https://dln.debridge.finance/v1.0/chain/transaction?${q}`, 2_000).catch(() => null);
+  if (!res?.ok || !res.body || typeof res.body !== "object") return null;
+  const body = res.body as { tx?: { data?: string }; tokenOut?: { amount?: string } };
   if (!body.tx?.data || !body.tokenOut?.amount) return null;
   return { data: body.tx.data, outAmount: String(body.tokenOut.amount) };
 }
@@ -694,11 +688,11 @@ export async function ensureFeeSol(
   const usdc = Number(held?.value?.[0]?.account?.data?.parsed?.info?.tokenAmount?.amount || 0);
   const spare = usdc - reserve;
   if (spare < 150_000) return;
-  const priced = await fetch(
+  const priced = await cachedJson(
     `https://lite-api.jup.ag/swap/v1/quote?inputMint=${USDC}&outputMint=${SOL}&amount=1000000&slippageBps=100`,
-    { headers: { accept: "application/json" } },
+    2_000,
   ).catch(() => null);
-  const quote = priced?.ok ? ((await priced.json()) as { outAmount?: string }) : null;
+  const quote = priced?.ok && priced.body && typeof priced.body === "object" ? (priced.body as { outAmount?: string }) : null;
   const perUsdc = Number(quote?.outAmount || 0);
   if (!(perUsdc > 0)) {
     const rough = Math.min(spare, 1_000_000);

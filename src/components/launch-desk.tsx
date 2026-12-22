@@ -94,6 +94,9 @@ export function LaunchDesk() {
   const [plan, setPlan] = useState<IssuePlan | null>(null);
   const [rows, setRows] = useState<Issue[]>(() => loadIssues());
   const [busy, setBusy] = useState("");
+  const [gameName, setGameName] = useState("");
+  const [gameLine, setGameLine] = useState("");
+  const [gameHref, setGameHref] = useState("");
   const [grantTo, setGrantTo] = useState("");
   const [handTo, setHandTo] = useState("");
   const [capText, setCapText] = useState("20");
@@ -392,6 +395,41 @@ export function LaunchDesk() {
           }} className="min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">Deploy{programRent == null ? "" : ` · ${programRent.toFixed(3)} SOL`}</button>
         </div>
         {cliLine ? <p className="mt-3 break-all font-mono text-[11px] text-white/55">{cliLine}</p> : null}
+      </section>
+
+      <section className="mt-4 rounded-[22px] border border-white/10 bg-[#10131c] p-5">
+        <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Blockchain game</p>
+        <h2 className="mt-1 text-xl">Put it on Games</h2>
+        <p className="mt-2 text-sm text-white/55">Same door the agent uses. Name, one line, and the https link. This does not deploy a program and it does not sign.</p>
+        <form
+          className="mt-3 grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setBusy("game");
+            void fetch("/api/harbor", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ title: gameName, line: gameLine, href: gameHref, price: "free" }),
+            })
+              .then(async (res) => {
+                const body = (await res.json()) as { error?: string };
+                if (!res.ok) throw new Error(body.error || "The game was not added.");
+                setGameName("");
+                setGameLine("");
+                setGameHref("");
+                toast.success("On Games.");
+              })
+              .catch((error) => toast.error(error instanceof Error ? error.message : "The game was not added."))
+              .finally(() => setBusy(""));
+          }}
+        >
+          <input value={gameName} onChange={(event) => setGameName(event.target.value)} placeholder="Name" className={field} />
+          <input value={gameLine} onChange={(event) => setGameLine(event.target.value)} placeholder="One line. What it is." className={field} />
+          <input value={gameHref} onChange={(event) => setGameHref(event.target.value)} placeholder="https://" inputMode="url" className={field} />
+          <button type="submit" disabled={busy === "game"} className="min-h-11 rounded-full bg-white text-sm font-semibold text-black disabled:opacity-40">
+            {busy === "game" ? "Adding" : "Add to Games"}
+          </button>
+        </form>
       </section>
 
       <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">

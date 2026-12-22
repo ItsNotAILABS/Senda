@@ -4,6 +4,8 @@ import { MarkFace } from "@/components/holding-cards";
 import { toast } from "sonner";
 import { DepthScreen } from "@/components/depth-screen";
 import { PrintChart } from "@/components/print-chart";
+import { PegLadder } from "@/components/peg-ladder";
+import { PEGS } from "@/lib/peg-book";
 import { PrintTape } from "@/components/print-tape";
 import { RiskStrip } from "@/components/risk-strip";
 import { holdTrade } from "@/lib/offline-rail";
@@ -60,10 +62,14 @@ function seedNames(): Name[] {
   }
   for (const row of HOUSE_FALLBACK.filter((item) => item.mint && item.last > 0)) by.set(row.mint, fromHouse(row));
   for (const row of EXTRA) if (!by.has(row.mint)) by.set(row.mint, row);
+  for (const row of PEGS) {
+    const prev = by.get(row.mint);
+    by.set(row.mint, { symbol: row.symbol, name: row.name, mint: row.mint, price: prev?.price || 0, change: prev?.change || 0, book: row.book });
+  }
   return [...by.values()];
 }
 
-export type BookId = "PreStocks" | "Spot" | "Tessera" | "Held" | "Crypto" | "Listed" | "Stakes" | "Metals" | "FX" | "Commodities" | "Predict" | "Kalshi" | "Forecast" | "Manifold" | "Limitless" | "Hyperliquid" | "Okx" | "Dydx" | "JupPerps" | "Pacifica" | "Phoenix" | "Watch";
+export type BookId = "PreStocks" | "Spot" | "Tessera" | "Held" | "Crypto" | "Listed" | "Stakes" | "Stables" | "Metals" | "FX" | "Commodities" | "Predict" | "Kalshi" | "Forecast" | "Manifold" | "Limitless" | "Hyperliquid" | "Okx" | "Dydx" | "JupPerps" | "Pacifica" | "Phoenix" | "Watch";
 
 const MARKETS: { id: BookId; label: string }[] = [
   { id: "PreStocks", label: "PreStocks" },
@@ -71,6 +77,7 @@ const MARKETS: { id: BookId; label: string }[] = [
   { id: "Crypto", label: "Crypto" },
   { id: "Listed", label: "Stocks" },
   { id: "Stakes", label: "Stakes" },
+  { id: "Stables", label: "Stables" },
   { id: "Metals", label: "Metals" },
   { id: "FX", label: "FX" },
   { id: "Commodities", label: "Commodities" },
@@ -90,7 +97,7 @@ const MARKETS: { id: BookId; label: string }[] = [
   { id: "Watch", label: "Watch" },
 ];
 
-const HOME: BookId[] = ["PreStocks", "Spot", "Crypto", "Listed", "Hyperliquid", "Pacifica", "Phoenix", "JupPerps"];
+const HOME: BookId[] = ["PreStocks", "Spot", "Crypto", "Listed", "Stables", "FX", "Hyperliquid", "Pacifica", "Phoenix", "JupPerps"];
 
 const EXTRA: Name[] = [
   { symbol: "PAXG", name: "Gold", mint: "5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW", price: 0, change: 0, book: "Metals" },
@@ -173,7 +180,7 @@ function isMark(book: string): boolean {
 
 function keptBook(prev: string | undefined, next: string): string {
   if (prev && (isQuote(prev) || isMark(prev))) return prev;
-  if (prev === "Spot" || prev === "PreStocks" || prev === "Tessera" || prev === "Metals" || prev === "FX" || prev === "Commodities") return prev;
+  if (prev === "Spot" || prev === "PreStocks" || prev === "Tessera" || prev === "Metals" || prev === "FX" || prev === "Stables" || prev === "Commodities") return prev;
   return next;
 }
 
@@ -1214,7 +1221,12 @@ export function TradeBoard({ focus, find }: { focus?: BookId; find?: string }) {
                       : "Their book. This wallet does not sign it, and Senda does not hold the position."}
               </p>
             </div>
-          ) : chosen?.mint ? <PrintChart mint={chosen.mint} symbol={chosen.symbol} source="tv" className="h-[min(52dvh,480px)]" onSeek={() => { setTyped(chosen.symbol || ""); setEditing(true); }} /> : null}
+          ) : chosen?.mint ? (
+            <>
+              <PrintChart mint={chosen.mint} symbol={chosen.symbol} source="tv" className="h-[min(52dvh,480px)]" onSeek={() => { setTyped(chosen.symbol || ""); setEditing(true); }} />
+              {chosen.book === "Stables" || chosen.book === "FX" ? <PegLadder mint={chosen.mint} /> : null}
+            </>
+          ) : null}
         </div>
       </div>
 

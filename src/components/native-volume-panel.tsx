@@ -84,6 +84,7 @@ export function NativeVolumePanel({mint,symbol,initialTf="1H"}:{mint:string;symb
    <div className="mt-2 overflow-x-auto rounded-xl border border-white/10 bg-[#060d19] p-2"><VolumeBars bars={volume.bars} complete={volume.complete} lane={lane}/></div>
    <p className="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-white/55"><Database className="mt-0.5 size-4 shrink-0 text-cyan-300"/>{volume.note} Source snapshot {new Date(volume.observedAt).toLocaleString()}. USDC and SOL values use different units and cannot be added. Jupiter token-wide turnover and GeckoTerminal pool OHLCV also have different coverage; do not add these overlapping sources.</p>
    <p className="mt-2 text-[11px] text-amber-200/70">{result?.reason}</p>
+   {result?.desk ? <p className="mt-2 text-[11px] leading-relaxed text-white/70">Senda book · {result.desk.n} fills · {cash(result.desk.usd)}{result.desk.vwap != null ? ` · size-weighted ${result.desk.vwap}` : ""}. {result.desk.note} This book is not added into the index above.</p> : null}
   </div>:<div className="mt-4 rounded-xl border border-amber-300/20 bg-amber-300/[0.04] p-4">
    <p className="flex items-center gap-2 text-xs font-semibold text-amber-200"><ShieldAlert className="size-4"/>{result?.state==="unconfigured"?"Solscan Pro connection not configured":"On-chain volume unavailable"}</p>
    <p className="mt-2 text-xs leading-relaxed text-white/55">{result?.reason??"No market or source selected."} Volume bars are unavailable, not zero.</p>

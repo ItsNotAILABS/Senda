@@ -4,12 +4,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { aggregateSolscanVolume, type NativeVolume } from "@/lib/solscan-volume-core.mjs";
+import { deskSwaps, type DeskBook } from "@/lib/chain-book-fns";
 
-type FeedResult={state:"ready"|"unconfigured"|"unavailable";snapshot:NativeVolume|null;reason:string;pages:number};
+type FeedResult={state:"ready"|"unconfigured"|"unavailable";snapshot:NativeVolume|null;reason:string;pages:number;desk?:DeskBook};
 const TF_SECONDS={"15m":900,"1H":3600,"4H":14400,"1D":86400} as const;
 const mintPattern=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const PAGE_SIZE=100;
-const PAGE_CAP=5; // 500 activities maximum, never claim full coverage beyond this cap.
+const PAGE_CAP=30;
 const cache=new Map<string,{until:number;value:FeedResult}>();
 const ongoing=new Map<string,Promise<FeedResult>>();
 async function fromGoVolume(mint:string,tf:keyof typeof TF_SECONDS):Promise<FeedResult|null>{
@@ -42,11 +43,11 @@ async function fetchVolume(mint:string,tf:keyof typeof TF_SECONDS):Promise<FeedR
  const end=(Math.floor(now/step)+1)*step;
  const start=Math.max(0,end-Math.min(86400,step*48));
  const events:unknown[]=[];
- let completed=false,pages=0;
+ let completed=false,pages=0,cursor=now;
  for(let page=1;page<=PAGE_CAP;page++){
   const q=new URLSearchParams({
-   address:mint,from_time:String(start),to_time:String(now),
-   page:String(page),page_size:String(PAGE_SIZE),
+   address:mint,from_time:String(start),to_time:String(cursor),
+   page:"1",page_size:String(PAGE_SIZE),
    sort_by:"block_time",sort_order:"desc",
   });
   q.append("activity_type[]","ACTIVITY_TOKEN_SWAP");
@@ -59,12 +60,19 @@ async function fetchVolume(mint:string,tf:keyof typeof TF_SECONDS):Promise<FeedR
   if(data.success!==true||!Array.isArray(data.data))throw Error("Solscan returned no verified swap activity page.");
   events.push(...data.data);pages=page;
   if(data.data.length<PAGE_SIZE){completed=true;break;}
+  let oldest=cursor;
+  for(const row of data.data){
+   const t=row&&typeof row==="object"?(row as {block_time?:unknown}).block_time:0;
+   if(typeof t==="number"&&t<oldest)oldest=t;
+  }
+  if(oldest<=start||oldest>=cursor){completed=oldest<=start;break;}
+  cursor=oldest-1;
  }
  const snapshot=aggregateSolscanVolume({mint,events,start,end,tf,complete:completed,
   observedAt:new Date().toISOString(),observedThrough:now});
  return {state:"ready",snapshot,pages,reason:completed?
   "Solscan API pages exhausted for the queried window; indexing may lag chain activity.":
-  "Solscan request capped at 500 records: values are lower-bound samples, not total volume."};
+  "Solscan request stopped before the window was finished. Narrow the range. These bars are not the whole book."};
 }
 export const getNativeVolume=createServerFn({method:"POST"})
  .validator((raw:unknown)=>z.object({
@@ -88,5 +96,9 @@ export const getNativeVolume=createServerFn({method:"POST"})
    }).finally(()=>ongoing.delete(key));
    ongoing.set(key,active);
   }
-  return active;
+  const value = await active;
+  const from = (value.snapshot?.from ?? Math.floor(Date.now() / 1000) - 86400) * 1000;
+  const to = (value.snapshot?.to ?? Math.floor(Date.now() / 1000)) * 1000;
+  const desk = await deskSwaps(data.mint, from, to).catch(() => undefined);
+  return desk ? { ...value, desk } : value;
  });

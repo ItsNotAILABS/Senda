@@ -5,6 +5,7 @@ import { MarketMatrix } from "@/components/market-matrix";
 import { PrintShare } from "@/components/print-share";
 import { lineOf, readTape, saveTape } from "@/lib/indicators";
 import { printBook } from "@/lib/print-bars";
+import { useWalletCtx } from "@/lib/wallet-context";
 import type { DerivBar } from "@/lib/deriv-book";
 
 const TV: Record<string, string> = {
@@ -107,21 +108,26 @@ const DRAW_TOOLS = [
 ] as const;
 type DrawTool = "" | (typeof DRAW_TOOLS)[number][0];
 
-function readPlots(mint: string): Plot[] {
+function drawKey(owner: string, mint: string): string {
+  return `${owner || "phone"}:${mint}`;
+}
+
+function readPlots(owner: string, mint: string): Plot[] {
   if (typeof window === "undefined") return [];
   try {
     const bag = JSON.parse(window.localStorage.getItem(DRAW) || "{}") as Record<string, Plot[]>;
-    return Array.isArray(bag[mint]) ? bag[mint] : [];
+    const rows = bag[drawKey(owner, mint)];
+    return Array.isArray(rows) ? rows : [];
   } catch {
     return [];
   }
 }
 
-function savePlots(mint: string, plots: Plot[]) {
+function savePlots(owner: string, mint: string, plots: Plot[]) {
   if (typeof window === "undefined") return;
   try {
     const bag = JSON.parse(window.localStorage.getItem(DRAW) || "{}") as Record<string, Plot[]>;
-    bag[mint] = plots.slice(-24);
+    bag[drawKey(owner, mint)] = plots.slice(-24);
     window.localStorage.setItem(DRAW, JSON.stringify(bag));
   } catch {
     /* quota */
@@ -242,30 +248,41 @@ function paintLive(base: DerivBar[], price: number, bucket: number): DerivBar[] 
 
 function TvChart({ symbol, interval }: { symbol: string; interval: string }) {
   const listed = tvPair(symbol);
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = host.current;
+    if (!node || !listed) return;
+    node.replaceChildren();
+    const widget = document.createElement("div");
+    widget.className = "tradingview-widget-container__widget";
+    widget.style.height = "100%";
+    widget.style.width = "100%";
+    node.append(widget);
+    const script = document.createElement("script");
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+    script.async = true;
+    script.type = "text/javascript";
+    script.text = JSON.stringify({
+      autosize: true,
+      symbol: listed,
+      interval,
+      timezone: "Etc/UTC",
+      theme: "dark",
+      style: "1",
+      locale: "en",
+      hide_side_toolbar: false,
+      hide_top_toolbar: false,
+      allow_symbol_change: false,
+      save_image: false,
+      withdateranges: true,
+    });
+    node.append(script);
+    return () => {
+      node.replaceChildren();
+    };
+  }, [listed, interval]);
   if (!listed) return null;
-  const src = `https://www.tradingview.com/widgetembed/?${new URLSearchParams({
-    symbol: listed,
-    interval,
-    hidesidetoolbar: "0",
-    hidetoptoolbar: "0",
-    symboledit: "0",
-    saveimage: "0",
-    toolbarbg: "050508",
-    theme: "dark",
-    style: "1",
-    timezone: "Etc/UTC",
-    withdateranges: "1",
-    locale: "en",
-    hideideas: "1",
-  }).toString()}`;
-  return (
-    <iframe
-      key={listed}
-      title={`${symbol} on TradingView`}
-      src={src}
-      className="block h-[64dvh] w-full border-0 bg-[#050508] lg:h-[640px]"
-    />
-  );
+  return <div ref={host} className="tradingview-widget-container h-[64dvh] w-full bg-[#050508] lg:h-[640px]" />;
 }
 
 /** Pool candles. The frame matches a TradingView dark chart. The bars are the Solana pool, not a stock feed. */
@@ -293,13 +310,17 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
   const [fresh, setFresh] = useState(false);
   const chartRef = useRef<ChartHandle>(null);
   const skin = useRef<HTMLDivElement>(null);
+  const owner = useWalletCtx().w.links.find((link) => link.kind === "phantom" || link.kind === "solana")?.address || "phone";
 
   useEffect(() => {
-    setPlots(readPlots(mint));
+    setPlots(readPlots(owner, mint));
     setDraft(null);
     setTool("");
+  }, [mint, owner]);
+
+  useEffect(() => {
     setLevels(pins.filter((n) => n > 0));
-  }, [mint, pins.join("|")]);
+  }, [pins.join("|")]);
 
   useEffect(() => {
     if (source === "tv" && tvPair(symbol)) setShot("tv");
@@ -441,7 +462,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
 
   function keep(next: Plot[]) {
     setPlots(next);
-    savePlots(mint, next);
+    savePlots(owner, mint, next);
   }
 
   useEffect(() => {
@@ -457,7 +478,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
     }
     function up() {
       setPlots((cur) => {
-        savePlots(mint, cur);
+        savePlots(owner, mint, cur);
         return cur;
       });
       setHold(null);
@@ -468,7 +489,7 @@ export function PrintChart({ mint, symbol, className = "h-[320px]", onSeek, sour
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
-  }, [hold, mint]);
+  }, [hold, mint, owner]);
 
   function grab(id: string, event: ReactPointerEvent) {
     if (tool) return;

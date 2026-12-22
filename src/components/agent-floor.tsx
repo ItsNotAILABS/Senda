@@ -257,6 +257,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
   const [agentJob, setAgentJob] = useState("");
   const [kind, setKind] = useState<AgentKind>("analysis");
   const [desk, setDesk] = useState<StudioDesk | "studio">("studio");
+  const [room, setRoom] = useState<string | null>(null);
   const [tools, setTools] = useState(false);
   const [proOn, setProOn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -399,13 +400,17 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     const all = listWorkers().map((r) => ({ ...r, notes: r.notes ?? "" }));
     setRows(all);
     setId(all[0]?.id ?? null);
-  }, []);
+  }, [owner]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [selected?.log.length, id]);
 
-  function birth(name: string, purpose: string, madeBy?: string, usd = 0, nextKind: AgentKind = "analysis"): Worker {
+  function birth(name: string, purpose: string, madeBy?: string, usd = 0, nextKind: AgentKind = "analysis"): Worker | null {
+    if (listWorkers().length >= 40) {
+      toast.error("This phone holds 40 agents. More than that is Pro. Nothing was added.");
+      return null;
+    }
     const card = kindOf(nextKind);
     const maxUsd = card.trades ? dollarsIn(purpose, usd) : dollarsIn(purpose, 0);
     const row = createWorker({
@@ -446,6 +451,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     const spawn = parseSpawn(text);
     if (spawn) {
       const child = birth(spawn.name, spawn.purpose, row.name, dollarsIn(text, 0), row.kind ?? "analysis");
+      if (!child) return { text: "This phone holds 40 agents. More than that is Pro. Nothing was added." };
       const extra = await jupiterLine(child.queue);
       if (extra) logWorker(child.id, extra, "agent");
       return { text: `Made ${child.name}. It is open, and it already ran.\n${child.purpose}`, open: child.id };
@@ -608,6 +614,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     const purpose = agentJob.trim();
     if (!purpose) return toast.error("Say what this agent should do.");
     const row = birth(agentName.trim() || purpose.split(/[.\n]/)[0].slice(0, 28), purpose, undefined, dollarsIn(purpose, 0), kind);
+    if (!row) return;
     const extra = await jupiterLine(row.queue);
     if (extra) logWorker(row.id, extra, "agent");
     setAgentName("");
@@ -623,6 +630,7 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
     const spawn = parseSpawn(clean);
     if (spawn && !parent) {
       const row = birth(spawn.name, spawn.purpose, undefined, dollarsIn(clean, 0), kind);
+      if (!row) return;
       const extra = await jupiterLine(row.queue);
       if (extra) logWorker(row.id, extra, "agent");
       setDraft("");
@@ -847,24 +855,38 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
       <ModelSheet open={models} onClose={() => setModels(false)} />
       {desk === "studio" ? null : (
         <div className="mx-2 mt-2 flex items-center justify-between gap-2">
-          <button type="button" onClick={() => setDesk("studio")} className="h-9 rounded-full bg-white px-4 text-sm font-semibold text-black">Chat</button>
+          <button type="button" onClick={() => { setRoom(null); setDesk("studio"); }} className="h-9 rounded-full bg-white px-4 text-sm font-semibold text-black">Agents</button>
           <button type="button" onClick={() => setTools(true)} className="h-9 rounded-full bg-white/10 px-4 text-sm text-white/80">Tools</button>
         </div>
       )}
-      {desk === "studio" ? (
+      {desk === "studio" && !room ? (
+        <AgentHome
+          workers={rows}
+          onOpen={(next) => setRoom(next)}
+          onMake={(name, purpose, money) => {
+            const row = birth(name, purpose, "Senda", 0, money ? "desk" : "analysis");
+            if (!row) return;
+            if (money) patchWorker(row.id, { tools: ["book", "trade", "memory"], autonomy: "queue" });
+            load(row.id);
+            setRoom(row.id);
+          }}
+        />
+      ) : desk === "studio" ? (
         <AgentChat
           names={names}
           workers={rows}
           busy={busy}
           owner={owner}
+          startAgent={room || "desk"}
+          onInbox={() => setRoom(null)}
           onOpenDesk={setDesk}
           onOpenAgent={(next) => {
             setId(next);
-            setDesk("any");
+            setRoom(next);
           }}
           onSign={(row) => void signProposal(row)}
           onTools={() => setTools(true)}
-          onMake={(name, purpose) => birth(name, purpose, "Desk").name}
+          onMake={(name, purpose) => birth(name, purpose, "Desk")?.name || ""}
         />
       ) : (
       <>
@@ -1243,6 +1265,81 @@ export function AgentFloor({ names }: { names: HouseListing[] }) {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function movesMoney(row: Worker): boolean {
+  return row.tools.includes("trade") || row.autonomy === "queue";
+}
+
+function AgentHome({ workers, onOpen, onMake }: { workers: Worker[]; onOpen: (id: string) => void; onMake: (name: string, purpose: string, money: boolean) => void }) {
+  const [name, setName] = useState("");
+  const [job, setJob] = useState("");
+  const [money, setMoney] = useState(false);
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const shown = workers.filter((row) => !needle || `${row.name} ${row.purpose}`.toLowerCase().includes(needle));
+  const pay = shown.filter(movesMoney);
+  const work = shown.filter((row) => !movesMoney(row));
+  return (
+    <section className="msg-app min-h-0 flex-1 overflow-y-auto pb-4">
+      <header className="px-4 pt-2 pb-1">
+        <h2 className="text-[34px] leading-none font-semibold tracking-tight">Agents</h2>
+        <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search" className="msg-search mt-3" />
+      </header>
+      <button type="button" onClick={() => onOpen("desk")} className="msg-row">
+        <span className="msg-face msg-face-agent">S</span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="block font-semibold">Senda</span>
+          <span className="block truncate text-[13px] text-white/45">Runs the desk. Makes the others. Your chats come back with this wallet.</span>
+        </span>
+      </button>
+      <form
+        className="mx-4 mt-2 flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = name.trim();
+          const purpose = job.trim();
+          if (next.length < 2 || purpose.length < 2) return;
+          onMake(next, purpose, money);
+          setName("");
+          setJob("");
+          setMoney(false);
+        }}
+      >
+        <input value={name} onChange={(event) => setName(event.target.value.slice(0, 24))} placeholder="Name" className="msg-search w-24 shrink-0" />
+        <input value={job} onChange={(event) => setJob(event.target.value.slice(0, 120))} placeholder="What it does" className="msg-search min-w-0 flex-1" />
+        <button type="button" onClick={() => setMoney((on) => !on)} className={`h-10 shrink-0 rounded-full px-3 text-[12px] font-semibold ${money ? "bg-[#e6c15a] text-black" : "bg-white/10 text-white/70"}`}>
+          {money ? "Money" : "Work"}
+        </button>
+        <button type="submit" className="h-10 shrink-0 rounded-full bg-white px-3 text-[12px] font-semibold text-black">Add</button>
+      </form>
+      <AgentGroup title="Moves money" rows={pay} gold onOpen={onOpen} />
+      <AgentGroup title="Works" rows={work} onOpen={onOpen} />
+      {workers.length === 0 ? <p className="px-4 pt-4 text-[13px] text-white/40">None yet on this wallet. Add one. It stays with this wallet.</p> : null}
+    </section>
+  );
+}
+
+function AgentGroup({ title, rows, gold, onOpen }: { title: string; rows: Worker[]; gold?: boolean; onOpen: (id: string) => void }) {
+  if (!rows.length) return null;
+  return (
+    <div className="mt-4">
+      <p className={`px-4 text-[11px] font-semibold tracking-[0.14em] uppercase ${gold ? "text-[#e6c15a]" : "text-white/35"}`}>{title}</p>
+      <ul>
+        {rows.map((row) => (
+          <li key={row.id}>
+            <button type="button" onClick={() => onOpen(row.id)} className="msg-row">
+              <span className={`msg-face ${gold ? "msg-face-gold" : "msg-face-agent"}`}>{row.name.slice(0, 1)}</span>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block font-semibold">{row.name}</span>
+                <span className="block truncate text-[13px] text-white/45">{row.purpose}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

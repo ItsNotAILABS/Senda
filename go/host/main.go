@@ -31,10 +31,12 @@ var methods = map[string]bool{
 	"getRecentPrioritizationFees": true, "getMinimumBalanceForRentExemption": true,
 	"getMultipleAccounts": true, "getSignaturesForAddress": true, "getTransaction": true,
 	"getSignatureStatuses": true, "simulateTransaction": true, "sendTransaction": true,
+	"getTokenSupply": true, "getTokenLargestAccounts": true, "getEpochInfo": true,
+	"getSupply": true, "getBlock": true, "getProgramAccounts": true,
 }
 
 var passHeader = map[string]bool{
-	"accept": true, "user-agent": true, "x-cg-pro-api-key": true,
+	"accept": true, "user-agent": true, "x-cg-pro-api-key": true, "x-api-key": true,
 }
 
 type cached struct {
@@ -47,6 +49,7 @@ type cached struct {
 var (
 	mu    sync.Mutex
 	store = map[string]cached{}
+	order []string
 	down  = map[string]time.Time{}
 	lag   = map[string]time.Duration{}
 	sticky string
@@ -56,7 +59,7 @@ var (
 func main() {
 	client := &http.Client{Timeout: 8 * time.Second}
 	mux := http.NewServeMux()
-	gate := make(chan struct{}, 32)
+	gate := make(chan struct{}, 128)
 	limit := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			select {
@@ -212,7 +215,7 @@ func getJSON(client *http.Client, raw string, headers map[string]string, ttl tim
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Senda/1.0")
 	for k, v := range headers {
-		if !passHeader[strings.ToLower(k)] || len(v) > 200 {
+		if !passHeader[strings.ToLower(k)] || len(v) > 512 {
 			continue
 		}
 		req.Header.Set(k, v)
@@ -231,9 +234,17 @@ func getJSON(client *http.Client, raw string, headers map[string]string, ttl tim
 	}
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		mu.Lock()
-		if len(store) > 400 {
-			store = map[string]cached{}
+		if len(store) > 4000 && len(order) > 0 {
+			drop := len(order) / 4
+			if drop < 1 {
+				drop = 1
+			}
+			for _, key := range order[:drop] {
+				delete(store, key)
+			}
+			order = order[drop:]
 		}
+		order = append(order, raw)
 		store[raw] = cached{at: time.Now(), status: res.StatusCode, body: buf}
 		mu.Unlock()
 	}

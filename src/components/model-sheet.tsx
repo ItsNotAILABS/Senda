@@ -163,7 +163,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   async function payAccess(usd: number) {
     if (!user.user) {
-      toast.error("Sign in. Grok sits on the account.");
+      toast.error("Sign in. The desk model sits on the account.");
       return;
     }
     if (!owner) {
@@ -172,7 +172,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
     }
     setBusy(true);
     try {
-      const paid = await payUsdc({ owner, to: SENDA_USDC, usd, memo: "Senda Grok" });
+      const paid = await payUsdc({ owner, to: SENDA_USDC, usd, memo: "Senda model" });
       const saved = await grantUsdc({ data: { signature: paid.signature, wallet: owner } });
       const row = await readAccess();
       setLeft(saved.leftCents / 100);
@@ -190,7 +190,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   async function paySolAccess(usd: number) {
     if (!user.user) {
-      toast.error("Sign in. Grok sits on the account.");
+      toast.error("Sign in. The desk model sits on the account.");
       return;
     }
     if (!owner) {
@@ -220,7 +220,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   async function buyCredit(usd: number) {
     if (!user.user) {
-      toast.error("Sign in. The card pays Senda and opens Grok on the account.");
+      toast.error("Sign in. The card pays Senda and opens the desk model on the account.");
       return;
     }
     setBusy(true);
@@ -228,7 +228,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
       const res = await fetch("/api/create-checkout-session", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ usd, name: "Grok model credit", desk: "model", wallet: owner }),
+        body: JSON.stringify({ usd, name: "Desk model credit", desk: "model", wallet: owner }),
       });
       const body = (await res.json()) as { client_secret?: string; id?: string; error?: string };
       if (!res.ok || !body.client_secret || !body.id) throw new Error(body.error || "The card form did not open.");
@@ -249,7 +249,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
           <button type="button" onClick={onClose} className="h-10 rounded-full border border-white/15 px-4 text-sm">Close</button>
         </div>
         <h2 className="mt-2 text-3xl font-semibold tracking-tight text-white">Who answers</h2>
-        <p className="mt-2 text-sm leading-relaxed text-white/55">Senda's Grok is on now. You can talk. You still sign. A key you paste is not billed by Senda.</p>
+        <p className="mt-2 text-sm leading-relaxed text-white/55">Senda's model is on now. You can talk. You still sign. A key you paste is not billed by Senda.</p>
         <p className="mt-3 font-mono text-sm text-[#d6ff4a]">{modelLabel(lane)} is connected.</p>
         <ul className="mt-4 space-y-2">
           {SENDA_MODELS.map((row) => {
@@ -258,7 +258,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
               <li key={row.id}>
                 <button type="button" onClick={() => pickSenda(row.id)} className={`w-full rounded-[22px] border px-4 py-3 text-left ${on ? "border-[#d6ff4a] bg-[#d6ff4a]/10" : "border-white/10"}`}>
                   <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-base font-semibold text-white">Grok · {row.name}</span>
+                  <span className="text-base font-semibold text-white">Senda · {row.name}</span>
                   </span>
                   <span className="mt-1 block text-xs leading-relaxed text-white/50">{row.line}</span>
                 </button>
@@ -267,7 +267,7 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
           })}
         </ul>
         <p className="mt-5 text-[11px] uppercase tracking-[0.16em] text-[#c6a36a]">On this device</p>
-        <p className="mt-1 text-xs leading-relaxed text-white/45">Grok is first. These sit under it. The two small Smol sizes stay. Qwen, Qwen Coder, Qwen3, and Llama are the ones that can hold a sentence. Before any of them speak, Senda's desk is loaded: Solana, the book, a queue, a USDC send, and a claim. The weights are not retrained. The rules are.</p>
+        <p className="mt-1 text-xs leading-relaxed text-white/45">Senda is first. These sit under it. The two small Smol sizes stay. Qwen, Qwen Coder, Qwen3, and Llama are the ones that can hold a sentence. Before any of them speak, Senda's desk is loaded: Solana, the book, a queue, a USDC send, and a claim. The weights are not retrained. The rules are.</p>
         <ul className="mt-3 space-y-2">
           {LOCAL_MODELS.map((row) => {
             const on = lane.provider === "local" && lane.model === row.id;
@@ -311,10 +311,10 @@ export function ModelSheet({ open, onClose }: { open: boolean; onClose: () => vo
           <p className="mt-2 font-mono text-4xl text-white">{left == null ? "—" : `$${left.toFixed(2)}`}</p>
           <p className="mt-1 text-xs text-white/45">{user.user ? (user.user.primaryEmail || user.user.displayName || "Signed in") : "Not signed in"}</p>
           {paidFrom.length ? <p className="mt-1 break-all font-mono text-[11px] text-white/45">This login paid from {paidFrom.map((row) => short(row)).join(" · ")}. Another login does not have it.</p> : null}
-          <p className="mt-2 text-xs leading-relaxed text-white/55">USDC lands in Account 2 cash. A card stays in Stripe. The same amount is what this account can spend on Grok. Spending it does not move the cash again.{spent > 0 ? ` Used $${spent.toFixed(2)}.` : ""}</p>
+          <p className="mt-2 text-xs leading-relaxed text-white/55">USDC lands in Account 2 cash. A card stays in Stripe. The same amount is what this account can spend on the desk model. Spending it does not move the cash again.{spent > 0 ? ` Used $${spent.toFixed(2)}.` : ""}</p>
           {!user.user ? <Link to="/login" className="mt-3 flex h-11 items-center justify-center rounded-full bg-white text-sm font-semibold text-black">Sign in</Link> : null}
           <p className="mt-4 text-[11px] uppercase tracking-[0.16em] text-[#c6a36a]">USDC</p>
-          <p className="mt-1 text-xs leading-relaxed text-white/55">Phantom sends the full amount. No cut. No card. No Stripe. The payment opens Grok on this account.</p>
+          <p className="mt-1 text-xs leading-relaxed text-white/55">Phantom sends the full amount. No cut. No card. No Stripe. The payment opens the desk model on this account.</p>
           <p className="mt-1 break-all font-mono text-[11px] text-white/70">{SENDA_USDC}</p>
           <div className="mt-3 flex gap-2">
             {[5, 10, 20].map((usd) => (

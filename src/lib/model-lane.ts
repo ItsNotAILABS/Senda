@@ -54,7 +54,7 @@ export function modelLabel(lane: ModelLane): string {
   }
   if (lane.provider === "own") return lane.model ? `Yours · ${lane.model}` : "Your model";
   const row = sendaModel(lane.model);
-  return `Grok · ${row.name}`;
+  return `Senda · ${row.name}`;
 }
 
 export function readModel(): ModelLane {

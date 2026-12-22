@@ -91,6 +91,7 @@ export function PitFloor({
   start,
   find,
   lane,
+  tape,
   focus,
   market,
 }: {
@@ -99,6 +100,7 @@ export function PitFloor({
   start?: DeskMode;
   find?: string;
   lane?: "solana";
+  tape?: "solana" | "kalshi";
   focus?: "private";
   market?: BookId;
   onBuyIn: () => Promise<{ ok: boolean; error?: string }>;
@@ -367,7 +369,7 @@ export function PitFloor({
       {desk === "hl" ? <HlTicket start={focus === "private" ? "private" : "all"} /> : null}
       {desk === "phoenix" ? <PhoenixDesk /> : null}
       {desk === "pairs" ? <PairBook /> : null}
-      {desk === "kalshi" ? <KalshiTape /> : null}
+      {desk === "kalshi" ? <KalshiTape start={tape === "kalshi" ? "kalshi" : "cash"} /> : null}
       {desk === "slabs" ? <SlabDesk /> : null}
       {desk === "private" ? <PrivateDesk /> : null}
       {desk === "offers" ? <OfferingBook /> : null}

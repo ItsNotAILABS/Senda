@@ -90,8 +90,17 @@ export function EquitiesDesk({ book, view = "all", note }: { book: EquityBook; v
               <tr>
                 <th className="px-5 py-2 font-medium lg:px-8">Share</th>
                 <th className="px-2 py-2 font-medium">Session</th>
-                <th className="px-2 py-2 text-right font-medium">Max borrow</th>
-                <th className="px-5 py-2 text-right font-medium lg:px-8">Rate</th>
+                {view === "market" ? (
+                  <>
+                    <th className="px-2 py-2 text-right font-medium">Price</th>
+                    <th className="px-5 py-2 text-right font-medium lg:px-8">24h</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="px-2 py-2 text-right font-medium">Max borrow</th>
+                    <th className="px-5 py-2 text-right font-medium lg:px-8">Rate</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -119,8 +128,12 @@ export function EquitiesDesk({ book, view = "all", note }: { book: EquityBook; v
                       </span>
                       <span className="mt-0.5 block font-mono text-[11px] text-subtle">{s.hours}</span>
                     </td>
-                    <td className="px-2 py-3 text-right font-mono tabular-nums">{r ? `${(r.maxLtv * 100).toFixed(0)}%` : "—"}</td>
-                    <td className="px-5 py-3 text-right font-mono tabular-nums lg:px-8">{r ? `${(r.borrowApy * 100).toFixed(2)}%` : "—"}</td>
+                    <td className="px-2 py-3 text-right font-mono tabular-nums">
+                      {view === "market" ? (s.price && s.price > 0 ? `$${s.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "—") : r ? `${(r.maxLtv * 100).toFixed(0)}%` : "—"}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono tabular-nums lg:px-8">
+                      {view === "market" ? (s.change ? `${s.change > 0 ? "+" : ""}${s.change.toFixed(2)}%` : "—") : r ? `${(r.borrowApy * 100).toFixed(2)}%` : "—"}
+                    </td>
                   </tr>
                 );
               })}

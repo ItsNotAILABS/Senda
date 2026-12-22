@@ -21,6 +21,7 @@ import { Route as CardsRouteImport } from './routes/cards'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as ClearingRouteImport } from './routes/clearing'
+import { Route as CollectRouteImport } from './routes/collect'
 import { Route as ContractsRouteImport } from './routes/contracts'
 import { Route as CoverRouteImport } from './routes/cover'
 import { Route as DevnetRouteImport } from './routes/devnet'
@@ -54,6 +55,7 @@ import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as PhantomRouteImport } from './routes/phantom'
 import { Route as PoolsRouteImport } from './routes/pools'
 import { Route as PreRouteImport } from './routes/pre'
+import { Route as PredictRouteImport } from './routes/predict'
 import { Route as PrivateRouteImport } from './routes/private'
 import { Route as ProRouteImport } from './routes/pro'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -89,11 +91,13 @@ import { Route as ApiDeskRouteImport } from './routes/api/desk'
 import { Route as ApiEdgeActionRouteImport } from './routes/api/edge-action'
 import { Route as ApiFundCheckoutRouteImport } from './routes/api/fund-checkout'
 import { Route as ApiGrantsRouteImport } from './routes/api/grants'
+import { Route as ApiHarborRouteImport } from './routes/api/harbor'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiOpenapiRouteImport } from './routes/api/openapi'
 import { Route as ApiOpenapiDotjsonRouteImport } from './routes/api/openapi[.]json'
 import { Route as ApiRailsRouteImport } from './routes/api/rails'
 import { Route as ApiRampsRouteImport } from './routes/api/ramps'
+import { Route as ApiReadRouteImport } from './routes/api/read'
 import { Route as ApiRpcRouteImport } from './routes/api/rpc'
 import { Route as ApiSendaRouteImport } from './routes/api/senda'
 import { Route as ApiSendascanRouteImport } from './routes/api/sendascan'
@@ -282,6 +286,11 @@ const ClearingRoute = ClearingRouteImport.update({
   path: '/clearing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CollectRoute = CollectRouteImport.update({
+  id: '/collect',
+  path: '/collect',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ContractsRoute = ContractsRouteImport.update({
   id: '/contracts',
   path: '/contracts',
@@ -445,6 +454,11 @@ const PoolsRoute = PoolsRouteImport.update({
 const PreRoute = PreRouteImport.update({
   id: '/pre',
   path: '/pre',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PredictRoute = PredictRouteImport.update({
+  id: '/predict',
+  path: '/predict',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivateRoute = PrivateRouteImport.update({
@@ -623,6 +637,11 @@ const ApiGrantsRoute = ApiGrantsRouteImport.update({
   path: '/api/grants',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHarborRoute = ApiHarborRouteImport.update({
+  id: '/api/harbor',
+  path: '/api/harbor',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
@@ -646,6 +665,11 @@ const ApiRailsRoute = ApiRailsRouteImport.update({
 const ApiRampsRoute = ApiRampsRouteImport.update({
   id: '/api/ramps',
   path: '/api/ramps',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReadRoute = ApiReadRouteImport.update({
+  id: '/api/read',
+  path: '/api/read',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRpcRoute = ApiRpcRouteImport.update({
@@ -1298,6 +1322,7 @@ export interface FileRoutesByFullPath {
   '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/clearing': typeof ClearingRoute
+  '/collect': typeof CollectRoute
   '/contracts': typeof ContractsRoute
   '/cover': typeof CoverRouteWithChildren
   '/devnet': typeof DevnetRoute
@@ -1331,6 +1356,7 @@ export interface FileRoutesByFullPath {
   '/phantom': typeof PhantomRoute
   '/pools': typeof PoolsRoute
   '/pre': typeof PreRouteWithChildren
+  '/predict': typeof PredictRoute
   '/private': typeof PrivateRoute
   '/pro': typeof ProRoute
   '/profile': typeof ProfileRoute
@@ -1365,11 +1391,13 @@ export interface FileRoutesByFullPath {
   '/api/edge-action': typeof ApiEdgeActionRoute
   '/api/fund-checkout': typeof ApiFundCheckoutRoute
   '/api/grants': typeof ApiGrantsRoute
+  '/api/harbor': typeof ApiHarborRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/openapi': typeof ApiOpenapiRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/rails': typeof ApiRailsRoute
   '/api/ramps': typeof ApiRampsRoute
+  '/api/read': typeof ApiReadRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
   '/api/sendascan': typeof ApiSendascanRoute
@@ -1509,6 +1537,7 @@ export interface FileRoutesByTo {
   '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/clearing': typeof ClearingRoute
+  '/collect': typeof CollectRoute
   '/contracts': typeof ContractsRoute
   '/devnet': typeof DevnetRoute
   '/esim': typeof EsimRoute
@@ -1535,6 +1564,7 @@ export interface FileRoutesByTo {
   '/pay': typeof PayRouteWithChildren
   '/phantom': typeof PhantomRoute
   '/pools': typeof PoolsRoute
+  '/predict': typeof PredictRoute
   '/private': typeof PrivateRoute
   '/pro': typeof ProRoute
   '/profile': typeof ProfileRoute
@@ -1562,11 +1592,13 @@ export interface FileRoutesByTo {
   '/api/edge-action': typeof ApiEdgeActionRoute
   '/api/fund-checkout': typeof ApiFundCheckoutRoute
   '/api/grants': typeof ApiGrantsRoute
+  '/api/harbor': typeof ApiHarborRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/openapi': typeof ApiOpenapiRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/rails': typeof ApiRailsRoute
   '/api/ramps': typeof ApiRampsRoute
+  '/api/read': typeof ApiReadRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
   '/api/sendascan': typeof ApiSendascanRoute
@@ -1710,6 +1742,7 @@ export interface FileRoutesById {
   '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/clearing': typeof ClearingRoute
+  '/collect': typeof CollectRoute
   '/contracts': typeof ContractsRoute
   '/cover': typeof CoverRouteWithChildren
   '/devnet': typeof DevnetRoute
@@ -1743,6 +1776,7 @@ export interface FileRoutesById {
   '/phantom': typeof PhantomRoute
   '/pools': typeof PoolsRoute
   '/pre': typeof PreRouteWithChildren
+  '/predict': typeof PredictRoute
   '/private': typeof PrivateRoute
   '/pro': typeof ProRoute
   '/profile': typeof ProfileRoute
@@ -1777,11 +1811,13 @@ export interface FileRoutesById {
   '/api/edge-action': typeof ApiEdgeActionRoute
   '/api/fund-checkout': typeof ApiFundCheckoutRoute
   '/api/grants': typeof ApiGrantsRoute
+  '/api/harbor': typeof ApiHarborRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/openapi': typeof ApiOpenapiRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/rails': typeof ApiRailsRoute
   '/api/ramps': typeof ApiRampsRoute
+  '/api/read': typeof ApiReadRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/senda': typeof ApiSendaRoute
   '/api/sendascan': typeof ApiSendascanRoute
@@ -1926,6 +1962,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/chat'
     | '/clearing'
+    | '/collect'
     | '/contracts'
     | '/cover'
     | '/devnet'
@@ -1959,6 +1996,7 @@ export interface FileRouteTypes {
     | '/phantom'
     | '/pools'
     | '/pre'
+    | '/predict'
     | '/private'
     | '/pro'
     | '/profile'
@@ -1993,11 +2031,13 @@ export interface FileRouteTypes {
     | '/api/edge-action'
     | '/api/fund-checkout'
     | '/api/grants'
+    | '/api/harbor'
     | '/api/mcp'
     | '/api/openapi'
     | '/api/openapi.json'
     | '/api/rails'
     | '/api/ramps'
+    | '/api/read'
     | '/api/rpc'
     | '/api/senda'
     | '/api/sendascan'
@@ -2137,6 +2177,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/chat'
     | '/clearing'
+    | '/collect'
     | '/contracts'
     | '/devnet'
     | '/esim'
@@ -2163,6 +2204,7 @@ export interface FileRouteTypes {
     | '/pay'
     | '/phantom'
     | '/pools'
+    | '/predict'
     | '/private'
     | '/pro'
     | '/profile'
@@ -2190,11 +2232,13 @@ export interface FileRouteTypes {
     | '/api/edge-action'
     | '/api/fund-checkout'
     | '/api/grants'
+    | '/api/harbor'
     | '/api/mcp'
     | '/api/openapi'
     | '/api/openapi.json'
     | '/api/rails'
     | '/api/ramps'
+    | '/api/read'
     | '/api/rpc'
     | '/api/senda'
     | '/api/sendascan'
@@ -2337,6 +2381,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/chat'
     | '/clearing'
+    | '/collect'
     | '/contracts'
     | '/cover'
     | '/devnet'
@@ -2370,6 +2415,7 @@ export interface FileRouteTypes {
     | '/phantom'
     | '/pools'
     | '/pre'
+    | '/predict'
     | '/private'
     | '/pro'
     | '/profile'
@@ -2404,11 +2450,13 @@ export interface FileRouteTypes {
     | '/api/edge-action'
     | '/api/fund-checkout'
     | '/api/grants'
+    | '/api/harbor'
     | '/api/mcp'
     | '/api/openapi'
     | '/api/openapi.json'
     | '/api/rails'
     | '/api/ramps'
+    | '/api/read'
     | '/api/rpc'
     | '/api/senda'
     | '/api/sendascan'
@@ -2552,6 +2600,7 @@ export interface RootRouteChildren {
   ChangelogRoute: typeof ChangelogRoute
   ChatRoute: typeof ChatRoute
   ClearingRoute: typeof ClearingRoute
+  CollectRoute: typeof CollectRoute
   ContractsRoute: typeof ContractsRoute
   CoverRoute: typeof CoverRouteWithChildren
   DevnetRoute: typeof DevnetRoute
@@ -2585,6 +2634,7 @@ export interface RootRouteChildren {
   PhantomRoute: typeof PhantomRoute
   PoolsRoute: typeof PoolsRoute
   PreRoute: typeof PreRouteWithChildren
+  PredictRoute: typeof PredictRoute
   PrivateRoute: typeof PrivateRoute
   ProRoute: typeof ProRoute
   ProfileRoute: typeof ProfileRoute
@@ -2614,11 +2664,13 @@ export interface RootRouteChildren {
   ApiEdgeActionRoute: typeof ApiEdgeActionRoute
   ApiFundCheckoutRoute: typeof ApiFundCheckoutRoute
   ApiGrantsRoute: typeof ApiGrantsRoute
+  ApiHarborRoute: typeof ApiHarborRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiOpenapiRoute: typeof ApiOpenapiRoute
   ApiOpenapiDotjsonRoute: typeof ApiOpenapiDotjsonRoute
   ApiRailsRoute: typeof ApiRailsRoute
   ApiRampsRoute: typeof ApiRampsRoute
+  ApiReadRoute: typeof ApiReadRoute
   ApiRpcRoute: typeof ApiRpcRoute
   ApiSendaRoute: typeof ApiSendaRoute
   ApiSendascanRoute: typeof ApiSendascanRoute
@@ -2720,6 +2772,13 @@ declare module '@tanstack/react-router' {
       path: '/clearing'
       fullPath: '/clearing'
       preLoaderRoute: typeof ClearingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/collect': {
+      id: '/collect'
+      path: '/collect'
+      fullPath: '/collect'
+      preLoaderRoute: typeof CollectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contracts': {
@@ -2951,6 +3010,13 @@ declare module '@tanstack/react-router' {
       path: '/pre'
       fullPath: '/pre'
       preLoaderRoute: typeof PreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/predict': {
+      id: '/predict'
+      path: '/predict'
+      fullPath: '/predict'
+      preLoaderRoute: typeof PredictRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/private': {
@@ -3198,6 +3264,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGrantsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/harbor': {
+      id: '/api/harbor'
+      path: '/api/harbor'
+      fullPath: '/api/harbor'
+      preLoaderRoute: typeof ApiHarborRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mcp': {
       id: '/api/mcp'
       path: '/api/mcp'
@@ -3231,6 +3304,13 @@ declare module '@tanstack/react-router' {
       path: '/api/ramps'
       fullPath: '/api/ramps'
       preLoaderRoute: typeof ApiRampsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/read': {
+      id: '/api/read'
+      path: '/api/read'
+      fullPath: '/api/read'
+      preLoaderRoute: typeof ApiReadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/rpc': {
@@ -4528,6 +4608,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangelogRoute: ChangelogRoute,
   ChatRoute: ChatRoute,
   ClearingRoute: ClearingRoute,
+  CollectRoute: CollectRoute,
   ContractsRoute: ContractsRoute,
   CoverRoute: CoverRouteWithChildren,
   DevnetRoute: DevnetRoute,
@@ -4561,6 +4642,7 @@ const rootRouteChildren: RootRouteChildren = {
   PhantomRoute: PhantomRoute,
   PoolsRoute: PoolsRoute,
   PreRoute: PreRouteWithChildren,
+  PredictRoute: PredictRoute,
   PrivateRoute: PrivateRoute,
   ProRoute: ProRoute,
   ProfileRoute: ProfileRoute,
@@ -4590,11 +4672,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiEdgeActionRoute: ApiEdgeActionRoute,
   ApiFundCheckoutRoute: ApiFundCheckoutRoute,
   ApiGrantsRoute: ApiGrantsRoute,
+  ApiHarborRoute: ApiHarborRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiOpenapiRoute: ApiOpenapiRoute,
   ApiOpenapiDotjsonRoute: ApiOpenapiDotjsonRoute,
   ApiRailsRoute: ApiRailsRoute,
   ApiRampsRoute: ApiRampsRoute,
+  ApiReadRoute: ApiReadRoute,
   ApiRpcRoute: ApiRpcRoute,
   ApiSendaRoute: ApiSendaRoute,
   ApiSendascanRoute: ApiSendascanRoute,

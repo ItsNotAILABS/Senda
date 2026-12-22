@@ -6,7 +6,7 @@ const JUMPS: { href: string; label: string }[] = [
   { href: "/invest/world", label: "FX" },
   { href: "/invest?desk=world", label: "FX leverage" },
   { href: "/invest?desk=kalshi", label: "Kalshi" },
-  { href: "/invest?desk=slabs", label: "Slabs" },
+  { href: "/collect", label: "Collectibles" },
   { href: "/invest?desk=poly", label: "Polymarket" },
   { href: "/social", label: "Games" },
   { href: "/invest?desk=prog", label: "Programs" },

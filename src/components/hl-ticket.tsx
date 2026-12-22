@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FillCard } from "@/components/fill-card";
 import { DayChart, MarkChart } from "@/components/mark-chart";
 import { hlBook, hlCash, hlPositions, hlRange, type HlCash, type HlKind, type HlMarket, type HlPosition } from "@/lib/hl-book";
 import { dayChange, impliedValue, markText, privateBooks, type DayBar } from "@/lib/hl-private";
-import { hlAccount, hlClose, hlFund, hlOpen, hlUnify } from "@/lib/hl-sign";
+import { hlAccount, hlClose, hlOpen, hlUnify } from "@/lib/hl-sign";
+import { hlReady } from "@/lib/hl-ready";
 import { shortTerms } from "@/lib/short-math";
 import { noteAct } from "@/lib/book";
 import { cn } from "@/lib/utils";
@@ -43,6 +45,7 @@ function chipLabel(row: HlMarket): string {
 }
 
 export function HlTicket({ start = "all" }: { start?: HlKind | "all" }) {
+  const navigate = useNavigate();
   const [book, setBook] = useState<HlMarket[]>([]);
   const [kind, setKind] = useState<HlKind | "all">(start);
   useEffect(() => {
@@ -56,6 +59,7 @@ export function HlTicket({ start = "all" }: { start?: HlKind | "all" }) {
   const [busy, setBusy] = useState(false);
   const [who, setWho] = useState("");
   const [cash, setCash] = useState<HlCash | null>(null);
+  const [block, setBlock] = useState("");
   const [sort, setSort] = useState<"volume" | "move" | "name">("volume");
   const [dex, setDex] = useState("all");
   const [positions, setPositions] = useState<HlPosition[]>([]);
@@ -173,15 +177,19 @@ export function HlTicket({ start = "all" }: { start?: HlKind | "all" }) {
       const address = await account();
       const purse = cash ?? (await hlCash({ data: { user: address } }));
       setCash(purse);
+      const gate = hlReady(purse.perp, purse.spot, marginN);
+      if (gate !== "ready") {
+        const need = Math.max(0, Math.ceil((marginN - purse.perp) * 100) / 100);
+        setBlock(
+          gate === "move"
+            ? `The Ethereum account has $${purse.spot.toFixed(2)} in spot and $${purse.perp.toFixed(2)} in the trading account. Move $${need.toFixed(2)} into the trading account from Portfolio. Long and Short do not sign until that account can pay.`
+            : `This book trades from the Ethereum account. It does not have $${marginN.toFixed(2)}. Open it by moving USDC there from Portfolio. Solana USDC is a different balance.`,
+        );
+        return;
+      }
+      setBlock("");
       if (market.dex && purse.abstraction !== "unifiedAccount" && purse.abstraction !== "portfolioMargin") {
         await hlUnify(address);
-      }
-      if (purse.perp + 0.01 < marginN) {
-        const need = Math.ceil((marginN - purse.perp) * 100) / 100;
-        if (purse.spot + 0.01 < need) {
-          throw new Error(`The perp account has $${purse.perp.toFixed(2)}. Spot USDC on Hyperliquid is $${purse.spot.toFixed(2)}. This order needs $${marginN.toFixed(2)} there. USDC on Solana is a different balance.`);
-        }
-        await hlFund(need);
       }
       const done = await hlOpen({
         asset: market.asset,
@@ -442,10 +450,7 @@ export function HlTicket({ start = "all" }: { start?: HlKind | "all" }) {
               <input value={margin} onChange={(e) => setMargin(e.target.value)} inputMode="decimal" className="mt-1 min-h-12 w-full rounded-2xl bg-[#1c1c1e] px-4 font-mono text-lg outline-none" />
             </label>
             <p className="mt-2 text-xs text-white/55">
-              Perp account {cash ? `$${cash.perp.toFixed(2)}` : "—"}. Spot USDC {cash ? `$${cash.spot.toFixed(2)}` : "—"}.
-              {cash && cash.perp + 0.01 < marginN
-                ? ` Long or Short moves $${Math.max(0, marginN - cash.perp).toFixed(2)} from spot into this account, then signs the order.`
-                : " The order uses the perp account. Phantom signs it here."}
+              Perp account {cash ? `$${cash.perp.toFixed(2)}` : "—"}. Spot USDC {cash ? `$${cash.spot.toFixed(2)}` : "—"}. The order signs only when the trading account can pay. A move is on Portfolio.
             </p>
             <div className="mt-2 flex gap-2">
               {[10, 25, 50, 100].map((n) => (
@@ -478,6 +483,13 @@ export function HlTicket({ start = "all" }: { start?: HlKind | "all" }) {
                 </p>
               );
             })()}
+            {block ? (
+              <div className="mt-3 rounded-2xl bg-[#1c1c1e] p-3">
+                <p className="text-sm font-semibold">Open the trading account</p>
+                <p className="mt-1 text-sm leading-snug text-white/70">{block}</p>
+                <button type="button" onClick={() => void navigate({ to: "/wallet" })} className="mt-3 min-h-11 w-full rounded-full bg-white text-sm font-semibold text-black">Portfolio</button>
+              </div>
+            ) : null}
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" disabled={busy} onClick={() => void trade("long")} className="min-h-12 rounded-full bg-[#c6f56a] text-sm font-semibold text-black active:scale-95 disabled:opacity-40">Long</button>
               <button type="button" disabled={busy} onClick={() => void trade("short")} className="min-h-12 rounded-full bg-[#ff5d73] text-sm font-semibold text-black active:scale-95 disabled:opacity-40">Short</button>

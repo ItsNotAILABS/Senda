@@ -2,6 +2,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { cachedJson } from "@/lib/net-cache";
+import { SWAP_BOOK } from "@/lib/swap-book";
 
 export const XSTOCKS_MARKET = "5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua";
 export const KAMINO_MARKET = `https://kamino.com/markets/${XSTOCKS_MARKET}`;
@@ -29,7 +30,7 @@ export async function listSolanaXStocks(): Promise<ListedStock[]> {
   if (listCache && Date.now() - listCache.at < LIST_TTL_MS) return listCache.rows;
   const rows: ListedStock[] = [];
   const seen = new Set<string>();
-  for (let page = 1; page <= 40; page++) {
+  for (let page = 0; page <= 40; page++) {
     const res = await fetch(`${ASSETS}?page=${page}`, { headers: { accept: "application/json", "user-agent": "Senda" } });
     if (!res.ok) break;
     const body = (await res.json()) as { nodes?: AssetNode[]; page?: { hasNextPage?: boolean } };
@@ -100,7 +101,7 @@ async function quoteMints(ids: string[]): Promise<Record<string, Quote>> {
     remembered.clear();
     rememberedAt = now;
   }
-  const missing = ids.filter((id) => !remembered.has(id)).slice(0, 200);
+  const missing = ids.filter((id) => !remembered.has(id)).slice(0, 400);
   const chunks: string[][] = [];
   for (let i = 0; i < missing.length; i += 40) chunks.push(missing.slice(i, i + 40));
   for (let i = 0; i < chunks.length; i += 2) {
@@ -166,6 +167,12 @@ export async function fetchEquityBook(): Promise<EquityBook> {
   }
 
   const listed = await listSolanaXStocks();
+  const seen = new Set(listed.map((row) => row.mint));
+  for (const coin of SWAP_BOOK) {
+    if (coin.group !== "Stocks" || seen.has(coin.mint)) continue;
+    seen.add(coin.mint);
+    listed.push({ symbol: coin.symbol, name: coin.name, mint: coin.mint, open: false, halted: false, hours: "listed", period: "" });
+  }
   const lead = ["SPYx", "QQQx", "TSLAx", "NVDAx", "AAPLx", "MSFTx", "AMZNx", "GOOGLx", "METAx", "AMDx", "COINx", "NFLXx", "CRCLx", "PLTRx", "MSTRx", "IBMx", "CVXx", "LLYx", "UBERx", "GSEx"];
   const ordered = listed.slice().sort((a, b) => {
     const ai = lead.indexOf(a.symbol);

@@ -123,7 +123,7 @@ export function PaymentsDesk({ initialAct, initialFrom, page }: { initialAct?: s
       )}
       {lone ? null : <MoneyBar />}
 
-      {!lone || page === "space" ? <SpaceDesk /> : null}
+      {page === "space" ? <SpaceDesk /> : null}
 
       {page === "mexico" ? (
         <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">

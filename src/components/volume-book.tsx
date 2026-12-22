@@ -116,7 +116,7 @@ export function VolumeBook({
     <div className="mt-3 rounded-2xl border border-white/10 bg-black/30 p-3">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[10px] tracking-[0.14em] text-white/40 uppercase">Volume</p>
-        <p className="font-mono text-[11px] text-white/50">{venues && venues.vol > 0 ? vol(venues.vol) : volume && volume > 0 ? vol(volume) : "—"}</p>
+        <p className="font-mono text-[11px] text-white/50">{book && book.usd > 0 ? vol(book.usd) : venues && venues.vol > 0 ? vol(venues.vol) : volume && volume > 0 ? vol(volume) : "—"}</p>
       </div>
       {venues && venues.venues.length > 0 ? (
         <ul className="mt-2 space-y-1">

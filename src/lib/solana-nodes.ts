@@ -24,6 +24,22 @@ export async function askNode(method: string, params: unknown[]): Promise<{ resu
       sticky = via.via || sticky;
       return via;
     }
+  } else if (method !== "sendTransaction") {
+    try {
+      const r = await fetch("/api/rpc", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
+      if (r.ok && !j.error && j && "result" in j) {
+        sticky = "desk";
+        return { result: j.result ?? null, via: "desk" };
+      }
+    } catch {
+      /* the host is down; the public nodes below still answer */
+    }
   }
   const now = Date.now();
   const live = SOLANA_NODES.filter((url) => (down.get(url) || 0) <= now);

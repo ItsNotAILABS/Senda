@@ -317,11 +317,12 @@ export function WalletChat({ owner }: { owner: string }) {
     <section className="msg-app min-h-[78vh]">
       <header className="px-4 pt-2 pb-1">
         <div className="flex items-end justify-between">
-          <h2 className="text-[34px] leading-none font-semibold tracking-tight">Messages</h2>
+          <h2 className="text-[34px] leading-none font-semibold tracking-tight">Lockmail</h2>
           <button type="button" onClick={() => (unlocked ? setComposing(true) : void agree())} className="mb-1 text-[15px] font-semibold text-[#d6ff4a]">
             {unlocked ? "New" : busy ? "Waiting" : ready ? "Unlock" : "Agree"}
           </button>
         </div>
+        <p className="mt-2 text-[13px] leading-snug text-white/45">Encrypted to their wallet. The chain carries the lock, not the words.</p>
         <input value={find} onChange={(event) => setFind(event.target.value)} placeholder="Search an address" className="msg-search mt-3" />
       </header>
       {composing ? (
