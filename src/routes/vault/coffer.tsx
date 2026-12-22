@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SendaWallet } from "@/components/senda-wallet";
 import { SpendLimit } from "@/components/spend-limit";
+import { CofferLaunchPanel } from "@/components/coffer-launch-panel";
 import { VaultWallet } from "@/components/vault-wallet";
 
 export const Route = createFileRoute("/vault/coffer")({
@@ -30,6 +31,7 @@ function Page() {
       </header>
       <SpendLimit />
       <SendaWallet />
+      <CofferLaunchPanel />
       <VaultWallet />
     </main>
   );
