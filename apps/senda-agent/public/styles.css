@@ -370,6 +370,9 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Separate the scroll clip edge from the model banner above it. */
+  margin-top: 8px;
+  border-top: 1px solid transparent;
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -1262,12 +1265,31 @@ button {
   font-size: 11.5px;
   line-height: 1.4;
   border: 1px solid rgba(255, 180, 84, 0.35);
-  background: rgba(255, 180, 84, 0.08);
+  /* Opaque so scrolled chat rows can never show through or collide with the banner text. */
+  background: #1c160d;
   color: #ffcf8a;
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+}
+/* Opaque strip covering the gap under the banner, so clipped glyph edges from
+   scrolled rows cannot peek out between the banner and the chat feed. */
+.model-banner::after {
+  content: "";
+  position: absolute;
+  left: -15px;
+  right: -15px;
+  top: 100%;
+  height: 10px;
+  background: var(--surface);
+  pointer-events: none;
+}
+.model-banner[hidden]::after {
+  display: none;
 }
 .model-banner.is-on {
   border-color: rgba(214, 255, 74, 0.25);
-  background: var(--lime-dim);
+  background: #161b0b;
   color: var(--lime);
 }
 .msg-engine {
@@ -1281,4 +1303,38 @@ button {
 .msg-engine.is-model {
   color: var(--lime);
   border-color: rgba(214, 255, 74, 0.3);
+}
+
+/* MOBILE AGENT HEADER: keep the title and subtitle on their own full-width row,
+   with the status chips and Clear on the row below, so nothing wraps word-by-word
+   or overlaps on a 390px screen. */
+@media (max-width: 640px) {
+  .panel-agent .panel-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .panel-agent .panel-title-group {
+    width: 100%;
+    min-width: 0;
+  }
+  .panel-agent .panel-head h1 {
+    white-space: nowrap;
+  }
+  .panel-agent .panel-meta {
+    white-space: normal;
+  }
+  .panel-agent .panel-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .panel-agent .panel-actions .status-chip {
+    white-space: nowrap;
+  }
+  .panel-agent .panel-actions #clearChatBtn {
+    margin-left: auto;
+  }
 }

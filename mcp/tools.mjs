@@ -490,7 +490,7 @@ export async function marketSnapshot({ query } = {}) {
   const book = markets();
 
   const solMatch = book.solana.find((r) => r.symbol.toUpperCase() === upper || r.mint === q);
-  const evmMatch = book.evm.find((r) => r.tape.toUpperCase() === upper || r.symbol.toUpperCase() === upper || r.token.toLowerCase() === q.toLowerCase());
+  const evmMatch = book.evm.find((r) => r.tape.toUpperCase() === upper || r.symbol.toUpperCase() === upper || (typeof r.token === "string" && r.token.toLowerCase() === q.toLowerCase()));
   const priceOnlyMatch = book.priceOnly.find((r) => r.symbol.toUpperCase() === upper);
 
   let prints = [];

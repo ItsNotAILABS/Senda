@@ -13,6 +13,8 @@ const appOut = join(outDir, "apps", "senda-agent");
 
 const APP_FILES = ["server.mjs", "agent-engine.mjs", "model-engine.mjs", "research-service.mjs"];
 const MCP_FILES = ["tools.mjs"];
+// Native post-quantum / Solana v2 module used by the MCP post_quantum_spec tool.
+const SRC_LIB_PQ_FILES = ["address.mjs", "edgenet-params.mjs", "index.mjs", "spec.mjs", "tx-id.mjs", "v2-wire.mjs"];
 const SRC_LIB_FILES = ["chain-tape-map.mjs", "clearing-posture.mjs", "gift-link.mjs", "jup-fill.mjs", "trade-book.mjs"];
 const REPO_PUBLIC_FILES = ["sol.svg", "favicon.svg"];
 const REPO_LOGOS = ["anduril.png", "anthropic.png", "figureai.png", "kalshi.png", "neuralink.png", "openai.png", "polymarket.png", "spacex.png", "xai.png"];
@@ -29,6 +31,7 @@ await copy(join(root, "public"), join(appOut, "public"));
 for (const f of APP_FILES) await copy(join(root, f), join(appOut, f));
 for (const f of MCP_FILES) await copy(join(repo, "mcp", f), join(outDir, "mcp", f));
 for (const f of SRC_LIB_FILES) await copy(join(repo, "src", "lib", f), join(outDir, "src", "lib", f));
+for (const f of SRC_LIB_PQ_FILES) await copy(join(repo, "src", "lib", "post-quantum", f), join(outDir, "src", "lib", "post-quantum", f));
 for (const f of REPO_PUBLIC_FILES) await copy(join(repo, "public", f), join(outDir, "public", f));
 for (const f of REPO_LOGOS) await copy(join(repo, "public", "logos", f), join(outDir, "public", "logos", f));
 
@@ -47,6 +50,7 @@ async function verifyImports(dir, file) {
 for (const f of APP_FILES) await verifyImports(appOut, f);
 for (const f of MCP_FILES) await verifyImports(join(outDir, "mcp"), f);
 for (const f of SRC_LIB_FILES) await verifyImports(join(outDir, "src", "lib"), f);
+for (const f of SRC_LIB_PQ_FILES) await verifyImports(join(outDir, "src", "lib", "post-quantum"), f);
 
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 await writeFile(

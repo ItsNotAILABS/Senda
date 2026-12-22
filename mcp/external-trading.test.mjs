@@ -73,3 +73,29 @@ test("research_status honestly reports provider configuration without leaking se
   const raw = JSON.stringify(status);
   assert.equal(raw.includes("Bearer"), false);
 });
+
+test("market_snapshot resolves SOL, OPENAI, and ETH without throwing on EVM rows that have no token field", async () => {
+  const book = await callTool("markets");
+  assert.ok(book.evm.length > 0);
+  assert.ok(book.evm.every((r) => r.token === undefined), "expected EVM book rows to omit token");
+
+  const sol = await callTool("market_snapshot", { query: "SOL" });
+  assert.equal(sol.found, true);
+  assert.equal(sol.kind, "solana");
+  assert.equal(sol.symbol, "SOL");
+
+  const openai = await callTool("market_snapshot", { query: "OPENAI" });
+  assert.equal(openai.found, true);
+  assert.equal(openai.symbol, "OPENAI");
+
+  const eth = await callTool("market_snapshot", { query: "ETH" });
+  assert.equal(eth.found, true);
+  assert.equal(eth.kind, "evm");
+  assert.equal(eth.tape, "ETH");
+
+  for (const q of ["sol", "openai", "eth"]) {
+    const res = await handleAgentHttp("POST", JSON.stringify({ name: "market_snapshot", arguments: { query: q } }));
+    assert.equal(res.status, 200, q + " snapshot should not fail");
+    assert.equal(JSON.parse(res.body).ok, true);
+  }
+});
