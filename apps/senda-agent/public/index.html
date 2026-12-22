@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Senda Agent Desk — Standalone Trading &amp; Research Workspace</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <rect width="24" height="24" rx="6" fill="#d6ff4a" />
+                <path
+                  d="M16.5 8.2c0-1.7-1.6-2.9-4.5-2.9-3 0-4.6 1.4-4.6 3.1 0 1.6 1.2 2.5 4.7 3.2 3.2.6 4.7 1.7 4.7 3.7 0 2.2-1.9 3.7-5.1 3.7-3.5 0-5.4-1.5-5.4-3.7"
+                  stroke="#10140a"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </span>
+            <span class="brand-name">SENDA</span>
+            <span class="brand-sub">AGENT DESK</span>
+          </div>
+          <div class="posture-pill" title="Paper simulation and quote-only unsigned order intents. Senda never holds keys.">
+            <span class="dot-live"></span>
+            <span>PAPER / QUOTE-ONLY</span>
+          </div>
+        </div>
+
+        <div class="ticker-strip" id="tickerStrip" aria-label="Live Senda market ticker">
+          <span class="ticker-loading">Syncing live Senda tape…</span>
+        </div>
+
+        <div class="topbar-right">
+          <button class="btn-ghost btn-sm" id="walletBtn" type="button" title="Inspect any public Solana wallet (read-only)">
+            <span class="btn-dot-sol"></span>
+            <span id="walletBtnLabel">Inspect Wallet</span>
+          </button>
+          <button class="btn-accent-outline btn-sm" id="mcpBtn" type="button">
+            <span>MCP Tools</span>
+            <span class="badge-count" id="mcpCount">20</span>
+          </button>
+        </div>
+      </header>
+
+      <nav class="mobile-tabs" aria-label="Workspace sections">
+        <button class="mobile-tab is-active" data-mobile-view="agent" type="button">Agent</button>
+        <button class="mobile-tab" data-mobile-view="trade" type="button">Trade Desk</button>
+        <button class="mobile-tab" data-mobile-view="research" type="button">Web Research</button>
+      </nav>
+
+      <main class="workstation" data-active-mobile="agent">
+        <!-- LEFT / PRIMARY: AGENT WORKSPACE -->
+        <section class="panel panel-agent" aria-label="Senda Agent Conversation">
+          <div class="panel-head">
+            <div class="panel-title-group">
+              <h1>Agent Workspace</h1>
+              <span class="panel-meta">Direct Senda MCP execution · Non-custodial · Wallet signs</span>
+            </div>
+            <div class="panel-actions">
+              <span class="status-chip" id="agentStatusChip">20 MCP tools ready</span>
+              <button class="btn-ghost btn-xs" id="clearChatBtn" type="button">Clear</button>
+            </div>
+          </div>
+
+          <div class="quick-prompts" id="quickPrompts">
+            <button class="chip-btn" data-prompt="Scan live Solana tape and PreStocks prints" type="button">Scan live tape</button>
+            <button class="chip-btn" data-prompt="Quote $250 SOL buy" type="button">Quote $250 SOL</button>
+            <button class="chip-btn" data-prompt="Simulate $500 paper buy SOL" type="button">Paper buy $500 SOL</button>
+            <button class="chip-btn" data-prompt="Build unsigned order intent for $150 SOL buy" type="button">Build order intent</button>
+            <button class="chip-btn" data-prompt="Check research status" type="button">Research status</button>
+            <button class="chip-btn" data-prompt="Show MCP tools for external agents" type="button">External MCP</button>
+          </div>
+
+          <div class="chat-feed" id="chatFeed" role="log" aria-live="polite"></div>
+
+          <form class="composer" id="chatForm" autocomplete="off">
+            <div class="composer-box">
+              <input
+                id="chatInput"
+                class="composer-input"
+                type="text"
+                placeholder="Ask Senda Agent: quote $250 SOL, simulate paper buy OPENAI, build unsigned intent, /wallet <address>..."
+              />
+              <button class="btn-lime" id="sendBtn" type="submit">Run</button>
+            </div>
+            <div class="composer-foot">
+              <span>Commands: <code>/tape</code> <code>/prints</code> <code>/quote</code> <code>/paper</code> <code>/intent</code> <code>/wallet</code> <code>/research</code> <code>/mcp</code></span>
+              <span class="foot-guard">Zero custody · No keys stored</span>
+            </div>
+          </form>
+        </section>
+
+        <!-- RIGHT SIDE: DOCKED TRADING INTERFACE + ALWAYS-ON WEB RESEARCH -->
+        <aside class="right-column">
+          <!-- UPPER RIGHT: TRADING INTERFACE -->
+          <section class="panel panel-trade" aria-label="Senda Trading Interface">
+            <div class="panel-head">
+              <div class="panel-title-group">
+                <h2>Execution Desk</h2>
+                <span class="panel-meta" id="tradeVenueMeta">Solana / PreStocks / EVM</span>
+              </div>
+              <div class="seg-control" role="tablist" aria-label="Execution mode">
+                <button class="seg-btn is-active" data-exec-mode="paper" type="button">Paper</button>
+                <button class="seg-btn" data-exec-mode="sign_intent" type="button">Sign Intent</button>
+              </div>
+            </div>
+
+            <div class="trade-body">
+              <div class="market-bar">
+                <div class="market-select-wrap">
+                  <img id="selectedLogo" class="market-logo" src="/sol.svg" alt="" />
+                  <select id="marketSelect" class="market-select" aria-label="Select market"></select>
+                </div>
+                <div class="market-price-box">
+                  <div class="market-price" id="selectedPrice">—</div>
+                  <div class="market-sub" id="selectedChange">Loading print…</div>
+                </div>
+              </div>
+
+              <div class="ticket-grid">
+                <div class="side-toggle">
+                  <button class="side-btn side-buy is-active" data-side="buy" type="button">BUY</button>
+                  <button class="side-btn side-sell" data-side="sell" type="button">SELL</button>
+                </div>
+
+                <div class="size-row">
+                  <label class="field-label" for="sizeInput">Size (USDC)</label>
+                  <div class="size-input-wrap">
+                    <span class="prefix">$</span>
+                    <input id="sizeInput" class="num-input" type="number" min="1" max="5000" step="1" value="250" />
+                    <span class="cap-tag">cap $5k</span>
+                  </div>
+                  <div class="size-pills">
+                    <button class="pill-btn" data-size="25" type="button">$25</button>
+                    <button class="pill-btn" data-size="100" type="button">$100</button>
+                    <button class="pill-btn is-active" data-size="250" type="button">$250</button>
+                    <button class="pill-btn" data-size="500" type="button">$500</button>
+                  </div>
+                </div>
+
+                <div class="risk-row" id="paperRiskRow">
+                  <div class="risk-field">
+                    <label class="field-label" for="slInput">Stop-Loss %</label>
+                    <input id="slInput" class="num-input num-sm" type="number" min="0.2" max="50" step="0.1" value="2.5" />
+                  </div>
+                  <div class="risk-field">
+                    <label class="field-label" for="tpInput">Take-Profit %</label>
+                    <input id="tpInput" class="num-input num-sm" type="number" min="0.5" max="200" step="0.5" value="6.0" />
+                  </div>
+                  <div class="risk-metric">
+                    <span class="field-label">R:R / Fee</span>
+                    <span class="mono-val" id="rrReadout">2.40R · 2 bps</span>
+                  </div>
+                </div>
+
+                <div class="ticket-actions">
+                  <button class="btn-secondary" id="quoteBtn" type="button">Live Quote</button>
+                  <button class="btn-lime" id="executeBtn" type="button">Execute Paper Fill</button>
+                </div>
+              </div>
+
+              <div class="quote-receipt" id="quoteReceipt" hidden></div>
+
+              <div class="desk-subtabs">
+                <button class="subtab is-active" data-desk-tab="blotter" type="button">
+                  Paper Blotter <span class="mini-count" id="blotterCount">0</span>
+                </button>
+                <button class="subtab" data-desk-tab="wallet" type="button">
+                  Wallet Account
+                </button>
+              </div>
+
+              <div class="subtab-pane" id="blotterPane">
+                <div class="empty-state" id="blotterEmpty">No paper fills yet. Run a paper trade above or from the Agent Workspace.</div>
+                <div class="blotter-list" id="blotterList"></div>
+              </div>
+
+              <div class="subtab-pane" id="walletPane" hidden>
+                <div class="wallet-inline-form">
+                  <input id="walletAddressInput" class="text-input" type="text" placeholder="Paste public Solana address (read-only)" />
+                  <button class="btn-secondary btn-xs" id="loadWalletBtn" type="button">Read RPC</button>
+                </div>
+                <div id="walletReadout" class="empty-state">Enter any public Solana address to read live SOL, USDC, and SPL holdings. Private keys are never requested.</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- LOWER RIGHT: ALWAYS-ON WEB RESEARCH -->
+          <section class="panel panel-research" aria-label="Always-On Web Research">
+            <div class="panel-head">
+              <div class="panel-title-group">
+                <h2>Web Research</h2>
+                <span class="panel-meta">Always-on · Honest provider posture</span>
+              </div>
+              <div class="panel-actions">
+                <span class="sync-badge" id="researchSyncBadge">Auto-sync 45s</span>
+                <button class="btn-ghost btn-xs" id="refreshResearchBtn" type="button">Refresh</button>
+              </div>
+            </div>
+
+            <div class="research-toolbar">
+              <input id="researchFilter" class="text-input" type="search" placeholder="Filter live spreads &amp; research by symbol (e.g. SOL, OPENAI)..." />
+            </div>
+
+            <div class="research-body" id="researchBody">
+              <div class="empty-state">Checking research providers and live tape…</div>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <!-- MCP & EXTERNAL AGENT MODAL -->
+    <div class="modal-backdrop" id="mcpModal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mcpModalTitle">
+        <div class="modal-head">
+          <div>
+            <h2 id="mcpModalTitle">Senda MCP &amp; External Agent Tools</h2>
+            <p class="panel-meta">Connect Claude, Cursor, Grok, or any external trading agent. Wallet signs; Senda never holds keys.</p>
+          </div>
+          <button class="btn-ghost btn-xs" id="closeMcpModal" type="button">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="mcp-connect-grid">
+            <div class="code-card">
+              <div class="code-card-head">
+                <span>Stdio MCP (.mcp.json)</span>
+                <button class="btn-ghost btn-xs" data-copy-target="stdioSnippet" type="button">Copy</button>
+              </div>
+              <pre id="stdioSnippet">{
+  "mcpServers": {
+    "senda": {
+      "command": "node",
+      "args": ["mcp/server.mjs"]
+    }
+  }
+}</pre>
+            </div>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span>HTTP Agent Endpoint</span>
+                <button class="btn-ghost btn-xs" data-copy-target="httpSnippet" type="button">Copy</button>
+              </div>
+              <pre id="httpSnippet">curl -X POST http://127.0.0.1:4173/api/agent \
+  -H "content-type: application/json" \
+  -d '{"name":"build_order_intent","arguments":{"symbol":"SOL","side":"buy","usd":100,"mode":"quote_only"}}'</pre>
+            </div>
+          </div>
+          <div class="mcp-tools-list" id="mcpToolsList"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

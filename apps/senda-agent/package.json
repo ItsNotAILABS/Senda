@@ -1,0 +1,14 @@
+{
+  "name": "@senda/agent-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Senda Agent web workspace with docked trading desk, always-on web research, and external-agent MCP tools.",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "test": "node --test server.test.mjs ../../mcp/external-trading.test.mjs",
+    "typecheck": "node --check server.mjs && node --check agent-engine.mjs && node --check research-service.mjs && node --check public/app.js && node --check ../../mcp/tools.mjs",
+    "build": "node build.mjs"
+  }
+}
