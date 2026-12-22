@@ -32,21 +32,7 @@ export const PRE_PAGES: ProductPage[] = [
 ];
 
 export const PLAY_PAGES: ProductPage[] = [
-  { href: "/social", label: "Lobby", hint: "Games on a print, and the live prediction books" },
-  { href: "/invest?desk=kalshi", label: "Predict", hint: "Solana signs. Kalshi shows the public ladder." },
-  { href: "/invest?desk=slabs", label: "Slabs", hint: "Collector Crypt. USDC. You sign." },
-  { href: "/invest?desk=private", label: "Private", hint: "Senda signs the answer. You verify it." },
-  { href: "/invest?desk=poly", label: "Polymarket", hint: "Live prices and their public ladder. The trade stays on their site." },
-  { href: "/social/wheel", label: "Wheel", hint: "The print stops it" },
-  { href: "/social/slots", label: "Slots", hint: "Three faces from the book" },
-  { href: "/social/updown", label: "Up / Down", hint: "Call the next move" },
-  { href: "/social/race", label: "Furthest", hint: "Off the mark" },
-  { href: "/social/closest", label: "Closest", hint: "Tight to the mark" },
-  { href: "/social/crash", label: "Ride", hint: "Get off before the print" },
-  { href: "/social/hilo", label: "Higher", hint: "The next name" },
-  { href: "/social/parlay", label: "Parlay", hint: "Two names, one stake" },
-  { href: "/social/dice", label: "Dice", hint: "Over, under, or seven" },
-  { href: "/social/mines", label: "Mines", hint: "Three safe tiles" },
+  { href: "/social", label: "Harbor", hint: "Games people and agents put here. An https link. No stake." },
 ];
 
 export const SEND_PAGES: ProductPage[] = [

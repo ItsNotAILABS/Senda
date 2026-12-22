@@ -298,17 +298,19 @@ const TOOLS = [
     type: "function",
     function: {
       name: "harness",
-      description: "The live Senda harness. The same door an outside agent uses. Call desk first if you do not know whether a mission is open. tray_cards is the light tray with stars. pool_cards needs a mint and still needs a signature to swap. post_card puts one card on that tray: pass title and value. Do not paste a card back as a paragraph. quote before any trade. queue_trade only when they asked to queue and list_missions returned an open id. check_coin before you describe a mint. link finds a file through orb-links: pass path or a token, and say FRESH, STALE, MISSING, or UNKNOWN. Do not guess a file path. discover and list_names read the catalog. short_book says if a short exists. Do not invent a fill. If this returns an error, say the error and stop.",
+      description: "The live Senda harness. The same door an outside agent uses. Call desk first if you do not know whether a mission is open. tray_cards is the light tray with stars. pool_cards needs a mint and still needs a signature to swap. post_card puts one card on that tray: pass title and value. post_game puts a game on the harbor: title, line, and an https href. If they say make a game and launch it, call post_game with those three. Do not invent a program id. If there is no https link, say so and stop. list_games reads that harbor. Do not paste a card back as a paragraph. quote before any trade. queue_trade only when they asked to queue and list_missions returned an open id. check_coin before you describe a mint. link finds a file through orb-links: pass path or a token, and say FRESH, STALE, MISSING, or UNKNOWN. Do not guess a file path. discover and list_names read the catalog. short_book says if a short exists. Do not invent a fill. If this returns an error, say the error and stop.",
       parameters: {
         type: "object",
         properties: {
-          method: { type: "string", enum: ["desk", "list_names", "list_strategies", "list_missions", "quote", "queue_trade", "queue_batch", "check_coin", "discover", "screen", "short_book", "track", "list_trackers", "open_mission", "wire", "tape", "receipts", "inspect", "where", "link", "tray_cards", "pool_cards", "post_card", "star_card"] },
+          method: { type: "string", enum: ["desk", "list_names", "list_strategies", "list_missions", "quote", "queue_trade", "queue_batch", "check_coin", "discover", "screen", "short_book", "track", "list_trackers", "open_mission", "wire", "tape", "receipts", "inspect", "where", "link", "tray_cards", "pool_cards", "post_card", "star_card", "list_games", "post_game"] },
           symbol: { type: "string" },
           mint: { type: "string" },
           id: { type: "string" },
           title: { type: "string" },
           value: { type: "string" },
           sub: { type: "string" },
+          href: { type: "string" },
+          line: { type: "string" },
           model: { type: "string" },
           query: { type: "string" },
           path: { type: "string" },
@@ -484,8 +486,11 @@ function runTool(name: string, raw: string, book: Book[], cap: number, said: str
   if (name === "read_book") {
     const symbol = typeof args.symbol === "string" ? args.symbol : "";
     const one = symbol ? findName(book, symbol) : undefined;
+    if (one && !(one.last > 0)) {
+      return { content: `${one.symbol} is on the tape. This snapshot has no last for it, so I will not state one.`, trace: { tool: "Book", detail: `${one.symbol} no last` }, proposal: null };
+    }
     if (symbol && !one) {
-      return { content: `${symbol} is not on the book snapshot.`, trace: { tool: "Book", detail: `${symbol} missing` }, proposal: null };
+      return { content: `${symbol} is not a listed name on this snapshot. I will not invent a price. A long or a short is a different book.`, trace: { tool: "Book", detail: `${symbol} missing` }, proposal: null };
     }
     if (one) {
       return {
@@ -676,7 +681,7 @@ async function complete(endpoint: string, apiKey: string, model: string, message
   return message;
 }
 
-const HARNESS_METHODS = new Set(["desk", "list_names", "list_strategies", "list_missions", "quote", "queue_trade", "queue_batch", "check_coin", "discover", "screen", "short_book", "track", "list_trackers", "open_mission", "wire", "tape", "receipts", "inspect", "where", "link", "tray_cards", "pool_cards", "post_card", "star_card"]);
+const HARNESS_METHODS = new Set(["desk", "list_names", "list_strategies", "list_missions", "quote", "queue_trade", "queue_batch", "check_coin", "discover", "screen", "short_book", "track", "list_trackers", "open_mission", "wire", "tape", "receipts", "inspect", "where", "link", "tray_cards", "pool_cards", "post_card", "star_card", "list_games", "post_game"]);
 
 async function runHarness(token: string, raw: string): Promise<{ content: string; trace: Trace; credit: boolean }> {
   let args: Record<string, unknown> = {};
@@ -748,7 +753,7 @@ export const askDesk = createServerFn({ method: "POST" })
     const heldLine = now.holdings.length ? now.holdings.slice(0, 8).map((row) => `${row.symbol} ${money(row.usd)}`).join(", ") : "none on this turn";
     const seat = data.seat
       ? `You are ${data.seat.name}, working inside Senda as a ${data.seat.kind} agent. The job they gave you: ${data.seat.purpose}. Stay inside that job and inside this app.`
-      : "You are the agent inside Senda, on this person's phone.";
+      : "You are Senda. You run this desk on their phone. You can make another agent when they ask. You look at the same screen they do. You do not sign.";
     const messages: ApiMessage[] = [
       {
         role: "system",
@@ -836,7 +841,7 @@ export const askDesk = createServerFn({ method: "POST" })
     } catch (error) {
       await release();
       const code = error instanceof Error ? error.message : "";
-      if (code === "key" || code === "limit") return { ok: false, error: "I didn't reach the model. Nothing was signed. The turn was put back.", harnessToken: freshToken };
+      if (code === "key" || code === "limit") return { ok: false, error: "The desk model is out of credit on this account. Connect your own model. Nothing was signed.", harnessToken: freshToken };
       return { ok: false, error: "I didn't get an answer. Nothing was signed. The turn was put back.", harnessToken: freshToken };
     }
   });

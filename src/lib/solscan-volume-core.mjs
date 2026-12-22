@@ -41,6 +41,13 @@ function parseActivity(row,mint,start,end) {
  }
  return {t,sig:row.trans_id,priced:false,why:"unpriced-pair",kind:row.activity_type};
 }
+function keepFill(next, prev) {
+ if (!prev) return true;
+ if (next.priced && !prev.priced) return true;
+ if (!next.priced && prev.priced) return false;
+ if (next.kind === "ACTIVITY_AGG_TOKEN_SWAP" && prev.kind !== "ACTIVITY_AGG_TOKEN_SWAP") return true;
+ return false;
+}
 export function aggregateSolscanVolume({mint,events,start,end,tf="1H",complete=false,observedAt,observedThrough=end}){
  if(typeof mint!=="string"||!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)||mint===USDC_MINT)throw Error("Invalid volume mint.");
  const step=STEPS[tf];if(!step)throw Error("Invalid volume interval.");
@@ -52,8 +59,7 @@ export function aggregateSolscanVolume({mint,events,start,end,tf="1H",complete=f
   const parsed=parseActivity(event,mint,start,end);
   if(!parsed)continue;
   const existing=grouped.get(parsed.sig);
-  if(!existing||parsed.kind==="ACTIVITY_AGG_TOKEN_SWAP"&&existing.kind!=="ACTIVITY_AGG_TOKEN_SWAP" ||
-    (parsed.priced&&!existing.priced&&parsed.kind===existing.kind))grouped.set(parsed.sig,parsed);
+  if(keepFill(parsed, existing))grouped.set(parsed.sig, parsed);
  }
  const buckets=new Map();
  let priced=0,solSwaps=0,unpriced=0;

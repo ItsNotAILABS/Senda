@@ -16,22 +16,23 @@ const DESKS = new Set<DeskMode>([
   "hedge", "cover", "pre", "smart", "ostium", "hl", "phoenix", "pairs", "kalshi", "poly", "offers", "slabs", "private", "stack", "vow", "nft",
 ]);
 
-const MARKETS = new Set<BookId>(["PreStocks", "Spot", "Crypto", "Listed", "Stakes", "Metals", "FX", "Commodities", "Predict", "Kalshi", "Forecast", "Manifold", "Limitless", "Hyperliquid", "Okx", "Dydx", "JupPerps", "Pacifica", "Phoenix", "Watch"]);
+const MARKETS = new Set<BookId>(["PreStocks", "Spot", "Crypto", "Listed", "Stakes", "Stables", "Metals", "FX", "Commodities", "Predict", "Kalshi", "Forecast", "Manifold", "Limitless", "Hyperliquid", "Okx", "Dydx", "JupPerps", "Pacifica", "Phoenix", "Watch"]);
 
 export const Route = createFileRoute("/invest/")({
-  validateSearch: (raw: Record<string, unknown>): { desk?: DeskMode; lane?: "solana"; book?: "private"; market?: BookId; find?: string } => {
+  validateSearch: (raw: Record<string, unknown>): { desk?: DeskMode; lane?: "solana"; book?: "private"; tape?: "solana" | "kalshi"; market?: BookId; find?: string } => {
     const desk = typeof raw.desk === "string" && DESKS.has(raw.desk as DeskMode) ? (raw.desk as DeskMode) : undefined;
     const lane = raw.lane === "solana" ? "solana" : undefined;
     const book = raw.book === "private" ? "private" : undefined;
+    const tape = raw.tape === "kalshi" ? "kalshi" : raw.tape === "solana" ? "solana" : undefined;
     const market = typeof raw.market === "string" && MARKETS.has(raw.market as BookId) ? (raw.market as BookId) : undefined;
     const find = typeof raw.find === "string" ? raw.find.trim().slice(0, 64) : "";
-    return { ...(desk ? { desk } : {}), ...(lane ? { lane } : {}), ...(book ? { book } : {}), ...(market ? { market } : {}), ...(find ? { find } : {}) };
+    return { ...(desk ? { desk } : {}), ...(lane ? { lane } : {}), ...(book ? { book } : {}), ...(tape ? { tape } : {}), ...(market ? { market } : {}), ...(find ? { find } : {}) };
   },
   component: Page,
 });
 
 function Page() {
-  const { desk, lane, book, market, find } = Route.useSearch();
+  const { desk, lane, book, tape, market, find } = Route.useSearch();
   const pit = usePit(null);
   const wallet = useWallet();
   const owner = wallet.w.links.find((l) => l.kind === "phantom" || l.kind === "solana")?.address ?? "";
@@ -64,6 +65,7 @@ function Page() {
       start={desk || (find ? "tape" : undefined)}
       find={find}
       lane={lane}
+      tape={tape}
       focus={book}
       market={market}
       frozen={pit.frozen}

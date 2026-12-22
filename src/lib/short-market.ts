@@ -1,6 +1,7 @@
 import { DERIVS } from "@/lib/deriv-book";
 import { hlBook, hlCash, type HlMarket } from "@/lib/hl-book";
-import { hlAccount, hlFund, hlOpen, hlUnify } from "@/lib/hl-sign";
+import { hlAccount, hlOpen, hlUnify } from "@/lib/hl-sign";
+import { hlReady } from "@/lib/hl-ready";
 import { buildPerpIncrease, executePerpTx } from "@/lib/jup-venues";
 import { openBase } from "@/lib/open-base";
 import { openOstiumByName } from "@/lib/ostium-trade";
@@ -107,14 +108,14 @@ async function signHl(symbol: string, usd: number, leverage: number): Promise<{ 
   if (!hit || !(hit.mark > 0)) return null;
   const address = await hlAccount();
   const purse = await hlCash({ data: { user: address } });
-  if (hit.dex && purse.abstraction !== "unifiedAccount" && purse.abstraction !== "portfolioMargin") await hlUnify(address);
-  if (purse.perp + 0.01 < usd) {
-    const need = Math.ceil((usd - purse.perp) * 100) / 100;
-    if (purse.spot + 0.01 < need) {
-      throw new Error(`The perp account has $${purse.perp.toFixed(2)}. Spot USDC on Hyperliquid is $${purse.spot.toFixed(2)}. This short needs $${usd.toFixed(2)} there.`);
-    }
-    await hlFund(need);
+  const gate = hlReady(purse.perp, purse.spot, usd);
+  if (gate === "empty") {
+    throw new Error(`The trading account has $${purse.perp.toFixed(2)}. Spot USDC on Hyperliquid is $${purse.spot.toFixed(2)}. This short needs $${usd.toFixed(2)} there. Move it from Portfolio. Nothing was signed.`);
   }
+  if (gate === "move") {
+    throw new Error(`Spot on the Ethereum account can cover $${usd.toFixed(2)}, but the trading account has $${purse.perp.toFixed(2)}. Move it from Portfolio. Nothing was signed.`);
+  }
+  if (hit.dex && purse.abstraction !== "unifiedAccount" && purse.abstraction !== "portfolioMargin") await hlUnify(address);
   const lev = Math.min(Math.max(1, Math.round(leverage)), hit.maxLeverage);
   const done = await hlOpen({ asset: hit.asset, side: "short", margin: usd, leverage: lev, mark: hit.mark, szDecimals: hit.szDecimals });
   return { id: done.oid, where: "Hyperliquid" };

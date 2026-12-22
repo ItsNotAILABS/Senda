@@ -41,8 +41,8 @@ function Page() {
           <WalletChat owner={owner} />
         ) : (
           <>
-            <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Chat</p>
-            <h1 className="mt-1 text-3xl tracking-tight">Message a wallet</h1>
+            <p className="text-[11px] tracking-[0.16em] text-white/40 uppercase">Lockmail</p>
+            <h1 className="mt-1 text-3xl tracking-tight">A message to a wallet</h1>
             <button type="button" disabled={busy} onClick={() => void connect()} className="mt-4 h-12 rounded-full bg-white px-5 text-sm font-semibold text-black">
               {busy ? "Waiting" : "Connect the wallet that talks"}
             </button>

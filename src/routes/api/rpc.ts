@@ -20,6 +20,10 @@ const CHAIN = [
   "sendTransaction",
   "getTokenSupply",
   "getTokenLargestAccounts",
+  "getEpochInfo",
+  "getSupply",
+  "getBlock",
+  "getProgramAccounts",
 ] as const;
 
 const CHAIN_SET = new Set<string>(CHAIN);

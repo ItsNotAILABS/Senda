@@ -20,6 +20,23 @@ function headerMap(headers: RequestInit["headers"]): Record<string, string> | un
   return headers;
 }
 
+async function phoneHost(url: string, ttlMs: number): Promise<{ ok: boolean; status: number; body: unknown } | null> {
+  try {
+    const res = await fetch("/api/read", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url, ttl: ttlMs }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { ok?: boolean; status?: number; body?: unknown };
+    if (typeof body.status !== "number") return null;
+    return { ok: body.ok === true, status: body.status, body: body.body ?? null };
+  } catch {
+    return null;
+  }
+}
+
 export async function cachedJson(
   url: string,
   ttlMs: number,
@@ -48,6 +65,14 @@ async function readJson(
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
   if ((init?.method || "GET") === "GET" && typeof window === "undefined") {
     const via = await hostJson(url, ttlMs, headerMap(init?.headers));
+    if (via && (via.ok || via.status === 429)) {
+      if (via.ok) mem.set(key, { at: Date.now(), status: via.status, body: via.body });
+      else if (hit) return { ok: hit.status < 400, status: hit.status, body: hit.body };
+      return via;
+    }
+  }
+  if ((init?.method || "GET") === "GET" && typeof window !== "undefined") {
+    const via = await phoneHost(url, ttlMs);
     if (via && (via.ok || via.status === 429)) {
       if (via.ok) mem.set(key, { at: Date.now(), status: via.status, body: via.body });
       else if (hit) return { ok: hit.status < 400, status: hit.status, body: hit.body };

@@ -78,7 +78,7 @@ const PRIMARY = [
   { to: "/agents", label: "AI Agent", icon: Bot },
   { to: "/payments", label: "Send", icon: Wallet },
   { to: "/world", label: "World", icon: Globe },
-  { to: "/chat", label: "Chat", icon: MessageCircle },
+  { to: "/chat", label: "Lockmail", icon: MessageCircle },
   { to: "/wallets", label: "Wallets", icon: Boxes },
   { to: "/vault", label: "Vault", icon: Lock },
 ] as const;
@@ -92,11 +92,12 @@ const BOOKS = [
   { to: "/invest" as const, label: "Predict", search: { desk: "kalshi" } },
   { to: "/invest" as const, label: "Polymarket", search: { desk: "spot", market: "Predict" } },
   { to: "/invest" as const, label: "Perps", search: { desk: "perps" } },
+  { to: "/invest" as const, label: "Stables", search: { desk: "spot", market: "Stables" } },
+  { to: "/invest" as const, label: "FX", search: { desk: "spot", market: "FX" } },
   { to: "/invest" as const, label: "FX & metals", search: { desk: "spot", market: "Metals" } },
   { to: "/invest" as const, label: "Commodities", search: { desk: "spot", market: "Commodities" } },
   { to: "/invest" as const, label: "Options", search: { desk: "options" } },
   { to: "/invest" as const, label: "Private", search: { desk: "private" } },
-  { to: "/invest" as const, label: "Slabs", search: { desk: "slabs" } },
   { to: "/invest" as const, label: "Baskets", search: { desk: "baskets" } },
   { to: "/invest" as const, label: "Futures", search: { desk: "futures" } },
   { to: "/invest" as const, label: "PreStocks", search: { desk: "spot", market: "PreStocks" } },
@@ -128,7 +129,7 @@ const MORE = [
   { to: "/esim", label: "eSIM", icon: Smartphone },
 ] as const;
 
-const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/bridge" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/devnet" | "/zcash" | "/pre" | "/vault" | "/vault/loans" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim"; search?: Record<string, string | number> }[] = [
+const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" | "/wire" | "/wallet" | "/wallets/activity" | "/payments" | "/payments/shop" | "/payments/mexico" | "/payments/house" | "/payments/rails" | "/private" | "/tickets" | "/pay" | "/bridge" | "/shield" | "/solana/edges" | "/solana/things" | "/solana/launch" | "/agents" | "/agents/meter" | "/agents/grants" | "/devnet" | "/zcash" | "/pre" | "/vault" | "/vault/loans" | "/social" | "/work" | "/cards" | "/global" | "/world" | "/passport" | "/equities/liquidity" | "/equities/bullish" | "/ideas" | "/esim" | "/collect" | "/predict"; search?: Record<string, string | number> }[] = [
   { label: "Bearer", where: "Cash", keys: "bearer private sendaprivate tickets cash notes claim voucher code sol", to: "/private" },
   { label: "Pay", where: "Cash", keys: "pay handle email venmo cash app revolut zelle claim link loofta", to: "/pay" },
   { label: "Radar", where: "Trade", keys: "radar screener analytics gainers losers wallet charts", to: "/invest", search: { desk: "wrap" } },
@@ -166,12 +167,12 @@ const SEARCH: { label: string; where: string; keys: string; to: "/" | "/invest" 
   { label: "Grants", where: "Agents", keys: "grant permission scope cap phantom memo agent send trade", to: "/agents/grants" },
   { label: "Activity", where: "Wallet", keys: "activity receipts pending sends recipients recovery balances", to: "/wallets/activity" },
   { label: "Cash rails", where: "Pay", keys: "western union usdpt moneygram cash rails breakpoint zelle solana", to: "/payments/rails" },
-  { label: "Predict", where: "Trade", keys: "kalshi predict", to: "/invest", search: { desk: "kalshi" } },
+  { label: "Predict", where: "Predictions", keys: "kalshi predict predictions", to: "/predict" },
   { label: "Polymarket", where: "Trade", keys: "polymarket predict poly", to: "/invest", search: { desk: "poly" } },
   { label: "eSIM", where: "Line", keys: "esim esim travel data sim cellular roaming mexico japan", to: "/esim" },
   { label: "Liquidity", where: "Trade", keys: "liquidity issuer jupiter ultra", to: "/equities/liquidity" },
   { label: "Bullish", where: "Trade", keys: "bullish blsh lend issuer", to: "/equities/bullish" },
-  { label: "Slabs", where: "Trade", keys: "cards slabs packs collector crypt pokemon psa", to: "/invest", search: { desk: "slabs" } },
+  { label: "Slabs", where: "Collectibles", keys: "cards slabs packs collector crypt pokemon psa collectibles", to: "/collect" },
   { label: "Baskets", where: "Trade", keys: "basket baskets recipe stake yield universes", to: "/invest", search: { desk: "baskets" } },
   { label: "Vault", where: "Vault", keys: "portfolio vault balances kamino yield", to: "/vault" },
 ];
@@ -197,6 +198,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [booksOpen, setBooksOpen] = useState(false);
   const [tradeBooks, setTradeBooks] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreAt = useRef(0);
   const [walletsOpen, setWalletsOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const here = useRouterState({ select: (s) => s.location.search as { desk?: string; market?: string } });
@@ -634,7 +636,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         </div>
         <div className="relative min-h-0 flex-1">
-          <div className={cn("absolute inset-0 overflow-y-auto", pathname.startsWith("/agents") ? "" : "pb-[calc(9.25rem+env(safe-area-inset-bottom))] lg:pb-0")}>
+          <div className={cn("absolute inset-0", pathname.startsWith("/agents") ? "overflow-hidden" : "overflow-y-auto pb-[calc(9.25rem+env(safe-area-inset-bottom))] lg:pb-0")}>
             {children}
           </div>
         </div>
@@ -642,8 +644,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {moreOpen && typeof document !== "undefined"
         ? createPortal(
             <div className="fixed inset-0 z-[200] lg:hidden">
-              <button type="button" aria-label="Close" className="absolute inset-x-0 top-0 bg-black/50 bottom-[calc(11rem+env(safe-area-inset-bottom))]" onClick={() => setMoreOpen(false)} />
-              <div className="glass-sheet absolute inset-x-3 z-10 max-h-[68vh] overflow-y-auto rounded-[28px] p-2 bottom-[calc(9.6rem+env(safe-area-inset-bottom))]">
+              <button type="button" aria-label="Close" className="absolute inset-x-0 top-0 bg-black/50 bottom-[calc(8.5rem+env(safe-area-inset-bottom))]" onClick={() => { if (Date.now() - moreAt.current < 450) return; setMoreOpen(false); }} />
+              <div className="glass-sheet absolute inset-x-3 z-10 max-h-[70vh] overflow-y-auto rounded-[28px] p-2 bottom-[calc(8.2rem+env(safe-area-inset-bottom))]">
             <p className="px-3 pt-2 pb-1 text-[10px] tracking-[0.14em] text-subtle uppercase">Move</p>
             {PRIMARY.filter((t) => !["/", "/invest", "/agents", "/vault", "/wire"].includes(t.to)).map((t) => (
               <NavLink key={t.to} to={t.to} label={t.label} icon={t.icon} on={tabOn(pathname, t.to)} close={() => setMoreOpen(false)} />
@@ -655,6 +657,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link to="/more" hash="deposit" onClick={() => setMoreOpen(false)} className="flex h-11 items-center rounded-xl px-3 text-sm font-semibold">
               More ways to pay
             </Link>
+            <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Play</p>
+            <NavLink to="/social" label="Games" icon={Gamepad2} on={tabOn(pathname, "/social")} close={() => setMoreOpen(false)} />
+            <NavLink to="/predict" label="Predictions" icon={LineChart} on={tabOn(pathname, "/predict")} close={() => setMoreOpen(false)} />
+            <NavLink to="/collect" label="Collectibles" icon={Hexagon} on={tabOn(pathname, "/collect")} close={() => setMoreOpen(false)} />
             <p className="px-3 pt-3 pb-1 text-[10px] tracking-[0.14em] text-white/35 uppercase">Markets</p>
             <button type="button" onClick={() => setTradeBooks((open) => !open)} className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-semibold">
               Trading books
@@ -686,7 +692,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => setWalletsOpen(true)}
-          className="gloss-yellow flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full px-3"
+          className="gloss-yellow flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full px-3"
         >
           <WalletMark id={walletSeat.id} size={26} />
           <span className="min-w-0">
@@ -704,14 +710,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               })
               .catch((e) => toast.error(e instanceof Error ? e.message : "MetaMask did not connect."));
           }}
-          className="glass flex size-12 shrink-0 flex-col items-center justify-center rounded-full text-[10px] font-semibold"
+          className="glass flex size-10 shrink-0 flex-col items-center justify-center rounded-full text-[10px] font-semibold"
         >
           <WalletMark id="metamask" size={20} />
           {maskLink ? maskLink.address.slice(0, 4) : "Mask"}
         </button>
         <ReclaimButton />
       </div>
-      <nav className="grid h-14 grid-cols-6 px-1">
+      <nav className="grid h-11 grid-cols-6 px-1">
         <NavLink to="/" label="Home" icon={LayoutGrid} on={tabOn(pathname, "/")} dock />
         <NavLink to="/private" label="Bearer" icon={KeyRound} on={tabOn(pathname, "/private")} dock />
         <NavLink to="/invest" label="Trade" icon={LineChart} on={tabOn(pathname, "/invest")} dock />
@@ -719,8 +725,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <NavLink to="/agents" label="Agents" icon={Bot} on={tabOn(pathname, "/agents")} dock />
         <button
           type="button"
-          onClick={() => setMoreOpen((v) => !v)}
-          className={cn("flex h-14 w-full flex-col items-center justify-center gap-0.5 text-[10px]", moreOpen || tabOn(pathname, "/more") ? "font-medium text-white" : "text-white/55")}
+          onClick={() => { moreAt.current = Date.now(); setMoreOpen((v) => !v); }}
+          className={cn("flex h-11 w-full flex-col items-center justify-center gap-0.5 text-[10px]", moreOpen || tabOn(pathname, "/more") ? "font-medium text-white" : "text-white/55")}
         >
           <Menu className={cn("size-4", moreOpen || tabOn(pathname, "/more") ? "text-accent" : "")} strokeWidth={1.75} />
           More
@@ -786,7 +792,7 @@ function NavLink({
   close,
   search,
 }: {
-  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/payments/exchange" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/devnet" | "/zcash" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/changelog" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim" | "/pay" | "/bridge" | "/ledger" | "/finance" | "/tickets" | "/shield" | "/pro" | "/feedback" | "/notes";
+  to: "/" | "/pre" | "/xstocks" | "/contracts" | "/invest" | "/wallet" | "/wallets" | "/vault" | "/social" | "/agents" | "/work" | "/payments" | "/payments/exchange" | "/cards" | "/make" | "/cover" | "/orders" | "/launch" | "/devnet" | "/zcash" | "/solana" | "/swap" | "/market" | "/radar" | "/wire" | "/news" | "/books" | "/docs" | "/changelog" | "/passport" | "/more" | "/private" | "/revolut" | "/phantom" | "/metamask" | "/backpack" | "/chat" | "/esim" | "/pay" | "/bridge" | "/ledger" | "/finance" | "/tickets" | "/shield" | "/pro" | "/feedback" | "/notes" | "/collect" | "/predict";
   label: string;
   icon: typeof LayoutGrid;
   on: boolean;
@@ -805,7 +811,7 @@ function NavLink({
       onClick={close}
       className={cn(
         "flex items-center rounded-xl text-sm leading-none",
-        dock ? "h-14 w-full flex-col justify-center gap-0.5 text-[10px]" : "min-h-11 gap-3 rounded-xl px-3",
+        dock ? "h-11 w-full flex-col justify-center gap-0.5 text-[10px]" : "min-h-11 gap-3 rounded-xl px-3",
         vault ? "font-semibold text-[#e6c15a]" : on && dock ? "font-medium text-white" : on ? "bg-white/10 font-medium text-white" : dock ? "text-white/55" : "text-white/75",
       )}
     >

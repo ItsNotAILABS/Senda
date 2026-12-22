@@ -37,7 +37,7 @@ function seatPhone() {
 
 function doorOpen() {
   try {
-    return sessionStorage.getItem("senda.gate.v2") === "1";
+    return sessionStorage.getItem("senda.gate.v3") === "1";
   } catch {
     return false;
   }
@@ -70,7 +70,7 @@ export function Onboard() {
   function lookAround() {
     try {
       sessionStorage.setItem("senda.door", "guest");
-      sessionStorage.setItem("senda.gate.v2", "1");
+      sessionStorage.setItem("senda.gate.v3", "1");
     } catch {
       /* the desk still opens for this visit */
     }
@@ -87,7 +87,7 @@ export function Onboard() {
     seatPhone();
     try {
       sessionStorage.setItem("senda.door", "phone");
-      sessionStorage.setItem("senda.gate.v2", "1");
+      sessionStorage.setItem("senda.gate.v3", "1");
     } catch {
       /* the visit still opened */
     }
@@ -162,7 +162,7 @@ export function Onboard() {
       if (linked.chain === "solana") void unlockSeal(linked.address).catch(() => undefined);
       try {
         sessionStorage.setItem("senda.door", "wallet");
-        sessionStorage.setItem("senda.gate.v2", "1");
+        sessionStorage.setItem("senda.gate.v3", "1");
       } catch {
         /* the visit still opened */
       }

@@ -2,9 +2,20 @@
 
 import { installSendBuffer } from "@/lib/buffer-polyfill";
 import { AddressLookupTableAccount, PublicKey, VersionedTransaction } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 
 const SOL = "So11111111111111111111111111111111111111112";
+
+function ownedAccounts(mint: string, owner: string): string[] {
+  const mintKey = new PublicKey(mint);
+  const ownerKey = new PublicKey(owner);
+  const rows = [
+    getAssociatedTokenAddressSync(mintKey, ownerKey, true, TOKEN_PROGRAM_ID).toBase58(),
+    getAssociatedTokenAddressSync(mintKey, ownerKey, true, TOKEN_2022_PROGRAM_ID).toBase58(),
+  ];
+  if (mint === SOL) rows.push(owner);
+  return rows;
+}
 
 installSendBuffer();
 
@@ -108,9 +119,7 @@ export async function bindDflowTx(
   }
   const sourceMint = input.inputMint === SOL ? SOL : input.inputMint;
   const destMint = input.outputMint === SOL ? SOL : input.outputMint;
-  const source = getAssociatedTokenAddressSync(new PublicKey(sourceMint), new PublicKey(input.owner), true).toBase58();
-  const dest = getAssociatedTokenAddressSync(new PublicKey(destMint), new PublicKey(input.owner), true).toBase58();
-  if (!keys.has(source)) throw new Error("The source account is not this wallet. The wallet was not asked to sign.");
-  if (!keys.has(dest)) throw new Error("The output account is not this wallet. The wallet was not asked to sign.");
+  if (!ownedAccounts(sourceMint, input.owner).some((key) => keys.has(key))) throw new Error("The source account is not this wallet. The wallet was not asked to sign.");
+  if (!ownedAccounts(destMint, input.owner).some((key) => keys.has(key))) throw new Error("The output account is not this wallet. The wallet was not asked to sign.");
   return tx;
 }

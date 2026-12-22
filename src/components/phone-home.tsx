@@ -567,7 +567,7 @@ export function PhoneHome({
         />
       ) : null}
 
-      <Link to="/invest" search={{ desk: "slabs" }} className="glass mt-6 flex min-h-14 items-center justify-between rounded-2xl px-4">
+      <Link to="/collect" className="glass mt-6 flex min-h-14 items-center justify-between rounded-2xl px-4">
         <span>
           <span className="block text-sm font-semibold">Graded cards</span>
           <span className="block text-xs text-white/45">Collector Crypt slabs and packs · USDC</span>

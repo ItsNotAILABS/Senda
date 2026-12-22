@@ -15,6 +15,8 @@ export type ChainRow = {
   route?: string;
   owner?: string;
   to?: string;
+  qty?: number;
+  px?: number;
   /** The chain included the signature and then rejected it. */
   err?: boolean;
 };

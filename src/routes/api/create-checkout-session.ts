@@ -58,13 +58,13 @@ export const Route = createFileRoute("/api/create-checkout-session")({
                   currency: "usd",
                   unit_amount: cents,
                   product_data: {
-                    name: desk === "model" ? "Grok credit" : name,
+                    name: desk === "model" ? "Desk model credit" : name,
                     description: desk === "model" ? "A card payment to Senda. It is not a USDC transfer." : "Stripe charges the card. This payment does not send USDC.",
                   },
                 },
               },
             ],
-            metadata: { desk, wallet, name: desk === "model" ? "Grok credit" : name },
+            metadata: { desk, wallet, name: desk === "model" ? "Desk model credit" : name },
           });
           if (!session.client_secret || !session.id) {
             return Response.json({ error: "Stripe did not return a form secret." }, { status: 502 });

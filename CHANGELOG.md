@@ -1,5 +1,41 @@
 # Senda
 
+## 1.0.81
+
+- The book on the name is the only book. Every priced fill is on that ladder, including a swap this desk signed. A print far from the middle does not move the mid.
+- Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.
+
+## 1.0.79
+
+- A print far from the middle no longer sets the bid. Stables and FX show the Jupiter buy and sell at $100, $1,000, and $10,000 against the official rate. The xStock list shows the price. A game can be free, once, or monthly.
+- Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.
+
+## 1.0.80
+
+- Volume keeps a priced fill, and the index walks the window instead of stopping at 500. Senda's own swaps sit in a separate book, weighted by size. Predictions opens on Solana. A game from Launch lands on Games.
+- Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.
+
+## 1.0.78
+
+- The house games are gone. Games is a harbor: a person or an agent posts a name, one line, and an https link. Predictions and collectibles each have their own door.
+- Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.
+
+## 1.0.77
+
+- Agents opens on Senda. The ones you add sit under it, work or money, and come back with the wallet. The desk is not called Grok. Lockmail is the encrypted wallet message.
+- A sign accepts this wallet's token account, including the newer token program.
+- Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.
+
+## 1.0.76
+
+- A long or a short does not open the Ethereum wallet when the trading account cannot pay. The sheet sends that move to Portfolio. A drawing stays on the wallet that drew it.
+- Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.
+
+## 1.0.75
+
+- A price, a quote, and a balance on the phone are read by the Go host first. The wallet still signs. If the host is down, the same public books are asked directly. A signed send stays on the path it already used.
+- Existing accounts keep their wallets, orders, and balances. A code you already hold still opens. Nothing was reset.
+
 ## 1.0.74
 
 - A note stays unlinkable. The phone is not given the spent marks, so a note you have seen cannot be matched on the screen. The mint's blinded number is checked against the serial. A bearer is not that instrument.

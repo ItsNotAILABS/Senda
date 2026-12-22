@@ -127,10 +127,10 @@ export function SpaceDesk() {
 
   return (
     <section className="rounded-[22px] border border-white/10 bg-[#10131c] p-5">
-      <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">Space</p>
-      <h2 className="mt-1 font-display text-3xl leading-none tracking-tight">The door is a pubkey.</h2>
+      <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">Private message</p>
+      <h2 className="mt-1 font-display text-3xl leading-none tracking-tight">Only these two wallets can read it.</h2>
       <p className="mt-2 max-w-2xl text-sm text-muted">
-        Two wallets. A note only they can open. USDC goes to their address, and the wallet signs. The mint stays in the sender’s account until that signature. This page cannot read the note.
+        Write the note here. It is sealed on this phone. Senda cannot open it. USDC, if you send any, goes to their wallet when you sign.
       </p>
 
       <div className="mt-4 grid gap-2 lg:grid-cols-2">

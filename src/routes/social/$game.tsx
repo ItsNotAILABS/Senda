@@ -6,6 +6,5 @@ export const Route = createFileRoute("/social/$game")({
 });
 
 function Page() {
-  const { game } = Route.useParams();
-  return <PlayGame game={game} />;
+  return <PlayGame />;
 }

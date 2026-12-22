@@ -146,6 +146,8 @@ async function settle(row: Omit<TradeFill, "at"> & { owner?: string }) {
     route: row.route,
     owner: row.owner,
     to: row.to,
+    qty: row.qty,
+    px: row.executed,
   };
   let last = "The chain has not confirmed it. Do not send it again.";
   for (let i = 0; i < 4; i += 1) {

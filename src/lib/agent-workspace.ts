@@ -1,6 +1,7 @@
 /** A worker the user made. Every capability below has a real local implementation. */
 
 import type { AgentBoard } from "@/lib/agent-desk";
+import { claimBlob, deskOwner, writeBlob } from "@/lib/desk-bind";
 
 const KEY = "senda.workspace.v2";
 
@@ -87,9 +88,9 @@ function cofferOf(value: unknown): Worker["coffer"] {
 function load(): Worker[] {
   if (typeof window === "undefined") return [];
   try {
-    const current = window.localStorage.getItem(KEY);
-    const legacy = window.localStorage.getItem("senda.workspace.v1");
-    const rows = JSON.parse(current || legacy || "[]") as (Partial<Worker> & Pick<Worker, "id" | "name" | "purpose">)[];
+    const owned = claimBlob(KEY);
+    const raw = owned ?? (deskOwner() ? null : window.localStorage.getItem(KEY) || window.localStorage.getItem("senda.workspace.v1"));
+    const rows = JSON.parse(raw || "[]") as (Partial<Worker> & Pick<Worker, "id" | "name" | "purpose">)[];
     return Array.isArray(rows) ? rows.map(normalize) : [];
   } catch {
     return [];
@@ -98,7 +99,9 @@ function load(): Worker[] {
 
 function save(rows: Worker[]) {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(rows.slice(0, 40)));
+    const text = JSON.stringify(rows.slice(0, 40));
+    if (deskOwner()) writeBlob(KEY, text);
+    else window.localStorage.setItem(KEY, text);
   } catch {
     /* local storage quota */
   }

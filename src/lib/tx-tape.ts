@@ -137,22 +137,38 @@ function ladder(rows: ChainPrint[], side: "buy" | "sell"): BookRow[] {
   }
   const ordered = [...bags.entries()].sort((a, b) => (side === "buy" ? b[0] - a[0] : a[0] - b[0]));
   let total = 0;
-  return ordered.slice(0, 14).map(([price, row]) => {
+  return ordered.map(([price, row]) => {
     total += row.size;
     return { price, size: row.size, usd: row.usd, total };
   });
 }
 
+function keptPrints(prints: ChainPrint[]): ChainPrint[] {
+  const priced = prints.filter((row) => row.price > 0 && row.usd >= 5);
+  const pool = priced.length >= 3 ? priced : prints.filter((row) => row.price > 0);
+  if (pool.length < 3) return pool;
+  const sorted = pool.map((row) => row.price).sort((a, b) => a - b);
+  const mid = sorted[Math.floor(sorted.length / 2)];
+  if (!(mid > 0)) return pool;
+  const band = mid > 0.2 && mid < 5 ? 0.015 : 0.12;
+  const next = pool.filter((row) => Math.abs(row.price - mid) / mid <= band);
+  return next.length ? next : pool;
+}
+
 function shape(mint: string, slot: { prints: ChainPrint[]; pool: string; dex: string }): PrintBook {
   const prints = slot.prints;
-  const bids = ladder(prints, "buy");
-  const asks = ladder(prints, "sell");
-  const bestBid = bids[0]?.price || 0;
-  const bestAsk = asks[0]?.price || 0;
+  const priced = prints.filter((row) => row.price > 0 && row.usd > 0);
+  const bids = ladder(priced, "buy");
+  const asks = ladder(priced, "sell");
+  const inside = keptPrints(prints);
+  const quoteBids = ladder(inside, "buy");
+  const quoteAsks = ladder(inside, "sell");
+  const bestBid = quoteBids[0]?.price || 0;
+  const bestAsk = quoteAsks[0]?.price || 0;
   const newest = prints.reduce((n, row) => (row.time && row.time > n ? row.time : n), 0);
   const draft = {
-    bids,
-    asks,
+    bids: quoteBids,
+    asks: quoteAsks,
     lastPrice: prints.find((row) => row.price > 0)?.price || 0,
     spread: bestBid > 0 && bestAsk > bestBid ? bestAsk - bestBid : 0,
     prints,
@@ -162,14 +178,14 @@ function shape(mint: string, slot: { prints: ChainPrint[]; pool: string; dex: st
     pool: slot.pool,
     dex: slot.dex,
     prints: prints.slice(0, 12),
-    usd: prints.reduce((s, row) => s + row.usd, 0),
+    usd: priced.reduce((s, row) => s + row.usd, 0),
     bids,
     asks,
     lastPrice: draft.lastPrice,
     spread: draft.spread,
     ageSec: newest ? Math.max(0, Math.round(Date.now() / 1000 - newest)) : null,
     call: judgeBook(draft),
-    note: prints.length ? `${slot.dex} · ${prints.length} fills` : "Waiting on the next swap.",
+    note: priced.length ? `${slot.dex || "Senda"} · ${priced.length} fills. The dollars are the size. A print far from the middle does not move the mid.` : "Waiting on the next swap.",
   };
 }
 
@@ -254,6 +270,17 @@ export async function readBook(mint: string): Promise<PrintBook> {
     } finally {
       slot.at = Date.now();
       slot.busy = false;
+    }
+    try {
+      const { deskPrints } = await import("@/lib/chain-book-fns");
+      const own = await deskPrints(mint);
+      if (own.length) {
+        const seen = new Set(slot.prints.map((row) => row.signature));
+        const extra = own.filter((row) => !seen.has(row.signature));
+        if (extra.length) slot.prints = [...extra, ...slot.prints];
+      }
+    } catch {
+      /* the pool book still stands */
     }
     if (!slot.prints.length) {
       const book = empty(mint, "No decoded swaps on this pool yet.");

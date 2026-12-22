@@ -195,7 +195,7 @@ function PredBook({ marketId }: { marketId: string }) {
   );
 }
 
-export function KalshiTape() {
+export function KalshiTape({ start = "cash" }: { start?: "cash" | "kalshi" }) {
   const [q, setQ] = useState("");
   const [booted, setBooted] = useState(false);
   const [cat, setCat] = useState("");
@@ -211,7 +211,7 @@ export function KalshiTape() {
   const [pick, setPick] = useState<{ row: KalshiRow; side: "yes" | "no" } | null>(null);
   const [usd, setUsd] = useState(10);
   const [busy, setBusy] = useState(false);
-  const [book, setBook] = useState<"cash" | "kalshi">("cash");
+  const [book, setBook] = useState<"cash" | "kalshi">(start);
   const [sort, setSort] = useState<"hot" | "soon" | "chance">("hot");
   const [pageSize, setPageSize] = useState(60);
   const [tick, setTick] = useState(0);

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { Plus, ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 import { askDesk, deskRead, type DeskAct, type DeskStrategy } from "@/lib/agent-talk";
+import { withMajors } from "@/lib/agent-pages";
 import { askLocal } from "@/lib/local-model";
 import { askOwn } from "@/lib/own-model";
 import { modelLabel, readModel, type ModelLane } from "@/lib/model-lane";
@@ -220,6 +222,8 @@ export function AgentChat({
   onSign,
   onTools,
   onMake,
+  onInbox,
+  startAgent = "desk",
 }: {
   names: HouseListing[];
   workers: Worker[];
@@ -230,6 +234,8 @@ export function AgentChat({
   onSign: (row: Proposal) => void;
   onTools: () => void;
   onMake: (name: string, purpose: string) => string;
+  onInbox: () => void;
+  startAgent?: string;
 }) {
   const wallet = useWallet();
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -245,8 +251,10 @@ export function AgentChat({
   const [sizes, setSizes] = useState<Record<string, string>>({});
   const [shot, setShot] = useState<string | null>(null);
   const [mode, setMode] = useState<"desk" | "research">("desk");
-  const [withAgent, setWithAgent] = useState("desk");
+  const [withAgent, setWithAgent] = useState(startAgent);
   const [seat, setSeat] = useState<"send" | "build">("send");
+  const [lift, setLift] = useState(0);
+  const [plus, setPlus] = useState(false);
   const [auto, setAuto] = useState(false);
   const [bag, setBag] = useState<PayBag[]>([]);
   const end = useRef<HTMLDivElement>(null);
@@ -261,7 +269,7 @@ export function AgentChat({
   ownerRef.current = owner;
 
   useEffect(() => {
-    const book = loadThreads();
+    const book = loadThreads(startAgent, owner);
     setThreads(book);
     setOpenId(book[0]?.id || "main");
     setMsgs(book[0]?.msgs || []);
@@ -503,7 +511,7 @@ export function AgentChat({
     };
     try {
       const picked = readModel();
-      const book = names.filter((row) => row.symbol && row.last > 0).slice(0, 24).map((row) => ({
+      const book = withMajors(names).slice(0, 24).map((row) => ({
         symbol: row.symbol,
         last: row.last,
         premium: row.premium ?? null,
@@ -604,28 +612,53 @@ export function AgentChat({
     }
   }
 
-  const bench: Array<[string, StudioDesk, string]> = [
-    ["Scout", "floor", "Reads the book"],
-    ["Trader", "trade", "Builds the order. You sign"],
-    ["Risk", "harness", "Holds the cap"],
-    ["Sentinel", "play", "Watches the sentence"],
-    ["Chain", "chain", "Reads mainnet. Does not sign"],
+  const bench: Array<[string, string, string]> = [
+    ["Scout", "Reads the book", "Brief me on the book. What is cheap versus the mark, and what is rich. Do not sign."],
+    ["Trader", "Builds the order. You sign", "Write one money proposal inside the cap. Size it. Do not sign."],
+    ["Risk", "Holds the cap", "Review what is open and name the risk. Do not move anything."],
+    ["Sentinel", "Watches the sentence", "Summarize what is queued and what still needs my signature."],
   ];
+  const start: Array<[string, string]> = [
+    ["Scout the field", bench[0][2]],
+    ["Build a proposal", bench[1][2]],
+    ["Review the risk", bench[2][2]],
+    ["Session receipt", bench[3][2]],
+  ];
+  const priced = names.filter((row) => row.venue === "prestocks" && row.last > 0 && row.mark > 0);
+  const cheap = [...priced].sort((a, b) => (a.premium ?? 0) - (b.premium ?? 0)).slice(0, 3);
+  const rich = [...priced].sort((a, b) => (b.premium ?? 0) - (a.premium ?? 0)).slice(0, 3);
+
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const fit = () => {
+      const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+      setLift(Math.max(0, covered - 148));
+    };
+    fit();
+    view.addEventListener("resize", fit);
+    view.addEventListener("scroll", fit);
+    return () => {
+      view.removeEventListener("resize", fit);
+      view.removeEventListener("scroll", fit);
+    };
+  }, []);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#070a08] text-white lg:flex-row">
-      <aside className={`${rail ? "absolute inset-y-0 left-0 z-30 flex" : "hidden"} w-[min(82%,280px)] flex-col border-r border-white/10 bg-[#090b09] shadow-2xl lg:static lg:flex lg:w-60 lg:shrink-0 lg:shadow-none`}>
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-black text-white lg:flex-row" style={{ paddingBottom: lift }}>
+      <aside className={`${rail ? "fixed inset-x-0 top-0 z-[60] flex" : "hidden"} bottom-[calc(8.5rem+env(safe-area-inset-bottom))] w-full flex-col bg-black lg:static lg:bottom-auto lg:flex lg:w-60 lg:shrink-0 lg:border-r lg:border-white/10`}>
         <div className="flex items-center justify-between px-3 pt-3">
-          <p className="text-[13px] font-semibold">Agents</p>
+          <p className="text-[17px] font-semibold">Chats</p>
           <div className="flex gap-1">
+            <button type="button" onClick={() => setRail(false)} className="h-8 rounded-full px-3 text-[12px] font-semibold text-[#0A84FF] lg:hidden">Done</button>
             <button
               type="button"
               onClick={() => {
                 const have = workers.some((row) => row.name === "Senda");
                 const n = workers.filter((row) => row.name === "Senda" || row.name.startsWith("Senda ")).length;
                 const name = have ? `Senda ${n + 1}` : "Senda";
-                onMake(name, "The desk agent. It reads the book and queues a trade. You sign.");
-                toast.success(`${name} is on this desk. It cannot sign.`);
+                const made = onMake(name, "The desk agent. It reads the book and queues a trade. You sign.");
+                if (made) toast.success(`${made} is on this desk. It cannot sign.`);
               }}
               className="h-8 rounded-full bg-white/10 px-3 text-[12px] font-semibold"
             >
@@ -655,20 +688,20 @@ export function AgentChat({
           ))}
         </ul>
       </aside>
-      {rail ? <button type="button" aria-label="Close chats" className="absolute inset-0 z-20 bg-black/50 lg:hidden" onClick={() => setRail(false)} /> : null}
+      {rail ? <button type="button" aria-label="Close chats" className="fixed inset-0 z-[55] bg-black/50 lg:hidden" onClick={() => setRail(false)} /> : null}
       {crew ? (
         <>
-          <button type="button" aria-label="Close crew" className="absolute inset-0 z-20 bg-black/50" onClick={() => setCrew(false)} />
-          <aside className="absolute inset-y-0 right-0 z-30 flex w-[min(86%,300px)] flex-col border-l border-white/10 bg-[#090b09] shadow-2xl">
+          <button type="button" aria-label="Close crew" className="fixed inset-0 z-[55] bg-black/50" onClick={() => setCrew(false)} />
+          <aside className="fixed inset-y-0 right-0 z-[60] flex w-[min(86%,320px)] flex-col border-l border-white/10 bg-[#1c1c1e] bottom-[calc(8.5rem+env(safe-area-inset-bottom))] lg:bottom-0">
             <div className="flex items-center justify-between px-3 pt-3">
               <p className="text-[13px] font-semibold">Crew</p>
               <button type="button" onClick={() => setCrew(false)} className="text-[12px] text-white/50">Close</button>
             </div>
             <p className="px-3 pt-3 text-[11px] tracking-[0.16em] text-white/40 uppercase">Subagents</p>
             <ul className="mt-1 space-y-0.5 overflow-y-auto px-2">
-              {bench.map(([name, desk, line]) => (
+              {bench.map(([name, line, prompt]) => (
                 <li key={name}>
-                  <button type="button" onClick={() => { setCrew(false); onOpenDesk(desk); }} className="w-full rounded-xl px-2.5 py-2 text-left">
+                  <button type="button" onClick={() => { setCrew(false); void send(prompt); }} className="w-full rounded-xl px-2.5 py-2 text-left">
                     <span className="block text-[13px] font-medium">{name}</span>
                     <span className="block text-[11px] text-white/35">{line}</span>
                   </button>
@@ -676,7 +709,7 @@ export function AgentChat({
               ))}
               {workers.map((row) => (
                 <li key={row.id}>
-                  <button type="button" onClick={() => { setCrew(false); onOpenAgent(row.id); }} className="w-full rounded-xl px-2.5 py-2 text-left">
+                  <button type="button" onClick={() => { setCrew(false); openAgent(row.id); }} className="w-full rounded-xl px-2.5 py-2 text-left">
                     <span className="block text-[13px] font-medium">{row.name}</span>
                     <span className="block text-[11px] text-white/35">Yours</span>
                   </button>
@@ -689,12 +722,17 @@ export function AgentChat({
       ) : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-2 px-3 py-2">
-          <button type="button" onClick={() => { setCrew(false); setRail((open) => !open); }} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${rail ? "bg-white text-black" : "bg-white/10"}`}>Agents</button>
+          <button type="button" onClick={() => { setCrew(false); setRail((open) => !open); }} className="flex h-8 shrink-0 items-center gap-0.5 text-[16px] font-normal text-[#0A84FF]">
+            <ChevronLeft className="size-5" />
+            Chats
+          </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-semibold tracking-tight">Agents</p>
+            <button type="button" onClick={onInbox} className="block w-full truncate text-left text-[15px] font-semibold tracking-tight">
+              {startAgent === "senda" || startAgent === "desk" ? "Senda" : startAgent === "radar" ? "Radar" : workers.find((row) => row.id === startAgent)?.name || "Agent"}
+            </button>
             <button type="button" onClick={() => setModels(true)} className="truncate text-[11px] font-semibold text-[#d6ff4a]">{modelLabel(lane)}</button>
           </div>
-          <button type="button" onClick={() => { setRail(false); setCrew((open) => !open); }} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${crew ? "bg-white text-black" : "bg-white/10"}`}>Crew</button>
+          <button type="button" onClick={() => { setRail(false); setCrew((open) => !open); }} className="h-8 shrink-0 px-1 text-[16px] font-normal text-[#0A84FF]">Crew</button>
           <button type="button" onClick={() => {
             const now = Date.now();
             setMsgs((rows) => [...rows, { id: `${now}-term`, role: "agent", text: "", at: now, model: "desk", card: { kind: "terminal", line: "" } }]);
@@ -702,12 +740,55 @@ export function AgentChat({
         </header>
         <ModelSheet open={models} onClose={() => setModels(false)} />
         {seat === "build" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <button type="button" onClick={() => setSeat("send")} className="px-4 py-2 text-left text-[16px] text-[#0A84FF]">Messages</button>
             <LaunchSeat />
           </div>
         ) : null}
         <div className={seat === "send" ? "min-h-0 flex-1 overflow-y-auto px-4 py-3" : "hidden"}>
           <div className="flex flex-col gap-1.5">
+            {msgs.length === 0 && seat === "send" ? (
+              <div className="mx-auto flex w-full max-w-lg flex-col items-center pt-4 text-center">
+                <h1 className="text-[2rem] leading-none font-semibold tracking-tight">How can I help?</h1>
+                <p className="mt-3 max-w-sm text-sm text-white/55">Senda is on. A turn on this model is priced. You still sign. Open the model name to use yours instead.</p>
+                <div className="mt-5 grid w-full grid-cols-2 gap-2 text-left">
+                  {start.map(([title, line]) => (
+                    <button key={title} type="button" onClick={() => void send(line)} className="rounded-2xl border border-white/10 bg-[#1c1c1e] p-3">
+                      <span className="block text-sm font-semibold">{title}</span>
+                      <span className="mt-1 block text-xs leading-snug text-white/45">{line.slice(0, 78)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 flex w-full gap-2 overflow-x-auto text-left">
+                  {bench.map(([name, line, prompt]) => (
+                    <button key={name} type="button" onClick={() => void send(prompt)} className="shrink-0 rounded-2xl border border-white/10 bg-[#1c1c1e] px-3 py-2">
+                      <span className="block text-sm font-semibold">{name}</span>
+                      <span className="block text-[11px] text-white/45">{line}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-4 grid w-full grid-cols-2 gap-2 text-left">
+                  <div className="rounded-2xl border border-white/10 bg-[#1c1c1e] p-3">
+                    <p className="text-[11px] tracking-[0.16em] text-white/40">CHEAP</p>
+                    {cheap.map((row) => (
+                      <button key={row.symbol} type="button" onClick={() => void send(`Buy ${row.symbol} inside the cap. Do not sign.`)} className="mt-2 block w-full text-left">
+                        <span className="block text-sm font-semibold">{row.symbol}</span>
+                        <span className="block text-xs text-[#ff453a]">{row.premium == null ? "" : `${(row.premium * 100).toFixed(1)}%`}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-[#1c1c1e] p-3">
+                    <p className="text-[11px] tracking-[0.16em] text-white/40">RICH</p>
+                    {rich.map((row) => (
+                      <button key={row.symbol} type="button" onClick={() => void send(`Sell ${row.symbol} inside the cap. Do not sign.`)} className="mt-2 block w-full text-left">
+                        <span className="block text-sm font-semibold">{row.symbol}</span>
+                        <span className="block text-xs text-[#30d158]">+{row.premium == null ? "" : `${(row.premium * 100).toFixed(1)}%`}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
             {msgs.map((msg, i) => {
               const showTime = i === 0 || msgs[i - 1].at < msg.at - 5 * 60 * 1000;
               const mine = msg.role === "you";
@@ -751,13 +832,13 @@ export function AgentChat({
                     </div>
                   ) : (
                   <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[80%] rounded-[18px] px-3 py-2 text-[16px] leading-snug ${mine ? "glass-dark rounded-br-md text-[#f3fff0]" : "rounded-bl-md border border-[#1a3d2a] bg-[#0e2418] text-[#d7f5c4]"}`}>
+                    <div className={`max-w-[80%] rounded-[18px] px-3 py-2 text-[16px] leading-snug text-white ${mine ? "rounded-br-md bg-[#0A84FF]" : "rounded-bl-md bg-[#3A3A3C]"}`}>
                       {msg.image ? <img src={msg.image} alt="" className="mb-2 max-h-40 rounded-xl" /> : null}
                       {msg.text}
                     </div>
                   </div>
                   )}
-                  {!mine && msg.model ? <p className="ml-1 mt-0.5 text-[10px] text-white/35">{msg.model}</p> : null}
+                  {!mine && msg.model ? <p className="ml-1 mt-0.5 text-[10px] text-white/35">{msg.model.startsWith("grok-") ? "Senda" : msg.model}</p> : null}
                   {!mine && msg.trace && msg.trace.length > 0 ? (
                     <button type="button" onClick={() => setOpenTrace(openTrace === msg.id ? null : msg.id)} className="mt-1 ml-1 text-left text-[11px] text-white/35">
                       {openTrace === msg.id ? msg.trace.map((step) => `${step.tool}: ${step.detail}`).join(" · ") : msg.trace.map((step) => step.tool).join(" · ")}
@@ -797,61 +878,54 @@ export function AgentChat({
             <div ref={end} />
           </div>
         </div>
-        <div className="shrink-0 border-t border-white/10 bg-[#070a08]">
-          <div className="flex items-center gap-2 px-3 pt-2">
-            <button type="button" onClick={() => setSeat("send")} className={`h-8 rounded-full px-3 text-xs font-semibold ${seat === "send" ? "bg-white text-black" : "border border-white/15 text-white/70"}`}>Send</button>
-            <button type="button" onClick={() => setSeat("build")} className={`h-8 rounded-full px-3 text-xs font-semibold ${seat === "build" ? "bg-white text-black" : "border border-white/15 text-white/70"}`}>Build</button>
-            <button
-              type="button"
-              onClick={() => {
-                const next = mode === "research" ? "desk" : "research";
-                setMode(next);
-                window.sessionStorage.setItem("senda.agent.mode", next);
-              }}
-              className={`h-8 rounded-full px-3 text-xs font-semibold ${mode === "research" ? "bg-[#d6ff3a] text-black" : "border border-white/15 text-white/70"}`}
-            >
-              Research
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const next = writeDaemon({ ...readDaemon(), on: !auto, lastAt: Date.now() });
-                setAuto(next.on);
-                toast.success(next.on ? "Auto research is on. Ideas land in Desk while this page is open." : "Auto research is off.");
-              }}
-              className={`h-8 rounded-full px-3 text-xs font-semibold ${auto ? "bg-white text-black" : "border border-white/15 text-white/70"}`}
-            >
-              Auto
-            </button>
-          </div>
+        <div className="shrink-0 bg-black">
+          {plus ? (
+            <div className="mx-3 mb-1 grid grid-cols-4 gap-2 rounded-2xl bg-[#1c1c1e] p-2">
+              <label className="flex h-14 cursor-pointer flex-col items-center justify-center rounded-xl bg-[#2c2c2e] text-[11px] font-medium">
+                Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    setPlus(false);
+                    if (!file || file.size > 1_500_000) return;
+                    const reader = new FileReader();
+                    reader.onload = () => setShot(typeof reader.result === "string" ? reader.result : null);
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              <button type="button" onClick={() => { setPlus(false); setSeat("build"); }} className="h-14 rounded-xl bg-[#2c2c2e] text-[11px] font-medium">Build</button>
+              <button type="button" onClick={() => { setPlus(false); const next = mode === "research" ? "desk" : "research"; setMode(next); window.sessionStorage.setItem("senda.agent.mode", next); }} className="h-14 rounded-xl bg-[#2c2c2e] text-[11px] font-medium">{mode === "research" ? "Desk" : "Research"}</button>
+              <button type="button" onClick={() => { setPlus(false); const next = writeDaemon({ ...readDaemon(), on: !auto, lastAt: Date.now() }); setAuto(next.on); toast.success(next.on ? "Auto research is on while this page is open." : "Auto research is off."); }} className="h-14 rounded-xl bg-[#2c2c2e] text-[11px] font-medium">{auto ? "Auto on" : "Auto"}</button>
+            </div>
+          ) : null}
           <form
-            className="flex items-end gap-2 px-2 py-2"
+            className="flex items-end gap-2 px-2 pt-1 pb-2"
             onSubmit={(event) => {
               event.preventDefault();
               void send();
             }}
           >
-            <label className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-white/10 text-xs font-semibold text-white/70">
-              Img
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (!file || file.size > 1_500_000) return;
-                  const reader = new FileReader();
-                  reader.onload = () => setShot(typeof reader.result === "string" ? reader.result : null);
-                  reader.readAsDataURL(file);
-                }}
-              />
-            </label>
+            <button type="button" aria-label="Add" onClick={() => setPlus((open) => !open)} className="grid size-9 shrink-0 place-items-center rounded-full bg-[#3A3A3C] text-white">
+              <Plus className="size-5" />
+            </button>
             <textarea
               ref={box}
               value={draft}
               rows={1}
+              enterKeyHint="send"
+              autoComplete="off"
               onChange={(event) => setDraft(event.target.value)}
+              onFocus={() => {
+                const view = window.visualViewport;
+                if (!view) return;
+                const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+                setLift(Math.max(0, covered - 148));
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
@@ -859,10 +933,10 @@ export function AgentChat({
                 }
               }}
               placeholder="Message"
-              className="glass-dark max-h-28 min-h-11 flex-1 resize-none rounded-full px-4 py-2.5 text-[16px] outline-none placeholder:text-[#6f947c]"
+              className="max-h-28 min-h-11 flex-1 resize-none rounded-full bg-[#1c1c1e] px-4 py-2.5 text-[16px] text-white outline-none placeholder:text-white/40"
             />
             {shot ? <img src={shot} alt="" className="mb-1 h-9 w-9 rounded-lg object-cover" /> : null}
-            <button type="submit" disabled={!draft.trim() || asking} aria-label="Send" className="grid size-9 shrink-0 place-items-center rounded-full bg-[#c6f56a] text-lg font-semibold text-[#10210c] disabled:opacity-40">↑</button>
+            <button type="submit" disabled={!draft.trim() || asking} aria-label="Send" className="grid size-9 shrink-0 place-items-center rounded-full bg-[#0A84FF] text-lg font-semibold text-white disabled:opacity-40">↑</button>
           </form>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { AgentWorkspace } from "@/components/agent-workspace";
 import { BooksDesk } from "@/components/books-desk";
@@ -8,7 +8,6 @@ import { DocsDesk } from "@/components/docs-desk";
 import { EquitiesDesk } from "@/components/equities-desk";
 import { MakeDesk } from "@/components/make-desk";
 import { PaymentsDesk, type SendPage } from "@/components/payments-desk";
-import { GAMES, PlayFloor, type GameId } from "@/components/play-ten";
 import { PreDesk } from "@/components/pre-desk";
 import { SolanaFloor } from "@/components/solana-floor";
 import { VaultDesk } from "@/components/vault-desk";
@@ -18,8 +17,8 @@ import { WorkDesk } from "@/components/work-desk";
 import { getEquityBook, type EquityBook } from "@/lib/equities";
 import { getPreRoutes, type PreRoute } from "@/lib/prestock";
 import { useHouse } from "@/lib/use-house";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { MoneyJumps } from "@/components/money-jumps";
+import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
 
 const preRoute = getRouteApi("/pre");
 const walletRoute = getRouteApi("/wallet");
@@ -37,60 +36,101 @@ export function PreView({ view }: { view: "book" | "ticket" | "cover" | "spend" 
   return <PreDesk names={names} routes={routes} query={view === "book" ? (q ?? "") : ""} view={view} />;
 }
 
+type HarborGame = { id: string; title: string; line: string; href: string; price?: "free" | "once" | "sub"; usd?: number };
+
+function priceLine(game: HarborGame): string {
+  if (game.price === "once" && (game.usd || 0) > 0) return `$${game.usd} once`;
+  if (game.price === "sub" && (game.usd || 0) > 0) return `$${game.usd} a month`;
+  return "Free";
+}
+
 export function PlayLobby() {
-  const navigate = useNavigate();
-  const openKalshi = () => {
-    void navigate({ href: "/invest?desk=kalshi" });
-  };
-  const openPoly = () => {
-    void navigate({ href: "/invest?desk=poly" });
-  };
+  const [games, setGames] = useState<HarborGame[]>([]);
+  const [title, setTitle] = useState("");
+  const [line, setLine] = useState("");
+  const [href, setHref] = useState("");
+  const [price, setPrice] = useState<"free" | "once" | "sub">("free");
+  const [usd, setUsd] = useState("5");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void fetch("/api/harbor")
+      .then((res) => res.json() as Promise<{ games?: HarborGame[] }>)
+      .then((body) => {
+        if (live && Array.isArray(body.games)) setGames(body.games);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function add(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/harbor", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title, line, href, price, usd: price === "free" ? 0 : Number(usd) }),
+      });
+      const body = (await res.json()) as { game?: HarborGame; error?: string };
+      if (!res.ok || !body.game) throw new Error(body.error || "The game was not added.");
+      setGames((rows) => [body.game as HarborGame, ...rows.filter((row) => row.href !== body.game?.href)]);
+      setTitle("");
+      setLine("");
+      setHref("");
+      setPrice("free");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The game was not added.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4 px-3 py-3 lg:px-4">
       <section>
-        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Predictions</p>
-        <h1 className="mt-1 text-3xl tracking-tight">Live books. Not a game.</h1>
-        <p className="mt-2 max-w-xl text-sm text-muted">
-          Kalshi and Polymarket prices are theirs. Senda does not hold the contract. Open the market there to trade it. The games below use a PreStock print and cash on this browser.
-        </p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <button type="button" onClick={openKalshi} className="rounded-2xl border border-white/10 bg-[#10131c] p-4 text-left">
-            <p className="text-lg font-semibold">Kalshi</p>
-            <p className="mt-1 text-sm text-muted">Yes-prices, in cents. Search the open book.</p>
-          </button>
-          <button type="button" onClick={openPoly} className="rounded-2xl border border-white/10 bg-[#10131c] p-4 text-left">
-            <p className="text-lg font-semibold">Polymarket</p>
-            <p className="mt-1 text-sm text-muted">Their book. A click here does not place the bet.</p>
-          </button>
+        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Harbor</p>
+        <h1 className="mt-1 text-3xl tracking-tight">Games</h1>
+        <p className="mt-2 max-w-xl text-sm text-muted">Put a game here. Free, a one-time price, or a monthly price. An agent uses the same door. The link has to be https. Senda does not run the game and does not collect the price.</p>
+      </section>
+      <form onSubmit={(event) => void add(event)} className="grid gap-2">
+        <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Name" className="min-h-12 rounded-2xl border border-white/10 bg-black/30 px-4 text-sm outline-none" />
+        <input value={line} onChange={(event) => setLine(event.target.value)} placeholder="One line. What it is." className="min-h-12 rounded-2xl border border-white/10 bg-black/30 px-4 text-sm outline-none" />
+        <input value={href} onChange={(event) => setHref(event.target.value)} placeholder="https://" inputMode="url" className="min-h-12 rounded-2xl border border-white/10 bg-black/30 px-4 font-mono text-sm outline-none" />
+        <div className="flex gap-2">
+          {(["free", "once", "sub"] as const).map((kind) => (
+            <button key={kind} type="button" onClick={() => setPrice(kind)} className={`h-10 flex-1 rounded-full text-sm font-semibold ${price === kind ? "bg-white text-black" : "bg-white/10 text-white/70"}`}>
+              {kind === "free" ? "Free" : kind === "once" ? "Once" : "Monthly"}
+            </button>
+          ))}
         </div>
-      </section>
-      <MoneyJumps here="/social" />
-      <section>
-        <p className="font-mono text-[11px] tracking-[0.16em] text-accent uppercase">Games</p>
-        <h2 className="mt-1 text-2xl tracking-tight">Ten games on the live print.</h2>
-        <p className="mt-1 max-w-xl text-sm text-muted">Practice cash never touches the wallet. Real stakes are the balance already on this browser.</p>
-      </section>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {GAMES.map((g) => (
-          <Link
-            key={g.id}
-            href={"/social/" + g.id}
-            className="rounded-2xl border border-white/10 bg-[#10131c] p-5 text-left"
-          >
-            <p className="text-xl tracking-tight">{g.name}</p>
-            <p className="mt-1 font-mono text-sm text-accent">{g.pay}</p>
-            <p className="mt-2 text-sm text-muted">{g.line}</p>
-          </Link>
+        {price === "free" ? null : <input value={usd} onChange={(event) => setUsd(event.target.value)} inputMode="decimal" placeholder="Price in dollars" className="min-h-12 rounded-2xl border border-white/10 bg-black/30 px-4 text-sm outline-none" />}
+        <button type="submit" disabled={busy} className="h-12 rounded-full bg-white text-sm font-semibold text-black disabled:opacity-40">{busy ? "Adding" : "Add the game"}</button>
+      </form>
+      {games.length === 0 ? <p className="text-sm text-white/40">None yet. Add one, or have an agent call post_game.</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {games.map((game) => (
+          <a key={game.id} href={game.href} target="_blank" rel="noreferrer" className="rounded-2xl border border-white/10 bg-[#10131c] p-5">
+            <p className="text-xl tracking-tight">{game.title}</p>
+            <p className="mt-1 font-mono text-sm text-accent">{priceLine(game)}</p>
+            <p className="mt-2 text-sm text-muted">{game.line}</p>
+          </a>
         ))}
       </div>
     </div>
   );
 }
 
-export function PlayGame({ game }: { game: string }) {
-  const names = useHouse().filter((h) => h.venue === "prestocks");
-  const id = (GAMES.some((g) => g.id === game) ? game : "wheel") as GameId;
-  return <PlayFloor names={names} game={id} />;
+export function PlayGame() {
+  return (
+    <div className="px-4 py-8">
+      <p className="text-sm text-white/55">That game is not on this desk.</p>
+      <Link to="/social" className="mt-3 inline-flex h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-black">Games</Link>
+    </div>
+  );
 }
 
 export function SendView({ page }: { page: SendPage }) {
