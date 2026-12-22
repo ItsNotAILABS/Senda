@@ -45,7 +45,7 @@ async function loadAccount(address: string): Promise<AccountTape> {
 
 async function loadTx(signature: string): Promise<TxTape> {
   try {
-    const row = await askNode("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]);
+    const row = await askNode("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2 }]);
     return parseTx(signature, row.result, row.via);
   } catch (error) {
     throw chainMiss(error);

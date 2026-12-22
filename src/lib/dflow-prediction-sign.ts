@@ -3,6 +3,7 @@
  * Requires approved DFlow API, Proof KYC, independent jurisdiction verdict, user review.
  */
 import {toBase58,verifyWalletEd25519,decodeBase64} from "@/lib/ed25519-wallet.mjs";
+import {validateTransactionPacketSize} from "@/lib/post-quantum/index.mjs";
 import {Buffer} from "buffer";
 import {phantomProvider,waitForInjected,sendVersioned} from "@/lib/phantom";
 import {sealOpen,unlockSeal} from "@/lib/seal";
@@ -58,7 +59,7 @@ export async function signDflowPrediction({wallet,ticker,side,amountUsd,order}:{
  return withWalletExecutionLock(wallet,async()=>{
   ensureNoDuplicatePrediction(window.localStorage,{wallet,ticker,side,amountRaw});
   const raw=decodeBase64(order.transaction);
-  if(raw.length>1232||raw.length<64)throw Error("DFlow transaction is outside Solana packet-size limits.");
+  try{validateTransactionPacketSize(raw);}catch{throw Error("DFlow transaction is outside Solana packet-size limits.");}
   if(!globalThis.Buffer)globalThis.Buffer=Buffer;
   const {PublicKey,VersionedTransaction}=await import("@solana/web3.js");
   const tx=VersionedTransaction.deserialize(raw);

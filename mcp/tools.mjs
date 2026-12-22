@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { CHAINS, SOLANA_MORE, SOL_MINT, USDC_MAINNET, mapChains, mapSolana } from "../src/lib/chain-tape-map.mjs";
 import { clearingPosture } from "../src/lib/clearing-posture.mjs";
+import { EDGENET_CLUSTER, MAX_SUPPORTED_TRANSACTION_VERSION, PACKET_LIMITS, ROADMAP, SENDA_MEASURED_SIZES, V2_LOADED_ACCOUNTS_DATA_LIMIT_BYTES, V2_WIRE, classifyTransactionId } from "../src/lib/post-quantum/index.mjs";
 import { GIFT_WINDOWS, giftOpen } from "../src/lib/gift-link.mjs";
 import { FILL_PROBE_USD, fillsAtProductionSlippage } from "../src/lib/jup-fill.mjs";
 import {
@@ -973,6 +974,18 @@ export const TOOLS = [
     },
   },
   {
+    name: "post_quantum_spec",
+    description:
+      "Senda native post-quantum and Solana v2 / ML-DSA-44 compatibility rules: opaque transaction IDs (legacy base58 + 64-char hex), v2 wire layout, packet limits (8 KB now, 12 KB planned), loaded-accounts-data limit, off-curve address rules, and Edgenet measurements. Optionally classifies a transactionId.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        transactionId: { type: "string", description: "Optional Solana transaction ID to classify as legacy-base58, v2-hex, or invalid." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "gift_window",
     description: "Gift windows and whether one is still open. Refuses a secret.",
     inputSchema: {
@@ -1052,6 +1065,34 @@ export const TOOLS = [
   },
 ];
 
+
+export function postQuantumSpec(args = {}) {
+  const sampleId = typeof args.transactionId === "string" && args.transactionId.trim() ? args.transactionId.trim() : null;
+  return {
+    nativeModule: "src/lib/post-quantum",
+    cluster: EDGENET_CLUSTER,
+    maxSupportedTransactionVersion: MAX_SUPPORTED_TRANSACTION_VERSION,
+    transactionIdRules: {
+      legacyBase58: "80-90 base58 characters (legacy and v0 transactions)",
+      v2Hex: "64 lowercase hex characters (all v2 transactions, including v2 Ed25519 and v2 ML-DSA-44)",
+      doNotLookupByJsonSignatures0:
+        "Edgenet JSON encoding returns the raw signature in signatures[0] (88 chars for v2 Ed25519, 5,099 chars for ML-DSA-44). Lookups by signatures[0] fail on v2; always use the 64-character hex ID.",
+      mixedAddressHistory:
+        "getSignaturesForAddress returns both 64-char hex IDs and 80-90 char base58 signatures in the same list. Filters must keep both.",
+    },
+    wireFormat: V2_WIRE,
+    packetLimits: PACKET_LIMITS,
+    v2LoadedAccountsDataLimitBytes: V2_LOADED_ACCOUNTS_DATA_LIMIT_BYTES,
+    addressClassification:
+      "Every ML-DSA-44 wallet address is off-curve by design. Off-curve membership alone is not proof of a PDA.",
+    walletLogin:
+      "Off-chain wallet login stays Ed25519 until Solana wallets define ML-DSA message signing.",
+    roadmap: ROADMAP,
+    measuredSendaSizes: SENDA_MEASURED_SIZES,
+    ...(sampleId ? { inspectedTransactionId: { value: sampleId, kind: classifyTransactionId(sampleId) } } : {}),
+  };
+}
+
 export async function callTool(name, args = {}) {
   if (name === "desk_map") return { pages: DESK };
   if (name === "rules") return rules();
@@ -1073,6 +1114,7 @@ export async function callTool(name, args = {}) {
   if (name === "build_order_intent") return buildOrderIntent(args);
   if (name === "paper_simulate_order") return paperSimulateOrder(args);
   if (name === "research_status") return researchStatus();
+  if (name === "post_quantum_spec") return postQuantumSpec(args);
   throw new Error(`Unknown tool ${name}`);
 }
 

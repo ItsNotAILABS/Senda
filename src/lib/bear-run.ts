@@ -111,7 +111,7 @@ export async function settledClaim(address: string): Promise<Settled | null> {
   for (const row of sigs as Array<{ signature?: string; err?: unknown; blockTime?: number | null }>) {
     if (!row.signature || row.err) continue;
     const tx = await within(
-      chainRpc("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]),
+      chainRpc("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }]),
       2500,
     );
     if (!tx) continue;

@@ -249,7 +249,7 @@ async function readTx(sig: string): Promise<ChainTx | null> {
   for (let i = 0; i < 6; i += 1) {
     for (const commitment of ["confirmed", "processed"] as const) {
       try {
-        const tx = (await rpc("getTransaction", [sig, { encoding: "jsonParsed", commitment, maxSupportedTransactionVersion: 0 }])) as ChainTx | null;
+        const tx = (await rpc("getTransaction", [sig, { encoding: "jsonParsed", commitment, maxSupportedTransactionVersion: 2 }])) as ChainTx | null;
         if (tx) return tx;
       } catch {
         /* the other commitment, then wait */

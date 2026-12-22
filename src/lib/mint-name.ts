@@ -68,7 +68,7 @@ export async function pullTxFace(signature: string): Promise<{ symbol: string; f
   if (!signature) return { symbol: "", feeSol: 0 };
   try {
     const { chainRpc } = await import("@/lib/phantom");
-    const tx = await chainRpc("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]);
+    const tx = await chainRpc("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2 }]);
     const mint = receivedMint(tx);
     const symbol = mint ? await pullSymbol(mint) : "";
     return { symbol, feeSol: txLegs(tx).feeSol };

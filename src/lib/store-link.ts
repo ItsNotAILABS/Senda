@@ -76,7 +76,7 @@ function clean(value: string, max: number): string {
 }
 
 export async function readStore(signature: string): Promise<{ store: StoreRecord; payee: string }> {
-  if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(signature)) throw new Error("That is not a store signature.");
+  if (!/^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/.test(signature)) throw new Error("That is not a store signature.");
   const urls = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
   let last = "The store transaction was not found.";
   for (const url of urls) {
@@ -87,7 +87,7 @@ export async function readStore(signature: string): Promise<{ store: StoreRecord
         jsonrpc: "2.0",
         id: 1,
         method: "getTransaction",
-        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }],
+        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }],
       }),
     });
     const body = (await res.json()) as { result?: { meta?: { err?: unknown; logMessages?: string[] }; transaction?: { message?: { accountKeys?: Array<string | { pubkey?: string }> } } }; error?: { message?: string } };

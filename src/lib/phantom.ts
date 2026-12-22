@@ -661,7 +661,7 @@ export async function readUsdcMoves(owner: string): Promise<UsdcMove[]> {
   const out: UsdcMove[] = [];
   for (const row of listed ?? []) {
     if (!row.signature) continue;
-    const tx = (await rpc("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }])) as {
+    const tx = (await rpc("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2 }])) as {
       blockTime?: number | null;
       meta?: { err?: unknown; preTokenBalances?: Array<{ mint?: string; owner?: string; uiTokenAmount?: { uiAmount?: number; uiAmountString?: string; amount?: string; decimals?: number } }>; postTokenBalances?: Array<{ mint?: string; owner?: string; uiTokenAmount?: { uiAmount?: number; uiAmountString?: string; amount?: string; decimals?: number } }> };
     } | null;

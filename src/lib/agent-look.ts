@@ -215,7 +215,7 @@ async function account(address: string): Promise<string> {
 }
 
 async function signature(sig: string): Promise<string> {
-  const row = await askNode("getTransaction", [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]);
+  const row = await askNode("getTransaction", [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2 }]);
   const tx = row.result as { slot?: number; meta?: { err?: unknown; fee?: number } } | null;
   if (!tx) return "That signature is not on the node that answered. It may be too new, or it is not this cluster.";
   const fee = tx.meta?.fee != null ? `${tx.meta.fee} lamports` : "no fee";

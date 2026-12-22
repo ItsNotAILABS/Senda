@@ -292,6 +292,10 @@ async function recentLaunches(limit: number) {
 }
 
 export async function harnessCall(method: string, token: string, params: Record<string, unknown>) {
+  if (method === "post_quantum_spec") {
+    const { postQuantumSpec } = await import("@/lib/post-quantum/index.mjs");
+    return postQuantumSpec(params);
+  }
   if (method === "open_harness") {
     const owner = typeof params.owner === "string" ? params.owner.slice(0, 64) : "";
     const previous = typeof params.previous === "string" ? params.previous.trim() : "";
@@ -949,7 +953,7 @@ export async function harnessCall(method: string, token: string, params: Record<
     const id = String(params.id || "");
     const signature = String(params.signature || "").trim();
     const signer = String(params.signer || "");
-    if (!/^[1-9A-HJ-NP-Za-km-z]{64,128}$/.test(signature)) throw new HarnessError(400, "That is not a signature.");
+    if (!/^(?:[1-9A-HJ-NP-Za-km-z]{64,128}|[0-9a-f]{64})$/.test(signature)) throw new HarnessError(400, "That is not a signature.");
     const who = await sql.query<{ owner: string }>("SELECT owner FROM agent_harness WHERE id = $1", [harness]);
     const bound = who[0]?.owner || "";
     if (bound && signer !== bound) throw new HarnessError(403, "This harness is bound to a different wallet.");
@@ -1132,6 +1136,7 @@ export async function harnessCall(method: string, token: string, params: Record<
 }
 
 export const MCP_TOOLS = [
+  { name: "post_quantum_spec", description: "Senda native post-quantum and Solana v2 / ML-DSA-44 compatibility rules: opaque transaction IDs (legacy base58 + 64-char hex), v2 wire layout, packet limits (8 KB now, 12 KB planned), loaded-accounts-data limit, off-curve address rules, and Edgenet measurements. Does not require a wallet key.", inputSchema: { type: "object", properties: { transactionId: { type: "string" } } } },
   { name: "open_harness", description: "Do not call this if a person already pasted a bearer. A token opened here is not the one stored on their phone, so they cannot sign the queue. If you have no token, stop and tell them to open Settings, Agent token, Get the token, and paste the brief.", inputSchema: { type: "object", properties: { owner: { type: "string" }, previous: { type: "string" } } } },
   { name: "post_face", description: "Add a card to this wallet's Markets row, the scroll under the balance. name is the label. url is an https image. to is an optional path in the app, like /invest. It does not change the balance. The person can hold the card to move it or take it off.", inputSchema: { type: "object", properties: { name: { type: "string" }, url: { type: "string" }, to: { type: "string" } }, required: ["name", "url"] } },
   { name: "desk", description: "Who this harness pays, how many missions are open, and how many trades are waiting for a signature. Does not sign.", inputSchema: { type: "object", properties: {} } },

@@ -1,0 +1,198 @@
+[
+ {
+  "shape": "sol_transfer",
+  "variant": "legacy+Ed25519",
+  "bytes": 215,
+  "id": "4M92j9KVYtKt8EyFvQdNRd3mYgBULnxp7FwRZpVhgAyuyzxwXhtGa5U27sEPq3UTMsRkcYMbYFyzzTTA3p7YaeAv",
+  "simErr": null,
+  "simUnits": 150,
+  "send": "4M92j9KVYtKt8EyFvQdNRd3mYgBULnxp7FwRZpVhgAyuyzxwXhtGa5U27sEPq3UTMsRkcYMbYFyzzTTA3p7YaeAv",
+  "sendErr": null,
+  "status": {
+   "confirmationStatus": "finalized",
+   "confirmations": null,
+   "err": null,
+   "slot": 2335044,
+   "status": {
+    "Ok": null
+   }
+  },
+  "read_v2": "ok version=\"legacy\" bytes=215",
+  "chainBytes": 215,
+  "fee": 5000,
+  "chainErr": null,
+  "slot": 2335044,
+  "read_v0": "ok version=\"legacy\" bytes=215"
+ },
+ {
+  "shape": "sol_transfer",
+  "variant": "v2+Ed25519",
+  "bytes": 229,
+  "id": "e7e450fbe650aded9a84170070769dcbbfc40f98698c710840a296ddf51412b5",
+  "simErr": null,
+  "simUnits": 150,
+  "send": "e7e450fbe650aded9a84170070769dcbbfc40f98698c710840a296ddf51412b5",
+  "sendErr": null,
+  "status": {
+   "confirmationStatus": "finalized",
+   "confirmations": null,
+   "err": null,
+   "slot": 2335045,
+   "status": {
+    "Ok": null
+   }
+  },
+  "read_v2": "ok version=2 bytes=229",
+  "chainBytes": 229,
+  "fee": 5000,
+  "chainErr": null,
+  "slot": 2335045,
+  "read_v0": "error: Transaction version (2) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 2"
+ },
+ {
+  "shape": "sol_transfer",
+  "variant": "v2+ML-DSA-44",
+  "bytes": 3898,
+  "id": "0e342b58ac85ea4bcafc250d9d62432d8ba86260cff585bece2f3f37d3022103",
+  "simErr": null,
+  "simUnits": 150,
+  "send": "0e342b58ac85ea4bcafc250d9d62432d8ba86260cff585bece2f3f37d3022103",
+  "sendErr": null,
+  "status": {
+   "confirmationStatus": "finalized",
+   "confirmations": null,
+   "err": null,
+   "slot": 2335048,
+   "status": {
+    "Ok": null
+   }
+  },
+  "read_v2": "ok version=2 bytes=3898",
+  "chainBytes": 3898,
+  "fee": 5000,
+  "chainErr": null,
+  "slot": 2335048,
+  "read_v0": "error: Transaction version (2) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 2"
+ },
+ {
+  "shape": "usdc_checkout",
+  "variant": "v2+ML-DSA-44",
+  "bytes": 4141,
+  "id": "f54cde256c295988e258c9468ebef2f5875f122dac3e52b427f58a7fbb7668ee",
+  "simErr": {
+   "InstructionError": [
+    1,
+    "InvalidAccountData"
+   ]
+  },
+  "simUnits": 349,
+  "send": null,
+  "sendErr": {
+   "code": -32002,
+   "message": "Transaction simulation failed: Error processing Instruction 1: invalid account data for instruction",
+   "data": {
+    "accounts": null,
+    "err": {
+     "InstructionError": [
+      1,
+      "InvalidAccountData"
+     ]
+    },
+    "fee": 5000,
+    "innerInstructions": null,
+    "loadedAccountsDataSize": 111472,
+    "loadedAddresses": null,
+    "logs": [
+     "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+     "Program ComputeBudget111111111111111111111111111111 success",
+     "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+     "Program log: Error: InvalidAccountData",
+     "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 199 of 199850 compute units",
+     "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: invalid account data for instruction"
+    ],
+    "postBalances": null,
+    "postTokenBalances": null,
+    "preBalances": null,
+    "preTokenBalances": null,
+    "replacementBlockhash": null,
+    "returnData": null,
+    "unitsConsumed": 349
+   }
+  }
+ },
+ {
+  "shape": "usdc_checkout",
+  "variant": "legacy+Ed25519",
+  "bytes": 456,
+  "id": "4T45tbJZ3DVAk93CY9zRxJtxaDsFDdMNS3Vr4NPPVqaVHLTLnzFS97oHDLzbwV2Wns59R7qDghG1J9vwkFNHHpWv",
+  "simErr": {
+   "InstructionError": [
+    1,
+    "InvalidAccountData"
+   ]
+  },
+  "simUnits": 349,
+  "send": null,
+  "sendErr": {
+   "code": -32002,
+   "message": "Transaction simulation failed: Error processing Instruction 1: invalid account data for instruction",
+   "data": {
+    "accounts": null,
+    "err": {
+     "InstructionError": [
+      1,
+      "InvalidAccountData"
+     ]
+    },
+    "fee": 5403,
+    "innerInstructions": null,
+    "loadedAccountsDataSize": 111472,
+    "loadedAddresses": null,
+    "logs": [
+     "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+     "Program ComputeBudget111111111111111111111111111111 success",
+     "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+     "Program log: Error: InvalidAccountData",
+     "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 199 of 402850 compute units",
+     "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: invalid account data for instruction"
+    ],
+    "postBalances": null,
+    "postTokenBalances": null,
+    "preBalances": null,
+    "preTokenBalances": null,
+    "replacementBlockhash": null,
+    "returnData": null,
+    "unitsConsumed": 349
+   }
+  }
+ },
+ {
+  "shape": "treasury_spend_to",
+  "variant": "v2+ML-DSA-44",
+  "bytes": 4107,
+  "id": "b7b0715b36cadfca6a165e8d64f8b2d5ee2e6d60693013898b06356a1f95b124",
+  "simErr": "ProgramAccountNotFound",
+  "simUnits": 0,
+  "send": null,
+  "sendErr": {
+   "code": -32002,
+   "message": "Transaction simulation failed: Attempt to load a program that does not exist",
+   "data": {
+    "accounts": null,
+    "err": "ProgramAccountNotFound",
+    "fee": 5000,
+    "innerInstructions": null,
+    "loadedAccountsDataSize": 108873,
+    "loadedAddresses": null,
+    "logs": [],
+    "postBalances": null,
+    "postTokenBalances": null,
+    "preBalances": null,
+    "preTokenBalances": null,
+    "replacementBlockhash": null,
+    "returnData": null,
+    "unitsConsumed": 0
+   }
+  }
+ }
+]

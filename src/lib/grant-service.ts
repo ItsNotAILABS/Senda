@@ -46,7 +46,7 @@ async function chainMemo(signature: string): Promise<{ owner: string; memo: stri
         jsonrpc: "2.0",
         id: 1,
         method: "getTransaction",
-        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }],
+        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }],
       }),
     });
     const body = (await res.json()) as { result?: { meta?: { err?: unknown; logMessages?: string[] }; transaction?: { message?: { accountKeys?: Array<string | { pubkey?: string }> } } } };

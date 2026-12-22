@@ -166,7 +166,7 @@ async function notesOf(address: string, pages = 1): Promise<Note[]> {
     if (!list.length) break;
     const txs = await Promise.all(
       list.map(async (row) => {
-        const tx = (await rpc("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }], true).catch(() => null)) as {
+        const tx = (await rpc("getTransaction", [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }], true).catch(() => null)) as {
           blockTime?: number | null;
           transaction?: { message?: { instructions?: unknown[] } };
           meta?: { innerInstructions?: Array<{ instructions?: unknown[] }> };

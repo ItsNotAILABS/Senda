@@ -148,7 +148,7 @@ async function paidOnChain(signature: string, payer: string): Promise<number> {
         jsonrpc: "2.0",
         id: 1,
         method: "getTransaction",
-        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }],
+        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }],
       }),
     });
     const body = (await res.json()) as { result?: typeof tx };
@@ -199,7 +199,7 @@ async function paidSol(signature: string, payer: string, usd: number): Promise<v
         jsonrpc: "2.0",
         id: 1,
         method: "getTransaction",
-        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }],
+        params: [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }],
       }),
     });
     const body = (await res.json()) as { result?: typeof tx };

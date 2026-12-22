@@ -141,7 +141,7 @@ async function recentTxs(address: string) {
   const listed = await askNode("getSignaturesForAddress", [address, { limit: CAP }]);
   const sigs = ((listed.result as Array<{ signature?: string }> | null) || []).map((row) => row.signature || "").filter(Boolean);
   const full = await Promise.all(
-    sigs.map((signature) => askNode("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]).catch(() => null)),
+    sigs.map((signature) => askNode("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2 }]).catch(() => null)),
   );
   const rows = [];
   for (let i = 0; i < sigs.length; i += 1) {
@@ -176,7 +176,7 @@ export async function scan(service: string, input: Ask) {
   }
   if (service === "block.detail" || service === "block.transactions") {
     const slot = input.slot && input.slot > 0 ? input.slot : Number((await askNode("getSlot", [])).result) || 0;
-    const block = await askNode("getBlock", [slot, { transactionDetails: "signatures", rewards: false, maxSupportedTransactionVersion: 0 }]);
+    const block = await askNode("getBlock", [slot, { transactionDetails: "signatures", rewards: false, maxSupportedTransactionVersion: 2 }]);
     const body = block.result as { blockTime?: number; blockhash?: string; signatures?: string[] } | null;
     const signatures = body?.signatures || [];
     if (service === "block.transactions") {
@@ -250,7 +250,7 @@ export async function scan(service: string, input: Ask) {
   if (service === "transaction.detail" || service === "transaction.actions" || service === "transaction.fees") {
     const signature = (input.signature || "").trim();
     if (!SIG.test(signature)) throw new Error("Pass a signature.");
-    const tx = await askNode("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]);
+    const tx = await askNode("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2 }]);
     const judged = await py({ op: "classify", tx: tx.result, owner: input.address || "" });
     if (service === "transaction.fees") return { ok: true, ready: true, service, source: "chain", via: tx.via, signature, feeSol: judged.feeSol };
     if (service === "transaction.actions") return { ok: true, ready: true, service, source: "chain", via: tx.via, signature, kind: judged.kind, legs: judged.legs, receivedMint: judged.receivedMint };

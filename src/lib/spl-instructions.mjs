@@ -47,6 +47,9 @@ export function base58Encode(bytes) {
  */
 export function firstSignatureFromWire(wire) {
   if (!(wire instanceof Uint8Array) || wire.length < 65) throw new Error("Signed transaction is malformed.");
+  if (wire[0] === 0x82) {
+    throw new Error("Solana v2 transactions keep typed signatures at the end and use a 64-character hex transaction ID from the v2 SDK or RPC.");
+  }
   // compact-u16 signature count
   let count = 0, shift = 0, offset = 0;
   for (;;) {

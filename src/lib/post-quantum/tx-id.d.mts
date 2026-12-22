@@ -1,0 +1,11 @@
+export declare const LEGACY_TX_ID_RE: RegExp;
+export declare const V2_TX_ID_RE: RegExp;
+export declare const SOLANA_TX_ID_RE: RegExp;
+export type TransactionIdKind = "legacy-base58" | "v2-hex" | "invalid";
+export declare function isLegacyTransactionId(value: unknown): value is string;
+export declare function isV2TransactionId(value: unknown): value is string;
+export declare function isSolanaTransactionId(value: unknown): value is string;
+export declare function classifyTransactionId(value: unknown): TransactionIdKind;
+export declare function isRawMlDsaJsonSignature(value: unknown): boolean;
+export declare function filterMixedSignatureRows<T extends { signature?: unknown }>(rows: readonly T[] | null | undefined): T[];
+export declare function rpcTransactionMatchesId(tx: { version?: unknown; transaction?: { signatures?: unknown } } | null | undefined, txId: string): boolean;

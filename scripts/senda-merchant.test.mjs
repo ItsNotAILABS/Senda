@@ -46,7 +46,7 @@ test('reconciliation uses immutable stored terms and only writes matching finali
  };
  const request=async(_,o)=>{
   const q=JSON.parse(o.body);
-  if(q.method==='getTransaction')assert.deepEqual(q.params,[sig,{encoding:'json',commitment:'finalized',maxSupportedTransactionVersion:0}]);
+  if(q.method==='getTransaction')assert.deepEqual(q.params,[sig,{encoding:'json',commitment:'finalized',maxSupportedTransactionVersion: 2}]);
   return Response.json({jsonrpc:'2.0',id:q.id,result:q.method==='getGenesisHash'?'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d':tx});
  };
  const options={env:{...env,SENDA_FINTECH_SOLANA_RPC:'https://rpc.example'},principal:principal('invoices:reconcile'),query,request};
