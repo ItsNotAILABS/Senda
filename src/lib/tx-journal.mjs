@@ -1,6 +1,6 @@
 /** Recoverable, wallet-scoped record of Solana submissions. This is NOT an audited ledger. */
 export const JOURNAL_KEY = 'senda.tx-journal.v1';
-const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
+const SIGNATURE = /^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/;
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const STATES = new Set(['pending', 'confirmed', 'finalized', 'failed']);
 const KINDS = new Set(['swap', 'send']);

@@ -75,7 +75,13 @@ def bill(
     path = resource.strip()
     if not path.startswith("/") or not 2 <= len(path) <= 64 or any(ch.isspace() for ch in path):
         raise ValueError("resource")
-    signature = _field(transaction, 64, "signature") if transaction.strip() else ""
+    tx_clean = transaction.strip()
+    if not tx_clean:
+        signature = ""
+    elif len(tx_clean) == 64 and all(ch in "0123456789abcdef" for ch in tx_clean):
+        signature = tx_clean
+    else:
+        signature = _field(tx_clean, 64, "signature")
     return "\n".join([SCHEMA, kind, name, pay, amount, path, signature])
 
 

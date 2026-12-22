@@ -106,10 +106,13 @@ pub fn bill(kind: &str, agent: &str, pay_to: &str, amount: &str, resource: &str,
     if !path.starts_with('/') || path.len() < 2 || path.len() > 64 || path.bytes().any(|byte| byte.is_ascii_whitespace()) {
         return Err("resource");
     }
-    let signature = if transaction.trim().is_empty() {
+    let tx_clean = transaction.trim();
+    let signature = if tx_clean.is_empty() {
         String::new()
+    } else if tx_clean.len() == 64 && tx_clean.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        tx_clean.to_string()
     } else {
-        field(transaction, 64).map_err(|_| "signature")?
+        field(tx_clean, 64).map_err(|_| "signature")?
     };
     Ok(format!("{SCHEMA}\n{kind}\n{name}\n{pay}\n{amount}\n{path}\n{signature}"))
 }

@@ -82,7 +82,7 @@ export function verifyPayment(tx,x){
 }
 export async function paymentVerify(x,{env={},request=fetch}={}){
  validatePayment(x);const call=await rpc(env,request);
- return verifyPayment(await call('getTransaction',[x.signature,{encoding:'json',commitment:'finalized',maxSupportedTransactionVersion:0}]),x);
+ return verifyPayment(await call('getTransaction',[x.signature,{encoding:'json',commitment:'finalized',maxSupportedTransactionVersion: 2}]),x);
 }
 export function riskExposure(x){
  shape(x,['collateralCents','notionalCents','adverseMoveBps']);

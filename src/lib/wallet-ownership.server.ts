@@ -7,7 +7,7 @@ import {issueWalletLink,confirmWalletLink,listOwnedWallets,readOwnedReceiptPage}
 const address=z.string().min(32).max(44).regex(/^[1-9A-HJ-NP-Za-km-z]+$/);
 const challengeId=z.string().uuid();
 const signature=z.string().regex(/^[0-9a-f]{128}$/);
-const cursor=z.object({slot:z.number().int().positive(),signature:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/)});
+const cursor=z.object({slot:z.number().int().positive(),signature:z.string().regex(/^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/)});
 function ready(){
  return process.env.SENDA_WALLET_LINK_ENABLED==="true"&&process.env.SENDA_ACTIVITY_INDEX_ENABLED==="true"&&process.env.VITE_AUTH_ENABLED!=="false"&&Boolean(process.env.DATABASE_URL?.trim());
 }

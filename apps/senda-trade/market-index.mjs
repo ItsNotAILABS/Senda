@@ -32,7 +32,7 @@ export async function indexPage({store,rpc,config,lane="head",limit=20,now=Date.
  const prints=[],blocks=new Map();
  for(const row of work){
   if(row.err!==null)continue;
-  const tx=await rpc("getTransaction",[row.signature,{...cfg,encoding:"json",maxSupportedTransactionVersion:0}]);
+  const tx=await rpc("getTransaction",[row.signature,{...cfg,encoding:"json",maxSupportedTransactionVersion: 2}]);
   if(!tx||tx.slot!==row.slot||tx.transaction?.signatures?.[0]!==row.signature||tx.meta?.err!==null||!Number.isSafeInteger(tx.blockTime))throw Error("Unresolved finalized transaction");
   const hits=extractPrints(tx,{...m,decimals,signature:row.signature,slot:row.slot,index:0});
   if(hits.length){if(!blocks.has(row.slot)){const b=await rpc("getBlock",[row.slot,{...cfg,transactionDetails:"signatures",rewards:false}]);if(!Array.isArray(b?.signatures))throw Error("Missing block ordering");blocks.set(row.slot,b.signatures);}

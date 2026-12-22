@@ -72,7 +72,7 @@ test("read-only mainnet RPC path checks genesis, reference, finality, transactio
  const r=rpcFixture(),proof=await verifySolanaPayReference(expected,{fetchImpl:r.fetchImpl});
  assert.equal(proof.verified,true);
  assert.deepEqual(r.calls.map(x=>x.method),["getGenesisHash","getSignaturesForAddress","getSignatureStatuses","getTransaction"]);
- assert.deepEqual(r.calls.at(-1).params,[signature,{encoding:"json",commitment:"finalized",maxSupportedTransactionVersion:0}]);
+ assert.deepEqual(r.calls.at(-1).params,[signature,{encoding:"json",commitment:"finalized",maxSupportedTransactionVersion: 2}]);
 });
 test("pending, wrong cluster, failed, missing, mismatched signature and RPC outage fail closed",async()=>{
  const pending=rpcFixture({status:{slot,err:null,confirmationStatus:"confirmed"}});

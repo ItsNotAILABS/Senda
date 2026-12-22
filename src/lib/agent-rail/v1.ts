@@ -84,9 +84,13 @@ export function writeBill(input: BillV1): { ok: true; body: string } | { ok: fal
   const transaction = input.transaction.trim();
   let signature = "";
   if (transaction) {
-    const sig = address(transaction, 64, "The signature is not a Solana signature.");
-    if (typeof sig !== "string") return { ok: false, line: sig.error };
-    signature = sig;
+    if (/^[0-9a-f]{64}$/.test(transaction)) {
+      signature = transaction;
+    } else {
+      const sig = address(transaction, 64, "The signature is not a Solana signature.");
+      if (typeof sig !== "string") return { ok: false, line: sig.error };
+      signature = sig;
+    }
   }
   const body = [SCHEMA, input.kind, agent, pay, input.amount, resource, signature].join("\n");
   return { ok: true, body };

@@ -5,6 +5,7 @@
  * an immutable commercial invoice separately before granting goods/services.
  */
 import {centsToUsdcRaw} from "../../src/lib/usdc-amount.mjs";
+import {isV2TransactionId,rpcTransactionMatchesId} from "../../src/lib/post-quantum/tx-id.mjs";
 
 const USDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const TOKEN="TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -34,7 +35,7 @@ function b58(value,length){
  return Buffer.from(bytes);
 }
 function key(value){b58(value,32);return value;}
-function sig(value){b58(value,64);return value;}
+function sig(value){if(isV2TransactionId(value))return value;b58(value,64);return value;}
 function raw(value){return typeof value==="string"&&RAW.test(value)&&BigInt(value)<=U64;}
 function accountKey(value){return typeof value==="string"?value:value?.pubkey;}
 function flattenKeys(message,meta){
@@ -124,7 +125,7 @@ export function verifyRawUsdcReferenceTransaction(tx,{reference,recipient,cents,
  let amount;
  try{amount=centsToUsdcRaw(cents);}catch{return unavailable("INVALID_PAYMENT_AMOUNT");}
  if(!tx||!Number.isSafeInteger(slot)||slot<1||tx.slot!==slot||tx.meta?.err!==null||
-   !Array.isArray(tx.transaction?.signatures)||tx.transaction.signatures[0]!==signature)
+   !rpcTransactionMatchesId(tx,signature))
   return unavailable("TRANSACTION_IDENTITY_OR_FINALITY_MISMATCH");
  const message=tx.transaction?.message,keys=flattenKeys(message,tx.meta);
  if(!keys||!Array.isArray(message?.instructions))return unavailable("TRANSACTION_SCHEMA_UNAVAILABLE");
@@ -218,7 +219,7 @@ export async function verifySolanaPayReference({reference,recipient,cents,signat
   if(status.slot!==row.slot)return reason("CONFLICTING_RPC_SLOTS");
   let tx;
   try{tx=await rpc("getTransaction",[row.signature,{
-   encoding:"json",commitment:"finalized",maxSupportedTransactionVersion:0}]);}
+   encoding:"json",commitment:"finalized",maxSupportedTransactionVersion: 2}]);}
   catch{return reason("SOLANA_RPC_UNAVAILABLE");}
   if(!tx){pending=true;continue;}
   const proof=verifyRawUsdcReferenceTransaction(tx,{
