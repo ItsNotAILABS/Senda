@@ -4,6 +4,7 @@
  * These functions quote, read, and describe. They do not submit a transaction.
  */
 
+import { createHash } from "node:crypto";
 import { CHAINS, SOLANA_MORE, SOL_MINT, USDC_MAINNET, mapChains, mapSolana } from "../src/lib/chain-tape-map.mjs";
 import { clearingPosture } from "../src/lib/clearing-posture.mjs";
 import { EDGENET_CLUSTER, MAX_SUPPORTED_TRANSACTION_VERSION, PACKET_LIMITS, ROADMAP, SENDA_MEASURED_SIZES, V2_LOADED_ACCOUNTS_DATA_LIMIT_BYTES, V2_WIRE, classifyTransactionId } from "../src/lib/post-quantum/index.mjs";
@@ -31,6 +32,7 @@ const PRESTOCKS = "https://prestocks.com/api/prestocks";
 const QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
 const QUOTE_API = "https://api.jup.ag/swap/v1/quote";
 const PRICE = "https://lite-api.jup.ag/price/v3?ids=";
+const PRICE_API = "https://api.jup.ag/price/v3?ids=";
 const LIFI = "https://li.quest/v1/quote";
 const LLAMA = "https://coins.llama.fi";
 const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
@@ -470,6 +472,444 @@ export async function chainTape() {
   };
 }
 
+
+export const AGENT_FEE_BPS = 2;
+
+function refuseSecrets(args) {
+  if (!args || typeof args !== "object") return;
+  for (const key of Object.keys(args)) {
+    if (/secret|private|mnemonic|seed|keypair/i.test(key)) {
+      throw new Error("Senda never accepts private keys, seeds, or secrets. Keep signing inside the wallet.");
+    }
+  }
+}
+
+export async function marketSnapshot({ query } = {}) {
+  const q = String(query || "").trim();
+  if (!q) throw new Error("Need a symbol or mint to look up.");
+  const upper = q.toUpperCase();
+  const book = markets();
+
+  const solMatch = book.solana.find((r) => r.symbol.toUpperCase() === upper || r.mint === q);
+  const evmMatch = book.evm.find((r) => r.tape.toUpperCase() === upper || r.symbol.toUpperCase() === upper || (typeof r.token === "string" && r.token.toLowerCase() === q.toLowerCase()));
+  const priceOnlyMatch = book.priceOnly.find((r) => r.symbol.toUpperCase() === upper);
+
+  let prints = [];
+  let tape = { ok: false, rows: [] };
+  const [printsRes, tapeRes] = await Promise.allSettled([listPrints(), chainTape()]);
+  if (printsRes.status === "fulfilled") prints = printsRes.value;
+  if (tapeRes.status === "fulfilled") tape = tapeRes.value;
+
+  const prestock = prints.find((r) => r.symbol.toUpperCase() === upper || r.mint === q || r.name.toUpperCase() === upper);
+  const tapeRow = tape.rows.find(
+    (r) =>
+      String(r.symbol || "").toUpperCase() === upper ||
+      (r.mint && r.mint === q) ||
+      (solMatch && r.mint === solMatch.mint) ||
+      (evmMatch && String(r.symbol || "").toUpperCase() === evmMatch.tape.toUpperCase()),
+  );
+
+  if (prestock) {
+    return {
+      found: true,
+      kind: "prestock",
+      symbol: prestock.symbol,
+      name: prestock.name,
+      mint: prestock.mint,
+      venue: "jupiter",
+      signable: true,
+      priceUsd: prestock.last,
+      markUsd: prestock.mark,
+      premiumPct: prestock.premium != null ? Math.round(prestock.premium * 10000) / 100 : null,
+      change24hPct: null,
+      source: "prestocks.com",
+      note: "Live PreStock print. Not a share. Call quote_swap or build_order_intent before signing.",
+    };
+  }
+  if (solMatch) {
+    let priceUsd = tapeRow?.usd ?? tapeRow?.price ?? null;
+    let change24hFrac = tapeRow?.change24h != null ? Number(tapeRow.change24h) : null;
+    let source = tapeRow ? "jupiter/defillama" : "book-only";
+    let note = "Solana book market. Wallet signs via Jupiter.";
+    if (!(priceUsd > 0) && solMatch.mint) {
+      for (const base of [PRICE, PRICE_API]) {
+        try {
+          const res = await fetch(base + encodeURIComponent(solMatch.mint), {
+            headers: { accept: "application/json", "user-agent": "Senda/1.0 (no custody)" },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) continue;
+          const body = await res.json();
+          const row = body?.[solMatch.mint];
+          if (row && Number(row.usdPrice) > 0) {
+            priceUsd = Number(row.usdPrice);
+            change24hFrac = row.priceChange24h != null && Number.isFinite(Number(row.priceChange24h)) ? Number(row.priceChange24h) / 100 : null;
+            source = "jupiter";
+            break;
+          }
+        } catch {
+          // try fallback endpoint; if unreachable keep priceUsd null
+        }
+      }
+      if (!(priceUsd > 0)) {
+        note = "Solana book market. Wallet signs via Jupiter. Live price unavailable (Jupiter unreachable).";
+      }
+    }
+    return {
+      found: true,
+      kind: "solana",
+      symbol: solMatch.symbol,
+      name: solMatch.name,
+      mint: solMatch.mint,
+      decimals: solMatch.decimals,
+      venue: solMatch.sign,
+      signable: solMatch.sign === "jupiter",
+      priceUsd,
+      change24hPct: change24hFrac != null ? Math.round(change24hFrac * 10000) / 100 : null,
+      source,
+      note,
+    };
+  }
+  if (evmMatch) {
+    return {
+      found: true,
+      kind: "evm",
+      symbol: evmMatch.symbol,
+      tape: evmMatch.tape,
+      chain: evmMatch.chain,
+      chainId: evmMatch.chainId,
+      token: evmMatch.token,
+      decimals: evmMatch.decimals,
+      venue: "lifi",
+      signable: true,
+      priceUsd: tapeRow?.usd ?? tapeRow?.price ?? null,
+      change24hPct: tapeRow?.change24h != null ? Math.round(Number(tapeRow.change24h) * 10000) / 100 : null,
+      source: tapeRow ? "defillama" : "book-only",
+      note: "EVM book market. Wallet signs via LI.FI.",
+    };
+  }
+  if (priceOnlyMatch || tapeRow) {
+    return {
+      found: true,
+      kind: "price_only",
+      symbol: priceOnlyMatch?.symbol || tapeRow?.symbol || upper,
+      name: priceOnlyMatch?.name || tapeRow?.name || upper,
+      venue: "price",
+      signable: false,
+      priceUsd: tapeRow?.usd ?? tapeRow?.price ?? null,
+      change24hPct: tapeRow?.change24h != null ? Math.round(Number(tapeRow.change24h) * 10000) / 100 : null,
+      source: tapeRow ? "defillama" : "book-only",
+      note: "Price-only reference. Senda does not sign this market.",
+    };
+  }
+  return {
+    found: false,
+    query: q,
+    signable: false,
+    note: "Not found on Senda Solana, PreStocks, or EVM books.",
+  };
+}
+
+export async function walletAccount({ address } = {}) {
+  refuseSecrets({ address });
+  const wallet = await readWallet(address);
+  const [tapeRes, printsRes] = await Promise.allSettled([chainTape(), listPrints()]);
+  const tapeRows = tapeRes.status === "fulfilled" ? tapeRes.value.rows : [];
+  const prints = printsRes.status === "fulfilled" ? printsRes.value : [];
+
+  const priceByMint = new Map();
+  priceByMint.set(USDC_MINT, { symbol: "USDC", price: 1 });
+  for (const row of tapeRows) {
+    const px = Number(row.usd ?? row.price);
+    if (row.mint && px > 0) {
+      priceByMint.set(row.mint, { symbol: row.symbol, price: px });
+    }
+    if (!row.mint && row.symbol === "SOL" && px > 0) {
+      priceByMint.set(SOL_MINT, { symbol: "SOL", price: px });
+    }
+  }
+  for (const p of prints) {
+    if (p.mint && Number(p.last) > 0) {
+      priceByMint.set(p.mint, { symbol: p.symbol, price: Number(p.last) });
+    }
+  }
+
+  const solInfo = priceByMint.get(SOL_MINT);
+  const solPrice = solInfo?.price ?? null;
+  const solUsd = solPrice != null ? Math.round(wallet.sol * solPrice * 100) / 100 : null;
+
+  let usdcBalance = 0;
+  let totalMarkedUsd = solUsd || 0;
+  const holdings = wallet.tokens.map((t) => {
+    const ref = priceByMint.get(t.mint);
+    const ui = Number(t.ui) || 0;
+    if (t.mint === USDC_MINT) usdcBalance += ui;
+    const markedUsd = ref?.price != null ? Math.round(ui * ref.price * 100) / 100 : null;
+    if (markedUsd != null) totalMarkedUsd += markedUsd;
+    return {
+      mint: t.mint,
+      symbol: ref?.symbol || null,
+      amount: t.amount,
+      decimals: t.decimals,
+      ui,
+      priceUsd: ref?.price ?? null,
+      markedUsd,
+      program: t.program,
+    };
+  });
+
+  return {
+    address: wallet.address,
+    sol: wallet.sol,
+    solPriceUsd: solPrice,
+    solUsd,
+    usdc: Math.round(usdcBalance * 100) / 100,
+    tokenCount: holdings.length,
+    holdings,
+    totalMarkedUsd: Math.round(totalMarkedUsd * 100) / 100,
+    spendCap: spendLimits(),
+    custody: false,
+    note: "Read directly from Solana RPC and marked to live public prints. Senda does not hold keys or custody funds.",
+  };
+}
+
+export async function buildOrderIntent(args = {}) {
+  refuseSecrets(args);
+  const side = args.side === "sell" ? "sell" : "buy";
+  const mode = ["paper", "quote_only", "sign_intent"].includes(args.mode) ? args.mode : "quote_only";
+  const sizeUsd = dollars(args.usd);
+  const wallet = args.wallet ? String(args.wallet).trim() : null;
+  if (wallet && wallet.length < 32) throw new Error("Wallet address looks too short.");
+
+  const query = String(args.mint || args.symbol || args.tape || "").trim();
+  if (!query) throw new Error("Need a symbol, mint, or EVM tape.");
+
+  const book = markets();
+  const upper = query.toUpperCase();
+  const solMatch = book.solana.find((r) => r.mint === query || r.symbol.toUpperCase() === upper);
+  const evmMatch = book.evm.find((r) => r.tape.toUpperCase() === upper || r.symbol.toUpperCase() === upper);
+
+  let prestock = null;
+  if (!solMatch && !evmMatch) {
+    try {
+      const prints = await listPrints();
+      prestock = prints.find((r) => r.mint === query || r.symbol.toUpperCase() === upper);
+    } catch {
+      prestock = null;
+    }
+  }
+
+  if (!solMatch && !evmMatch && !prestock) {
+    throw new Error("Market " + query + " is not a signable Senda market.");
+  }
+
+  const venue = evmMatch ? "lifi" : "jupiter";
+  const symbol = prestock?.symbol || solMatch?.symbol || evmMatch?.symbol;
+  const mint = prestock?.mint || solMatch?.mint || null;
+  const agentFeeUsd = Math.round(sizeUsd * (AGENT_FEE_BPS / 10000) * 10000) / 10000;
+  const createdAt = Date.now();
+  const expiresAt = createdAt + 60_000;
+
+  let quote = null;
+  let quoteError = null;
+  if (args.skipQuote !== true) {
+    try {
+      if (venue === "jupiter" && mint) {
+        quote = await quoteSwap({ mint, usd: sizeUsd, side });
+      } else if (venue === "lifi" && evmMatch) {
+        quote = await quoteEvm({ tape: evmMatch.tape, usd: sizeUsd, side, tokenRaw: args.tokenRaw });
+      }
+    } catch (err) {
+      quoteError = err instanceof Error ? err.message : "Quote unavailable.";
+    }
+  }
+
+  const canonical = JSON.stringify({
+    schema: "senda.order-intent.v1",
+    mode,
+    venue,
+    symbol,
+    mint,
+    chainId: evmMatch?.chainId ?? "solana-mainnet",
+    side,
+    usd: sizeUsd,
+    wallet,
+    outAmount: quote?.outAmount || quote?.toAmount || null,
+    createdAt,
+  });
+  const intentId = "senda_intent_" + createHash("sha256").update(canonical).digest("hex").slice(0, 16);
+
+  const handoffUrl =
+    venue === "jupiter" && mint
+      ? "https://jup.ag/swap/" + (side === "buy" ? USDC_MINT + "-" + mint : mint + "-" + USDC_MINT)
+      : "https://jumper.exchange/";
+
+  return {
+    schema: "senda.order-intent.v1",
+    intentId,
+    mode,
+    status: quote ? "ready_for_wallet_signature" : "quote_unavailable",
+    venue,
+    chain: evmMatch ? evmMatch.chain : "Solana",
+    symbol,
+    mint,
+    token: evmMatch?.token || null,
+    side,
+    usd: sizeUsd,
+    agentFeeBps: AGENT_FEE_BPS,
+    agentFeeUsd,
+    wallet,
+    quote,
+    quoteError,
+    createdAt: new Date(createdAt).toISOString(),
+    expiresAt: new Date(expiresAt).toISOString(),
+    signed: false,
+    custody: false,
+    requiresWalletSignature: true,
+    walletHandoff: {
+      url: handoffUrl,
+      deskPath: "/invest",
+      instructions:
+        mode === "paper"
+          ? "Paper mode intent. Do not sign or broadcast on chain."
+          : "Present this intent to the owner wallet (Senda Wallet, Phantom, Solflare, Backpack, or EVM wallet) for review and explicit signature.",
+    },
+    signingChecklist: [
+      "Verify symbol, mint/token address, and side match the owner instruction.",
+      "Verify notional USD is within the $5,000 Senda cap.",
+      "Verify price impact and slippage before signing in the wallet.",
+      "Senda never holds keys and never signs on the owner behalf.",
+    ],
+  };
+}
+
+export async function paperSimulateOrder(args = {}) {
+  refuseSecrets(args);
+  const side = args.side === "sell" ? "sell" : "buy";
+  const sizeUsd = dollars(args.usd);
+  const query = String(args.mint || args.symbol || "").trim();
+  if (!query) throw new Error("Need a symbol or mint to simulate.");
+
+  const stopLossPct = args.stopLossPct != null ? Number(args.stopLossPct) : null;
+  const takeProfitPct = args.takeProfitPct != null ? Number(args.takeProfitPct) : null;
+  if (stopLossPct != null && (!Number.isFinite(stopLossPct) || stopLossPct <= 0 || stopLossPct >= 95)) {
+    throw new Error("stopLossPct must be between 0 and 95.");
+  }
+  if (takeProfitPct != null && (!Number.isFinite(takeProfitPct) || takeProfitPct <= 0 || takeProfitPct > 1000)) {
+    throw new Error("takeProfitPct must be between 0 and 1000.");
+  }
+
+  let priceUsd = args.referencePrice != null && Number(args.referencePrice) > 0 ? Number(args.referencePrice) : null;
+  let symbol = query.toUpperCase();
+  let mint = null;
+  let venue = "paper";
+  let priceImpactPct = null;
+  let priceSource = priceUsd != null ? "caller_reference" : null;
+
+  if (priceUsd == null) {
+    const snap = await marketSnapshot({ query });
+    if (!snap.found) throw new Error("Market " + query + " not found on Senda books.");
+    symbol = snap.symbol || symbol;
+    mint = snap.mint || null;
+    venue = snap.venue || "paper";
+    if (snap.mint && snap.venue === "jupiter") {
+      try {
+        const q = await quoteSwap({ mint: snap.mint, usd: sizeUsd, side });
+        if (q.out > 0) {
+          priceUsd = side === "buy" ? sizeUsd / q.out : (snap.priceUsd || sizeUsd / q.out);
+          priceImpactPct = q.priceImpactPct != null ? Number(q.priceImpactPct) : null;
+          priceSource = "jupiter_live_quote";
+        }
+      } catch {
+        // fall back to live snapshot print if Jupiter quote is rate-limited
+      }
+    }
+    if (priceUsd == null && snap.priceUsd != null && snap.priceUsd > 0) {
+      priceUsd = snap.priceUsd;
+      priceSource = snap.source || "live_tape";
+    }
+  }
+
+  if (!(priceUsd > 0)) {
+    throw new Error("Live price unavailable for " + query + ". Pass referencePrice only for offline simulation.");
+  }
+
+  const feeUsd = Math.round(sizeUsd * (AGENT_FEE_BPS / 10000) * 10000) / 10000;
+  const netUsd = Math.max(0, sizeUsd - feeUsd);
+  const qty = netUsd / priceUsd;
+
+  const stopPrice = stopLossPct != null ? priceUsd * (side === "buy" ? 1 - stopLossPct / 100 : 1 + stopLossPct / 100) : null;
+  const targetPrice = takeProfitPct != null ? priceUsd * (side === "buy" ? 1 + takeProfitPct / 100 : 1 - takeProfitPct / 100) : null;
+  const riskUsd = stopLossPct != null ? Math.round(sizeUsd * (stopLossPct / 100) * 100) / 100 : null;
+  const rewardUsd = takeProfitPct != null ? Math.round(sizeUsd * (takeProfitPct / 100) * 100) / 100 : null;
+  const rewardToRisk = riskUsd && rewardUsd ? Math.round((rewardUsd / riskUsd) * 100) / 100 : null;
+
+  return {
+    schema: "senda.paper-fill.v1",
+    mode: "paper",
+    signed: false,
+    custody: false,
+    symbol,
+    mint,
+    venue,
+    side,
+    notionalUsd: sizeUsd,
+    agentFeeBps: AGENT_FEE_BPS,
+    feeUsd,
+    entryPriceUsd: Math.round(priceUsd * 1e6) / 1e6,
+    quantity: Math.round(qty * 1e8) / 1e8,
+    priceImpactPct,
+    priceSource,
+    risk: {
+      stopLossPct,
+      takeProfitPct,
+      stopPriceUsd: stopPrice != null ? Math.round(stopPrice * 1e6) / 1e6 : null,
+      targetPriceUsd: targetPrice != null ? Math.round(targetPrice * 1e6) / 1e6 : null,
+      maxLossUsd: riskUsd,
+      targetGainUsd: rewardUsd,
+      rewardToRisk,
+    },
+    simulatedAt: new Date().toISOString(),
+    note: "Paper simulation only. No wallet was prompted and no on-chain transaction was created.",
+  };
+}
+
+export function researchStatus() {
+  const parallaxOrigin = Boolean(process.env.PARRALAX_RESEARCH_ORIGIN);
+  const parallaxToken = Boolean(process.env.PARRALAX_RESEARCH_SERVICE_TOKEN && process.env.PARRALAX_RESEARCH_SERVICE_TOKEN.length >= 32);
+  const eventIntelOrigin = Boolean(process.env.SENDA_EVENT_INTELLIGENCE_ORIGIN);
+  const eventIntelToken = Boolean(process.env.SENDA_EVENT_INTELLIGENCE_TOKEN && process.env.SENDA_EVENT_INTELLIGENCE_TOKEN.length >= 16);
+
+  return {
+    schema: "senda.research-status.v1",
+    checkedAt: new Date().toISOString(),
+    providers: [
+      {
+        id: "parralax_research_swarm",
+        name: "PARRALAX Research Swarm",
+        configured: parallaxOrigin && parallaxToken,
+        status: parallaxOrigin && parallaxToken ? "configured" : "unavailable",
+        requiredEnv: ["PARRALAX_RESEARCH_ORIGIN", "PARRALAX_RESEARCH_SERVICE_TOKEN"],
+      },
+      {
+        id: "senda_event_intelligence",
+        name: "Senda Event Intelligence (Kalshi)",
+        configured: eventIntelOrigin && eventIntelToken,
+        status: eventIntelOrigin && eventIntelToken ? "configured" : "unavailable",
+        requiredEnv: ["SENDA_EVENT_INTELLIGENCE_ORIGIN", "SENDA_EVENT_INTELLIGENCE_TOKEN"],
+      },
+      {
+        id: "public_market_tape",
+        name: "Live Public Market Tape (PreStocks + Jupiter + DefiLlama)",
+        configured: true,
+        status: "available",
+        requiredEnv: [],
+      },
+    ],
+    note: "Senda never invents headlines or market reports when external research providers are unconfigured.",
+  };
+}
+
 const empty = { type: "object", properties: {}, additionalProperties: false };
 
 export const TOOLS = [
@@ -586,6 +1026,72 @@ export const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "market_snapshot",
+    description: "Unified live market snapshot for any Senda Solana, PreStocks, or EVM symbol or mint.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Symbol (SOL, OPENAI, ETH) or Solana mint / EVM token address" },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "wallet_account",
+    description: "Read a Solana wallet SOL, USDC, and SPL token balances marked to live public prints. Read only; no custody.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        address: { type: "string", description: "Public Solana wallet address" },
+      },
+      required: ["address"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "build_order_intent",
+    description: "Build a deterministic, unsigned Senda order intent (with live quote and wallet handoff) for an external agent. The wallet signs; Senda never holds keys.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbol: { type: "string", description: "Market symbol (e.g. SOL, OPENAI, WETH)" },
+        mint: { type: "string", description: "Solana mint address" },
+        tape: { type: "string", description: "EVM tape symbol (e.g. ETH, BTC, ARB)" },
+        side: { type: "string", enum: ["buy", "sell"] },
+        usd: { type: "number", description: "Notional size in USD ($1 to $5000)" },
+        wallet: { type: "string", description: "Optional public wallet address that will sign" },
+        mode: { type: "string", enum: ["paper", "quote_only", "sign_intent"] },
+        tokenRaw: { type: "string", description: "Raw EVM token amount when selling on EVM" },
+      },
+      required: ["usd"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "paper_simulate_order",
+    description: "Simulate a paper trade fill with live Senda pricing, 2 bps agent fee, and optional stop-loss / take-profit risk math. Zero real funds.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbol: { type: "string" },
+        mint: { type: "string" },
+        side: { type: "string", enum: ["buy", "sell"] },
+        usd: { type: "number", description: "Paper notional size in USD ($1 to $5000)" },
+        stopLossPct: { type: "number", description: "Optional stop-loss distance in percent" },
+        takeProfitPct: { type: "number", description: "Optional take-profit distance in percent" },
+        referencePrice: { type: "number", description: "Optional explicit price for offline paper simulation" },
+      },
+      required: ["usd"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "research_status",
+    description: "Check which web research and event-intelligence backends are configured on this Senda instance without exposing secrets.",
+    inputSchema: empty,
+  },
 ];
 
 
@@ -632,6 +1138,11 @@ export async function callTool(name, args = {}) {
   if (name === "usdc_pay_link") return { url: usdcPayLink(args.to, args.usd, args.memo) };
   if (name === "cover_terms") return coverTerms(args.last, args.usd);
   if (name === "gift_window") return giftWindow(args);
+  if (name === "market_snapshot") return marketSnapshot(args);
+  if (name === "wallet_account") return walletAccount(args);
+  if (name === "build_order_intent") return buildOrderIntent(args);
+  if (name === "paper_simulate_order") return paperSimulateOrder(args);
+  if (name === "research_status") return researchStatus();
   if (name === "post_quantum_spec") return postQuantumSpec(args);
   throw new Error(`Unknown tool ${name}`);
 }
