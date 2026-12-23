@@ -94,7 +94,17 @@ export function formatUsd(p: number): string {
   if (!(p > 0)) return "—";
   if (p >= 1000) return `$${p.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
   if (p >= 100) return `$${p.toFixed(2)}`;
+  if (p < 0.005 && p.toFixed(2) === "0.00") return `$${smallUsd(p)}`;
   return `$${p.toFixed(2)}`;
+}
+
+/** A price that two decimals would round to 0.00 keeps four significant digits, as plain decimals. */
+function smallUsd(p: number): string {
+  const text = p.toPrecision(4);
+  if (!text.includes("e")) return text;
+  const [mantissa, exp] = text.split("e");
+  const digits = mantissa.replace(".", "");
+  return `0.${"0".repeat(-Number(exp) - 1)}${digits}`;
 }
 
 export function formatValuation(n: number): string {
