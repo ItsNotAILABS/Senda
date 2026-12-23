@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { askNode } from "@/lib/solana-nodes";
 import { readBook } from "@/lib/tx-tape";
 import { feeOf, historyOf, holdersOf, nodeFee, walletOf } from "@/lib/node-desk";
+import { geckoGet } from "@/lib/gecko";
+import { fetchZcashInfra, readZecPrice } from "@/lib/zcash-status.mjs";
 
 const CHAIN = [
   "getBalance",
@@ -103,6 +105,13 @@ async function one(call: Call) {
       return fail(id, -32000, e instanceof Error ? e.message : "The fee did not come back.");
     }
   }
+  if (call.method === "zcash_status" || call.method === "zcash_tip") {
+    return { jsonrpc: "2.0", id, result: await fetchZcashInfra() };
+  }
+  if (call.method === "zcash_price") {
+    const priced = await geckoGet("/simple/price?ids=zcash&vs_currencies=usd&include_24hr_change=true", 30_000);
+    return { jsonrpc: "2.0", id, result: readZecPrice(priced.ok ? priced.body : null) };
+  }
   if (!CHAIN_SET.has(call.method)) return fail(id, -32601, "Method not offered.");
   const params = Array.isArray(call.params) ? call.params : [];
   if (params.length > 6) return fail(id, -32602, "Too many params.");
@@ -126,16 +135,18 @@ export const Route = createFileRoute("/api/rpc")({
           chain: "solana-mainnet",
           rpc,
           nodeUrls: { rpc, holders: rpc, wallet: rpc, history: rpc, fee: rpc },
-          methods: [...CHAIN, "getOrderBook", "senda_holders", "senda_wallet", "senda_history", "senda_fee"],
+          methods: [...CHAIN, "getOrderBook", "senda_holders", "senda_wallet", "senda_history", "senda_fee", "zcash_status", "zcash_tip", "zcash_price"],
           calls: {
             holders: { method: "senda_holders", params: ["<mint>"] },
             wallet: { method: "senda_wallet", params: ["<address>"] },
             history: { method: "senda_history", params: ["<address>", 10] },
             fee: { method: "senda_fee", params: [] },
+            zcash: { method: "zcash_status", params: [] },
+            zcashPrice: { method: "zcash_price", params: [] },
           },
           fee: nodeFee(),
           orderBook: "getOrderBook with the mint. Bids and asks are the swaps on the deepest Solana pools for that mint. Any mint, not a short list.",
-          chainNote: "Point the Whop agents at this one URL. Holder lookup, wallet value, transaction history, and the fee estimate are senda_holders, senda_wallet, senda_history, and senda_fee. The ledger is read from the node pool. This process is the node they call.",
+          chainNote: "Point agents at this one URL. Solana reads are the ledger methods plus senda_holders, senda_wallet, senda_history, and senda_fee. Zcash reads are zcash_status, zcash_tip, and zcash_price. A Zcash payment is still the person's wallet. This process does not hold a Zcash key and does not send ZEC.",
         });
       },
       POST: async ({ request }) => {

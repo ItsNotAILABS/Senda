@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readZcashStatus } from "./zcash-status.mjs";
+import { readBlockchair, readZcashStatus, readZecPrice, statusFrom } from "./zcash-status.mjs";
 
 const LIVE = {
   status: "ready",
@@ -28,4 +28,22 @@ test("a body that is not mainnet does not invent a tip", () => {
   assert.equal(row.signs, false);
   assert.match(row.line, /did not give a mainnet tip/);
   assert.equal(row.line.includes("Visible tip"), false);
+});
+
+test("a missed lightwallet uses the public height, and a quote is not a fill", () => {
+  const missed = statusFrom({ status: "syncing", network: "zcash-testnet" }, { data: { blocks: 3706012 } });
+  assert.equal(missed.ok, true);
+  assert.equal(missed.source, "blockchair");
+  assert.equal(missed.visibleTip, 3706012);
+  assert.equal(missed.signs, false);
+  assert.match(missed.line, /does not send ZEC/);
+  const kept = statusFrom(LIVE, { data: { blocks: 1 } });
+  assert.equal(kept.source, "lightwallet");
+  assert.equal(kept.visibleTip, 3700508);
+  assert.equal(readBlockchair({ data: { blocks: 12 } }), null);
+  const price = readZecPrice({ zcash: { usd: 412.5, usd_24h_change: 1.2 } });
+  assert.equal(price.ok, true);
+  assert.equal(price.signs, false);
+  assert.match(price.line, /not a fill/);
+  assert.equal(readZecPrice({}).ok, false);
 });
