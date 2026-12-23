@@ -76,7 +76,10 @@ export function readTicket(ticket,secret,userId,{now=Date.now(),lookup=false}={}
 }
 export function chainOutcome(v){
  if(!v||!Number.isSafeInteger(v.slot)||v.slot<=0)return {status:"pending",slot:null};
- if(v.err!=null)return {status:"failed",slot:v.slot};
+ // An error on a non-finalized fork is not a terminal failure.
+ if(v.err!=null)return v.confirmationStatus==="finalized"
+  ? {status:"failed",slot:v.slot}
+  : {status:"pending",slot:null};
  if(v.err===null&&v.confirmationStatus==="finalized")return {status:"finalized",slot:v.slot};
  if(v.err===null&&v.confirmationStatus==="confirmed")return {status:"confirmed",slot:v.slot};
  return {status:"pending",slot:null};
