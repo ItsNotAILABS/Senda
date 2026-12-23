@@ -15,7 +15,14 @@ export function ChangelogDesk() {
         <ol className="mt-10 space-y-10">
           {CHANGELOG.map((rel) => (
             <li key={rel.version} className="border-t border-white/10 pt-6">
-              <p className="font-mono text-[12px] tracking-[0.16em] text-[#c6a36a] uppercase">{rel.version}</p>
+              <h2 id={`release-${rel.version.replaceAll(".", "-")}`} className="scroll-mt-28 font-mono text-[12px] tracking-[0.16em] text-[#c6a36a] uppercase target:text-[#9dffb0]">
+                <a
+                  href={`#release-${rel.version.replaceAll(".", "-")}`}
+                  className="-my-3 inline-flex min-h-11 items-center rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9dffb0]"
+                >
+                  {rel.version}
+                </a>
+              </h2>
               <ul className="mt-3 space-y-2 text-[15px] leading-snug text-white/85">
                 {rel.notes.map((line) => (
                   <li key={line}>{line}</li>
