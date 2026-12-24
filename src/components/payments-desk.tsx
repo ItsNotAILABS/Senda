@@ -29,6 +29,7 @@ import { connectPhantom, readChain, splHolding } from "@/lib/phantom";
 import { noteSpan } from "@/lib/profile-fns";
 import { lastBuildMs, paySol, payToken, payUsdc, warmSend } from "@/lib/solana-pay";
 import { laneOf } from "@/lib/slot";
+import { useWallet } from "@/lib/use-wallet";
 import { CCYS, CCY_META, formatMoney, type Ccy, type Contact, type Tx } from "@/lib/wallet";
 import { FxAccount } from "@/components/fx-account";
 import { cn } from "@/lib/utils";

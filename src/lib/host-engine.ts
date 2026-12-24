@@ -13,11 +13,8 @@ type Child = {
 };
 
 function nodeSpawn(cmd: string, args: string[], cwd?: string): Child {
-  type SpawnModule = { spawn: (c: string, a: string[], o: object) => Child };
-  const proc = process as typeof process & { getBuiltinModule?: (id: string) => SpawnModule };
-  const mod = proc.getBuiltinModule?.("node:child_process") ??
-    (Function("return require")() as (id: string) => SpawnModule)("node:child_process");
-  return mod.spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+  const req = Function("return require")() as (id: string) => { spawn: (c: string, a: string[], o: object) => Child };
+  return req("node:child_process").spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
 }
 
 function nodeExists(path: string): boolean {

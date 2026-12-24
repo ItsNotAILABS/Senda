@@ -46,6 +46,20 @@ function contains(hay: Uint8Array, needle: Uint8Array): boolean {
   return false;
 }
 
+const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const TOKEN_2022_PROGRAM = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+
+/** The program that owns the mint decides its associated token address. Native and wrapped SOL stay on the classic program. */
+async function mintProgram(mint: string, rpc: (method: string, params: unknown[]) => Promise<unknown>): Promise<PublicKey> {
+  if (mint === SOL) return TOKEN_PROGRAM;
+  const body = (await rpc("getAccountInfo", [mint, { encoding: "base64" }])) as { value?: { owner?: string } | null } | null;
+  const owner = body?.value?.owner;
+  if (!owner) throw new Error("The mint account did not load. The wallet was not asked to sign.");
+  if (owner === TOKEN_2022_PROGRAM.toBase58()) return TOKEN_2022_PROGRAM;
+  if (owner === TOKEN_PROGRAM.toBase58()) return TOKEN_PROGRAM;
+  throw new Error("The mint is not a token mint. The wallet was not asked to sign.");
+}
+
 /** Refuse unless this fresh quote still beats Jupiter and the transaction matches it. */
 export async function bindDflowTx(
   input: {
@@ -108,8 +122,9 @@ export async function bindDflowTx(
   }
   const sourceMint = input.inputMint === SOL ? SOL : input.inputMint;
   const destMint = input.outputMint === SOL ? SOL : input.outputMint;
-  const source = getAssociatedTokenAddressSync(new PublicKey(sourceMint), new PublicKey(input.owner), true).toBase58();
-  const dest = getAssociatedTokenAddressSync(new PublicKey(destMint), new PublicKey(input.owner), true).toBase58();
+  const owner = new PublicKey(input.owner);
+  const source = getAssociatedTokenAddressSync(new PublicKey(sourceMint), owner, true, await mintProgram(sourceMint, rpc)).toBase58();
+  const dest = getAssociatedTokenAddressSync(new PublicKey(destMint), owner, true, await mintProgram(destMint, rpc)).toBase58();
   if (!keys.has(source)) throw new Error("The source account is not this wallet. The wallet was not asked to sign.");
   if (!keys.has(dest)) throw new Error("The output account is not this wallet. The wallet was not asked to sign.");
   return tx;

@@ -38,5 +38,14 @@ class AgentBillV1Test(unittest.TestCase):
         self.assertTrue(checkpoint_due(100))
 
 
+    def test_v2_hex_transaction_id(self) -> None:
+        v2_id = "5f2cd2917fcbff4177e1970cf04a92125f3ec9ca4cdccc0016154022ed56c2dc"
+        body = bill("platform", "Desk", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "1000000", "/agents", v2_id)
+        parsed = read_bill(body)
+        self.assertEqual(parsed["transaction"], v2_id)
+        with self.assertRaises(ValueError):
+            bill("platform", "Desk", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "1000000", "/agents", v2_id.upper())
+
+
 if __name__ == "__main__":
     unittest.main()

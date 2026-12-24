@@ -1,7 +1,7 @@
 /** Persist only directly observed public Solana chain receipts. Not a custodial ledger.
  * Local journal entries, client labels, account balances and user claims are excluded.
  */
-const SIG=/^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
+const SIG=/^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/;
 const ADDRESS=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const RAW=/^-?(?:0|[1-9][0-9]*)$/;
 const STATES=new Set(["confirmed","finalized","failed"]);

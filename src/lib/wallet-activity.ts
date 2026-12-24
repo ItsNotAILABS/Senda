@@ -4,7 +4,7 @@ import {PublicKey} from "@solana/web3.js";
 import {z} from "zod";
 import {normalizeWalletActivity,selectActivityPage,type WalletActivityRow,type ActivityCursor} from "@/lib/wallet-activity-core.mjs";
 
-const SIGNATURE=/^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
+const SIGNATURE=/^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/;
 const USDC=new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const TOKEN=new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ATA=new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -121,7 +121,7 @@ export const getWalletActivity=createServerFn({method:"POST"})
   for(let i=0;i<eligible.length;i+=4){
    await Promise.all(eligible.slice(i,i+4).map(async row=>{
     try{transactions[row.signature]=await rpc("getTransaction",[
-     row.signature,{encoding:"jsonParsed",commitment:"confirmed",maxSupportedTransactionVersion:0}
+     row.signature,{encoding:"jsonParsed",commitment:"confirmed",maxSupportedTransactionVersion: 2}
     ])}catch{/* No invented token amount when RPC details unavailable. */}
    }));
   }

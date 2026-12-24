@@ -2,8 +2,8 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { pyJson } from "@/lib/host-engine";
-import type { LeverageIntent, LeverageQuote } from "@/lib/leverage-review";
+import { leverageInput, leverageQuote } from "@/lib/leverage-admission";
+import type { LeverageIntent } from "@/lib/leverage-review";
 
 const BASE = "https://perps-api.jup.ag/v1";
 const HEADERS = {
@@ -75,21 +75,13 @@ export const jupPerpBook = createServerFn({ method: "GET" }).handler(async (): P
   return rows;
 });
 
-type Rejected = { ok: false; error: string };
-
 function increaseBuilder(maxLeverage: 20 | 50) {
   return async ({ data }: { data: LeverageIntent }) => {
     const intent = { ...data, maxLeverage };
-    const admission = await pyJson("senda_risk", JSON.stringify({ op: "leverage_input", intent })) as
-      Rejected | { ok: true; payload: Record<string, string> };
-    if (!admission.ok) throw new Error(admission.error);
-    const body = await post("/positions/increase", admission.payload);
+    const body = await post("/positions/increase", leverageInput(intent));
     const tx = typeof body.serializedTxBase64 === "string" ? body.serializedTxBase64 : "";
     if (!tx) throw new Error("Jupiter did not build the position.");
-    const review = await pyJson("senda_risk", JSON.stringify({ op: "leverage_review", intent, quote: body.quote })) as
-      Rejected | { ok: true; quote: LeverageQuote };
-    if (!review.ok) throw new Error(review.error);
-    return { tx, quote: review.quote };
+    return { tx, quote: leverageQuote(intent, body.quote) };
   };
 }
 

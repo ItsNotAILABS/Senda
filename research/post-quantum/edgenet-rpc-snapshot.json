@@ -1,0 +1,119 @@
+{
+  "capturedAt": "2026-12-22T23:24:30.086Z",
+  "rpcEndpoint": "https://edgenet.solana.com",
+  "note": "Public read-only Solana Edgenet JSON-RPC snapshot. No private keys, seeds, or secrets.",
+  "cluster": {
+    "health": "ok",
+    "version": {
+      "feature-set": 1495167912,
+      "solana-core": "5.0.0-alpha.2"
+    },
+    "genesisHash": "wnK3YuJPu95kQmNkCsSNZVphQBANPDxqXVrwBQndFWk",
+    "slot": 2347182,
+    "epochInfo": {
+      "absoluteSlot": 2347174,
+      "blockHeight": 2278571,
+      "epoch": 260,
+      "slotIndex": 7174,
+      "slotsInEpoch": 9000,
+      "transactionCount": 866747
+    },
+    "tokenAccountRentExemptionLamports": 2039280
+  },
+  "readPathBehavior": {
+    "v2QueryWithMaxVersion0Error": {
+      "code": -32015,
+      "message": "Transaction version (2) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 2"
+    },
+    "mlDsa44CheckoutJson": {
+      "transactionId": "5f2cd2917fcbff4177e1970cf04a92125f3ec9ca4cdccc0016154022ed56c2dc",
+      "version": 2,
+      "slot": 2338439,
+      "feeLamports": 5000,
+      "jsonSignatures0Length": 5099,
+      "jsonSignatures0Prefix": "31xE3dT51m1nLmhG97XS9hSx...",
+      "base64WireLength": 5480,
+      "lookupByJsonSignatures0Result": {
+        "code": -32602,
+        "message": "Invalid param: WrongSize"
+      }
+    },
+    "v2Ed25519CheckoutJson": {
+      "transactionId": "4775f28deb11d39d51c34c3f1b07e2b3f98abe198472db4d74f878e1ba125b38",
+      "version": 2,
+      "slot": 2338457,
+      "feeLamports": 5000,
+      "jsonSignatures0Length": 88,
+      "lookupByJsonSignatures0Result": null
+    },
+    "getSignatureStatusesByCanonicalIds": [
+      {
+        "id": "5f2cd2917fcbff4177e1970cf04a92125f3ec9ca4cdccc0016154022ed56c2dc",
+        "confirmationStatus": "finalized",
+        "slot": 2338439,
+        "err": null
+      },
+      {
+        "id": "3b89e077c48149a24932bcd2c158295c1c3db0c2eb96361b606737dbacb417f4",
+        "confirmationStatus": "finalized",
+        "slot": 2338421,
+        "err": null
+      },
+      {
+        "id": "4775f28deb11d39d51c34c3f1b07e2b3f98abe198472db4d74f878e1ba125b38",
+        "confirmationStatus": "finalized",
+        "slot": 2338457,
+        "err": null
+      },
+      {
+        "id": "2aUAt1jRbhVxGgYSRhmofAvTrB6E4DVRmXoVm3TqdmUg1TFQqVW4w6etPFTvxprKwgYpLgDfHAzihxzca5yCnz4a",
+        "confirmationStatus": "finalized",
+        "slot": 2338475,
+        "err": null
+      },
+      {
+        "id": "0e342b58ac85ea4bcafc250d9d62432d8ba86260cff585bece2f3f37d3022103",
+        "confirmationStatus": "finalized",
+        "slot": 2335048,
+        "err": null
+      }
+    ],
+    "getSignaturesForAddressMixedHistorySample": [
+      {
+        "signature": "2aUAt1jRbhVxGgYSRhmofAvTrB6E4DVRmXoVm3TqdmUg1TFQqVW4w6etPFTvxprKwgYpLgDfHAzihxzca5yCnz4a",
+        "length": 88,
+        "format": "legacy-base58",
+        "slot": 2338475,
+        "confirmationStatus": "finalized"
+      },
+      {
+        "signature": "4775f28deb11d39d51c34c3f1b07e2b3f98abe198472db4d74f878e1ba125b38",
+        "length": 64,
+        "format": "v2-hex",
+        "slot": 2338457,
+        "confirmationStatus": "finalized"
+      },
+      {
+        "signature": "7MEVMn7PLwLMQh2RxaUwXKXz1pBUpZyGUS7XBMKZaHCJYZmEXunfK12js314nX12kXnAxdsJaPEGBhz4QTids2L",
+        "length": 87,
+        "format": "legacy-base58",
+        "slot": 2338385,
+        "confirmationStatus": "finalized"
+      },
+      {
+        "signature": "5ieeCStWXJNPeeQiHUcHYH6zqkmTUUpN4RcuBgyAL6sux8rWaNCWUce974vcoVtb7MsTKhecQ1q24gyJVW2B16g3",
+        "length": 88,
+        "format": "legacy-base58",
+        "slot": 2338350,
+        "confirmationStatus": "finalized"
+      },
+      {
+        "signature": "5rHB5vaFMTjZs8oFa2J5EhZvYRW2B7xnJxz8N66CvKETZGiNgjhbGonGjBq3wHx9WntsXfDLYgZLJ2XhmsrGHyoh",
+        "length": 88,
+        "format": "legacy-base58",
+        "slot": 2338300,
+        "confirmationStatus": "finalized"
+      }
+    ]
+  }
+}

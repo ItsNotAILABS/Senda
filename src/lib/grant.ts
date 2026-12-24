@@ -40,7 +40,7 @@ export function revokeMemo(signature: string): string {
 }
 
 export function parseRevoke(text: string): string | null {
-  const match = text.match(/SENDA REVOKE v1 ([1-9A-HJ-NP-Za-km-z]{80,90})/);
+  const match = text.match(/SENDA REVOKE v1 ([1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})/);
   return match?.[1] ?? null;
 }
 

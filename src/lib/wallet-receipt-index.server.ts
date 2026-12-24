@@ -23,7 +23,7 @@ export async function indexChainReceiptsFromRpc(rows:WalletActivityRow[],owner:s
  );
  return {status:"indexed" as const,stored:saved.stored};
 }
-const receiptCursor=z.object({slot:z.number().int().positive(),signature:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/)});
+const receiptCursor=z.object({slot:z.number().int().positive(),signature:z.string().regex(/^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/)});
 const schema=z.object({owner:z.string().min(32).max(44),
  limit:z.number().int().min(1).max(50).default(30),
  olderThanSlot:z.number().int().positive().nullable().optional(),

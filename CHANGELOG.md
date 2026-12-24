@@ -2,8 +2,9 @@
 
 ## 1.0.50
 
-- Review SOL, ETH and BTC perpetuals before signing: Jupiter entry, open fee and liquidation at a glance.
-- Quotes expire or are discarded when wallet or inputs change. A signed Jupiter request is not a fill.
+- Senda now carries native Solana v2 and post-quantum ML-DSA-44 compatibility. Transaction IDs accept both legacy base58 signatures and 64-character hex v2 IDs across receipts, journals, bills, proofs, and the database.
+- RPC readers request `maxSupportedTransactionVersion: 2`, v2 packet limits allow up to 8,192 bytes, off-curve addresses are no longer assumed to be PDAs, and agents can query the rules through the `post_quantum_spec` MCP tool.
+- Existing accounts keep their wallets, orders, receipts, and balances. Ed25519 wallet login stays as it was until wallets define ML-DSA message signing. Nothing was deployed or reset.
 
 ## 1.0.49
 

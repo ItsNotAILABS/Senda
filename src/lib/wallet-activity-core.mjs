@@ -1,5 +1,5 @@
 /** Wallet Activity: chain-derived, account-scoped receipts. No signing or balance authority. */
-const SIG=/^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
+const SIG=/^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/;
 const ADDR=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const USDC="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const integer=x=>Number.isSafeInteger(x)&&x>=0;

@@ -67,7 +67,7 @@ func statusOf(url, signature string) (obs, bool) {
 }
 
 func landed(url, signature string) bool {
-	result, ok := rpc(url, "getTransaction", []any{signature, map[string]any{"commitment": "confirmed", "maxSupportedTransactionVersion": 0}})
+	result, ok := rpc(url, "getTransaction", []any{signature, map[string]any{"commitment": "confirmed", "maxSupportedTransactionVersion": 2}})
 	if !ok || string(result) == "null" {
 		return false
 	}

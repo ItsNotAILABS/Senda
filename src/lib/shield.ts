@@ -160,7 +160,7 @@ export async function openCase(text: string): Promise<ShieldCase> {
   const kind = caseKind(id);
   if (!kind) throw new Error("Paste a signature or a Solana address.");
   if (kind === "signature") {
-    const tx = (await rpc("getTransaction", [id, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }])) as Parameters<typeof readSignature>[1];
+    const tx = (await rpc("getTransaction", [id, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }])) as Parameters<typeof readSignature>[1];
     const base = readSignature(id, tx);
     const lead = base.flows[0]?.owner || base.signers[0] || "";
     const hops = await hopsFor(rpc, lead, id).catch(() => [] as ShieldHop[]);

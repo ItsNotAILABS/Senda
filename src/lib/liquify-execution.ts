@@ -125,7 +125,7 @@ async function observeReceipt(userId:string,requestId:string):Promise<Receipt>{
  let reason=source?"NET_WALLET_SPL_TOKEN_DELTAS":"NO_FINALIZED_SPL_SETTLEMENT_EVIDENCE";
  if(status==="finalized"&&!source){
   try{
-   const tx=await rpc("getTransaction",[entry.signature,{encoding:"jsonParsed",commitment:"finalized",maxSupportedTransactionVersion:0}]);
+   const tx=await rpc("getTransaction",[entry.signature,{encoding:"jsonParsed",commitment:"finalized",maxSupportedTransactionVersion: 2}]);
    const evidence=reconcileLiquifySettlement({
     owner:entry.owner,signature:entry.signature,inputMint:entry.input_mint,outputMint:entry.output_mint
    },tx);

@@ -180,7 +180,7 @@ async function readSwap(
   quoteMint: string,
   sol: number,
 ): Promise<ChainPrint | null> {
-  const tx = (await chainRpc("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]).catch(() => null)) as {
+  const tx = (await chainRpc("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2 }]).catch(() => null)) as {
     blockTime?: number | null;
     meta?: { err?: unknown; preTokenBalances?: Bal[]; postTokenBalances?: Bal[] };
   } | null;

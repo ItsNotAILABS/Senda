@@ -625,6 +625,34 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
           },
         ],
       },
+      {
+        id: "post-quantum",
+        title: "Post-quantum (Solana v2)",
+        body: [
+          {
+            h: "Opaque transaction IDs",
+            p: [
+              "Solana v2 transactions — whether signed with Ed25519 or post-quantum ML-DSA-44 — use a 64-character lowercase hex transaction ID instead of an 80–90 character base58 signature. Senda treats transaction IDs as opaque strings and accepts both formats across receipts, recovery journals, agent bills, finality proofs, and Postgres tables.",
+              "Address histories from getSignaturesForAddress mix hex v2 IDs and base58 legacy signatures in the same list. Senda keeps both instead of dropping v2 rows, and never looks up a v2 transaction by its JSON signatures[0] value (which is the raw 5,099-character base58 signature for ML-DSA-44).",
+            ],
+          },
+          {
+            h: "Wire layout, packet size, and RPC reads",
+            p: [
+              "A v2 transaction starts with version byte 0x82 and places typed signatures after the message. One ML-DSA-44 signer adds 3,734 bytes (3,669 bytes over v2 Ed25519). Every measured single-signer Senda shape — SOL transfer (3,898 B), x402 USDC payment (4,007 B), USDC checkout (4,141–4,298 B), treasury spend_to (4,107 B), and the 6-payment batch (4,257–4,579 B) — fits in the 8,192-byte limit. A dual ML-DSA-44 6-payment batch reaches about 8,313 bytes and requires the 12,288-byte limit planned for February 2027.",
+              "All Senda RPC readers request maxSupportedTransactionVersion: 2. v2 builders set an explicit loaded-accounts-data-size limit (10 MiB default) so ATA-creating checkouts do not fail at 256 KiB.",
+            ],
+          },
+          {
+            h: "Addresses, login, and native module",
+            p: [
+              "Every ML-DSA-44 wallet address is off-curve by design, so off-curve membership alone is no longer treated as proof of a PDA. Off-chain wallet login stays Ed25519 until Solana wallets standardize ML-DSA message signing.",
+              "Senda ships these parameters, parsers, and classifiers as a native module in src/lib/post-quantum, backed by firsthand Edgenet (Agave 5.0.0-alpha.2) measurements in research/post-quantum and docs/post-quantum.",
+            ],
+          },
+        ],
+      },
+
     ],
   },
   {

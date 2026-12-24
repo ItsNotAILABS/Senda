@@ -210,7 +210,7 @@ export async function readWalletLedger(owner: string, before?: string): Promise<
   const parsed = await mapPool(sigs, 4, async (row) => {
     const tx = (await rpc(
       "getTransaction",
-      [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }],
+      [row.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 2, commitment: "confirmed" }],
       true,
     ).catch(() => null)) as ChainTx | null;
     return classifyLedger(owner, String(row.signature), Number(row.slot || tx?.slot || 0), row.blockTime ?? null, tx, Boolean(row.err));

@@ -1,6 +1,6 @@
 /** Poll Solana signature status. Submission is not a successful fill. */
 export async function waitForChainConfirmation(signature, getStatus, options = {}) {
-  if (typeof signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(signature)) {
+  if (typeof signature !== "string" || !/^(?:[1-9A-HJ-NP-Za-km-z]{80,90}|[0-9a-f]{64})$/.test(signature)) {
     throw new Error("The wallet did not return a valid Solana transaction signature.");
   }
   const attempts = Math.min(40, Math.max(1, Number(options.attempts) || 15));
