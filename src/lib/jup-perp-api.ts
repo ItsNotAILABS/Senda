@@ -2,6 +2,8 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { leverageInput, leverageQuote } from "@/lib/leverage-admission";
+import type { LeverageIntent } from "@/lib/leverage-review";
 
 const BASE = "https://perps-api.jup.ag/v1";
 const HEADERS = {
@@ -24,14 +26,6 @@ export type JupPerpMarket = {
   mint: string;
   price: number | null;
   change: number | null;
-};
-
-export type JupPerpQuote = {
-  leverage: string;
-  liquidationPriceUsd: string;
-  positionSizeUsd: string;
-  collateralUsdDelta: string;
-  openFeeUsd: string;
 };
 
 function usdRaw(raw: string | undefined): number {
@@ -81,42 +75,31 @@ export const jupPerpBook = createServerFn({ method: "GET" }).handler(async (): P
   return rows;
 });
 
-export const jupPerpOpen = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        owner: z.string().min(32).max(50),
-        asset: z.enum(["SOL", "ETH", "BTC"]),
-        side: z.enum(["long", "short"]),
-        collateral: z.number().min(10).max(5000),
-        leverage: z.number().min(1.1).max(20),
-      })
-      .parse(input),
-  )
-  .handler(async ({ data }) => {
-    const body = await post("/positions/increase", {
-      walletAddress: data.owner,
-      asset: data.asset,
-      inputToken: "USDC",
-      inputTokenAmount: String(Math.round(data.collateral * 1e6)),
-      side: data.side,
-      leverage: String(Math.round(data.leverage * 10) / 10),
-      maxSlippageBps: "100",
-    });
+function increaseBuilder(maxLeverage: 20 | 50) {
+  return async ({ data }: { data: LeverageIntent }) => {
+    const intent = { ...data, maxLeverage };
+    const body = await post("/positions/increase", leverageInput(intent));
     const tx = typeof body.serializedTxBase64 === "string" ? body.serializedTxBase64 : "";
     if (!tx) throw new Error("Jupiter did not build the position.");
-    const quote = (body.quote ?? {}) as JupPerpQuote;
-    return {
-      tx,
-      quote: {
-        leverage: Number(quote.leverage) || data.leverage,
-        liquidation: usdRaw(quote.liquidationPriceUsd),
-        size: usdRaw(quote.positionSizeUsd),
-        collateral: usdRaw(quote.collateralUsdDelta) || data.collateral,
-        fee: usdRaw(quote.openFeeUsd),
-      },
-    };
-  });
+    return { tx, quote: leverageQuote(intent, body.quote) };
+  };
+}
+
+const increaseInput = (maxLeverage: 20 | 50) => z.object({
+  owner: z.string().min(32).max(44),
+  asset: z.enum(["SOL", "ETH", "BTC"]),
+  side: z.enum(["long", "short"]),
+  collateral: z.number().min(10).max(5000),
+  leverage: z.number().min(1.1).max(maxLeverage),
+});
+
+export const jupPerpOpen = createServerFn({ method: "POST" })
+  .validator((input: unknown) => increaseInput(20).parse(input))
+  .handler(increaseBuilder(20));
+
+export const jupPerpDeskOpen = createServerFn({ method: "POST" })
+  .validator((input: unknown) => increaseInput(50).parse(input))
+  .handler(increaseBuilder(50));
 
 export type JupPosition = {
   pubkey: string;

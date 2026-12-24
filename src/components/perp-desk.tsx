@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   PERP_MARKETS,
@@ -14,6 +14,8 @@ import {
   type PerpQuote,
   type PerpStats,
 } from "@/lib/jup-perps";
+import { liveSolAddress } from "@/lib/phantom";
+import { leverageReviewError } from "@/lib/leverage-review";
 import { spendCap } from "@/lib/spend-cap";
 import { liqRoom } from "@/lib/venue-risk";
 import { cn } from "@/lib/utils";
@@ -36,6 +38,8 @@ export function PerpDesk() {
   const [lev, setLev] = useState(5);
   const [busy, setBusy] = useState("");
   const [draft, setDraft] = useState<PerpQuote | null>(null);
+  const [reviewClock, setReviewClock] = useState(0);
+  const pendingOpen = useRef(false);
   const [positions, setPositions] = useState<PerpPosition[]>([]);
   const market = PERP_MARKETS.find((m) => m.asset === asset) ?? PERP_MARKETS[0];
   const book = books[asset];
@@ -85,6 +89,14 @@ export function PerpDesk() {
     setDraft(null);
   }, [asset, collateral, lev]);
 
+  useEffect(() => {
+    if (!draft) return;
+    const tick = () => setReviewClock(Date.now());
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [draft]);
+
   async function wallet(): Promise<string> {
     if (owner) return owner;
     const addr = await connectPerpWallet();
@@ -93,11 +105,13 @@ export function PerpDesk() {
   }
 
   async function review(side: "long" | "short") {
+    setDraft(null);
     setBusy(side);
     try {
       const cap = spendCap();
       if (collateral > cap) throw new Error(`Collateral is $${collateral.toFixed(0)}. Your send cap is $${cap}. Raise it on Your money.`);
-      const who = await wallet();
+      const who = liveSolAddress() || await wallet();
+      setOwner(who);
       const q = await quoteIncrease({
         walletAddress: who,
         asset,
@@ -114,16 +128,24 @@ export function PerpDesk() {
   }
 
   async function signOpen() {
-    if (!draft) return;
+    if (!draft || pendingOpen.current) return;
+    const issue = leverageReviewError(draft, { owner: liveSolAddress() || owner, asset, collateral, leverage: lev, side: draft.side }, spendCap(), Date.now());
+    if (issue) {
+      setDraft(null);
+      toast.error(issue);
+      return;
+    }
+    pendingOpen.current = true;
+    setDraft(null);
     setBusy("sign");
     try {
-      const sig = await signPerpRequest(draft.tx, "increase-position");
-      toast.success(`Request signed. ${sig.slice(0, 8)}… Jupiter’s keeper fills it.`);
-      setDraft(null);
-      if (owner) setPositions(await loadPerpPositions(owner));
+      const sig = await signPerpRequest(draft.tx, "increase-position", draft);
+      toast.success(`Request submitted. ${sig.slice(0, 8)}… Check positions after Jupiter's keeper processes it.`);
+      void loadPerpPositions(draft.intent.owner).then(setPositions).catch(() => undefined);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "The wallet did not sign.");
+      toast.error(e instanceof Error ? e.message : "Couldn't verify submission. Check your wallet before requesting again.");
     } finally {
+      pendingOpen.current = false;
       setBusy("");
     }
   }
@@ -144,6 +166,7 @@ export function PerpDesk() {
   }
 
   const size = collateral * lev;
+  const draftIssue = draft && leverageReviewError(draft, { owner, asset, collateral, leverage: lev, side: draft.side }, spendCap(), reviewClock);
 
   return (
     <div>
@@ -240,17 +263,17 @@ export function PerpDesk() {
       {draft ? (
         <section className="mt-4 rounded-2xl border border-white/15 bg-[#141820] p-4">
           <p className="text-sm font-semibold">
-            {draft.side === "long" ? "Long" : "Short"} {asset}-PERP · {draft.leverage.toFixed(1)}×
+            {draft.side === "long" ? "Long" : "Short"} {draft.intent.asset}-PERP · {draft.leverage.toFixed(1)}×
           </p>
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
             <Stat k="Entry" v={money(draft.entry, draft.entry >= 1000 ? 1 : 2)} />
-            <Stat k="Size" v={money(draft.sizeUsd, 2)} />
-            <Stat k="Collateral" v={money(draft.collateralUsd, 2)} />
+            <Stat k="Position size" v={money(draft.sizeUsd, 2)} />
+            <Stat k="Position collateral" v={money(draft.collateralUsd, 2)} />
             <Stat k="Open fee" v={money(draft.feeUsd, 2)} />
             <Stat k="Liquidation" v={money(draft.liq, draft.liq >= 1000 ? 1 : 2)} />
           </dl>
-          <p className="mt-3 text-xs text-muted">This quote is the request, not the fill. The keeper has about 45 seconds. If it expires, review again.</p>
-          <button type="button" disabled={!!busy} onClick={() => void signOpen()} className="mt-3 min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-accent-fg disabled:opacity-40">
+          <p className="mt-3 text-xs text-muted">{draftIssue || `${draft.liquidationDistancePct.toFixed(2)}% from quoted entry to liquidation. A signature submits a request; Jupiter’s keeper processes it separately.`}</p>
+          <button type="button" disabled={!!busy || !!draftIssue} onClick={() => void signOpen()} className="mt-3 min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-accent-fg disabled:opacity-40">
             {busy === "sign" ? "Waiting for the wallet…" : `Sign ${draft.side}`}
           </button>
         </section>

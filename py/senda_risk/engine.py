@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import sys
 
+from .leverage import leverage
+
 MAX_DRAWDOWN = 0.15
 
 
@@ -22,6 +24,8 @@ def drawdown(series: list) -> float:
 
 
 def review(body: dict) -> dict:
+    if body.get("op") in ("leverage_input", "leverage_review"):
+        return leverage(body)
     side = body.get("side")
     if side not in ("buy", "sell"):
         return {"ok": False, "error": "That is not a side."}

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FillCard } from "@/components/fill-card";
 import { MarkChart } from "@/components/mark-chart";
-import { noteAct } from "@/lib/book";
 import { driftBook, type DriftMarket } from "@/lib/drift-book";
 import { jupPerpOpen, jupPerpPositions, type JupAsset, type JupPosition } from "@/lib/jup-perp-api";
-import { connectPhantom, sendVersioned } from "@/lib/phantom";
+import { connectPhantom, liveSolAddress, sendVersioned } from "@/lib/phantom";
+import { assertLeverageSigner, bindLeverageReview, leverageReviewError, type LeverageReview } from "@/lib/leverage-review";
+import { spendCap } from "@/lib/spend-cap";
 import { useWalletCtx as useWallet } from "@/lib/wallet-context";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +26,10 @@ export function SolPerps() {
   const [lev, setLev] = useState(2);
   const [busy, setBusy] = useState(false);
   const [positions, setPositions] = useState<JupPosition[]>([]);
-  const [fill, setFill] = useState<{ title: string; symbol: string; sig: string } | null>(null);
+  const [request, setRequest] = useState<{ title: string; sig: string } | null>(null);
+  const [draft, setDraft] = useState<LeverageReview | null>(null);
+  const [reviewClock, setReviewClock] = useState(0);
+  const pendingOpen = useRef(false);
   const [trail, setTrail] = useState<Record<string, number[]>>({});
   const shown = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -71,57 +74,84 @@ export function SolPerps() {
     };
   }, [owner, busy]);
 
+  useEffect(() => { setDraft(null); }, [pick, lev, margin]);
+  useEffect(() => {
+    if (!draft) return;
+    const tick = () => setReviewClock(Date.now());
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [draft]);
+
   async function trade(side: "long" | "short") {
     if (!market?.sign) return;
     const marginN = Number(margin);
-    if (!(marginN >= 10)) {
-      toast.error("Jupiter wants at least $10 of USDC on Solana.");
+    if (!Number.isFinite(marginN) || marginN < 10 || marginN > spendCap()) {
+      toast.error("Choose at least $10 USDC and stay within your spend cap.");
       return;
     }
+    setDraft(null);
     setBusy(true);
     try {
-      const who = owner || (await connectPhantom());
+      const who = liveSolAddress() || owner || (await connectPhantom());
       if (!owner) {
         const kept = wallet.linkChain(who, "Phantom", "phantom");
         if (!kept.ok && kept.error !== "Already linked.") throw new Error(kept.error || "The wallet did not stay.");
       }
-      const built = await jupPerpOpen({
-        data: { owner: who, asset: market.sign as JupAsset, side, collateral: marginN, leverage: lev },
-      });
+      const intent = { owner: who, asset: market.sign as JupAsset, side, collateral: marginN, leverage: lev };
+      const startedAt = Date.now();
+      setDraft(bindLeverageReview(await jupPerpOpen({ data: intent }), intent, startedAt));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Jupiter did not quote the position.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const current = draft && market?.sign ? { owner: liveSolAddress() || owner, asset: market.sign as JupAsset, side: draft.side, collateral: Number(margin), leverage: lev } : null;
+  const draftIssue = draft && current ? leverageReviewError(draft, current, spendCap(), reviewClock) : null;
+
+  async function signOpen() {
+    if (!draft || !current || pendingOpen.current) return;
+    const issue = leverageReviewError(draft, current, spendCap(), Date.now());
+    if (issue) {
+      setDraft(null);
+      toast.error(issue);
+      return;
+    }
+    pendingOpen.current = true;
+    setDraft(null);
+    setBusy(true);
+    try {
       const { Buffer } = await import("buffer");
       if (!globalThis.Buffer) globalThis.Buffer = Buffer;
       const { VersionedTransaction } = await import("@solana/web3.js");
-      const tx = VersionedTransaction.deserialize(Buffer.from(built.tx, "base64"));
+      const tx = VersionedTransaction.deserialize(Buffer.from(draft.tx, "base64"));
+      const active = liveSolAddress();
+      const lateIssue = leverageReviewError(draft, { ...current, owner: active || current.owner }, spendCap(), Date.now());
+      if (lateIssue) throw new Error(lateIssue);
+      assertLeverageSigner(draft.intent.owner, tx.message.staticAccountKeys
+        .slice(0, tx.message.header.numRequiredSignatures).map((key) => key.toBase58()), active);
       const sig = await sendVersioned(tx);
-      noteAct({
-        kind: "swap",
-        title: `${side} ${market.symbol}-PERP ${lev}x`,
-        detail: `$${marginN} USDC on Solana · Jupiter`,
-        signature: sig,
-      });
-      setFill({ title: `${side === "long" ? "Long" : "Short"} ${market.symbol}`, symbol: market.symbol, sig });
-      setPositions(await jupPerpPositions({ data: { owner: who } }).catch(() => positions));
+      setRequest({ title: `${draft.side === "long" ? "Long" : "Short"} ${draft.intent.asset}`, sig });
+      void jupPerpPositions({ data: { owner: draft.intent.owner } }).then(setPositions).catch(() => undefined);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "The position did not send.");
+      toast.error(e instanceof Error ? e.message : "Couldn't verify submission. Check your wallet before requesting again.");
     } finally {
+      pendingOpen.current = false;
       setBusy(false);
     }
   }
 
   return (
     <div className="space-y-3">
-      {fill ? (
-        <FillCard
-          title={fill.title}
-          symbol={fill.symbol}
-          amount={`$${margin}`}
-          paid={`$${margin} USDC`}
-          received={`${fill.symbol}-PERP`}
-          where="Solana"
-          when="Just now"
-          sig={fill.sig}
-          onDone={() => setFill(null)}
-        />
+      {request ? (
+        <div role="status" className="rounded-xl border border-white/10 px-4 py-3">
+          <p className="text-sm font-semibold">{request.title} request submitted</p>
+          <p className="text-xs text-white/60">Not a fill. Check Open Positions after Jupiter’s keeper processes it.</p>
+          <a className="mt-1 inline-block text-xs underline" href={`https://explorer.solana.com/tx/${encodeURIComponent(request.sig)}`} target="_blank" rel="noreferrer">View Solana request</a>
+          <button type="button" className="ml-3 text-xs underline" onClick={() => setRequest(null)}>Dismiss</button>
+        </div>
       ) : null}
       <div className="flex flex-wrap gap-2">
         <span className="rounded-full bg-[#c6f56a] px-3 py-1 text-xs font-semibold text-black">Solana</span>
@@ -185,11 +215,20 @@ export function SolPerps() {
                   <span className="text-[11px] tracking-[0.14em] text-white/45">LEVERAGE {lev.toFixed(1)}×</span>
                   <input type="range" min={1.1} max={20} step={0.1} value={lev} onChange={(e) => setLev(Number(e.target.value))} className="mt-2 w-full accent-white" />
                 </label>
-                <p className="mt-1 text-[11px] text-white/40">Jupiter builds the position. Phantom signs it on Solana. The fill card waits for that signature.</p>
+                <p className="mt-1 text-[11px] text-white/40">Review Jupiter’s quote before signing. A signature submits a request, not a confirmed fill.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button type="button" disabled={busy} onClick={() => void trade("long")} className="min-h-12 rounded-full bg-[#c6f56a] text-sm font-semibold text-black disabled:opacity-40">Long</button>
-                  <button type="button" disabled={busy} onClick={() => void trade("short")} className="min-h-12 rounded-full bg-[#ff5d73] text-sm font-semibold text-black disabled:opacity-40">Short</button>
+                  <button type="button" disabled={busy} onClick={() => void trade("long")} className="min-h-12 rounded-full bg-[#c6f56a] text-sm font-semibold text-black disabled:opacity-40">Review long</button>
+                  <button type="button" disabled={busy} onClick={() => void trade("short")} className="min-h-12 rounded-full bg-[#ff5d73] text-sm font-semibold text-black disabled:opacity-40">Review short</button>
                 </div>
+                {draft && current ? (
+                  <section className="mt-3 rounded-xl border border-white/10 p-3">
+                    <p className="text-sm font-semibold">{draft.intent.asset} · {draft.side} · {draft.leverage.toFixed(1)}×</p>
+                    <p className="mt-1 text-xs text-white/65">Entry {money(draft.entry)} · Position {money(draft.sizeUsd)} · Open fee {draft.feeUsd === 0 ? "$0.00" : money(draft.feeUsd)}</p>
+                    <p className="text-xs text-white/65">Liquidation {money(draft.liq)} · {draft.liquidationDistancePct.toFixed(2)}% from entry</p>
+                    {draftIssue ? <p className="text-xs text-[#ff5d73]">{draftIssue}</p> : null}
+                    <button type="button" disabled={busy || !!draftIssue} onClick={() => void signOpen()} className="mt-2 min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">Sign {draft.side}</button>
+                  </section>
+                ) : null}
               </>
             ) : (
               <p className="mt-4 text-sm text-white/70">

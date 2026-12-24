@@ -45,8 +45,8 @@ async function check(path,expectedText){
 try{
  const results=[];
  results.push(await check("/","<title>"));
- results.push(await check("/payments/activity","Every payment has a trail."));
- results.push(await check("/payments/activity","Governed money for agents"));
+ results.push(await check("/payments/activity",">Activity<"));
+ results.push(await check("/payments/activity","Nothing sent yet."));
  console.log(JSON.stringify({status:"pass",source:"packaged-nitro-preview",results},null,2));
 }catch(e){
  console.error("[senda:ssr-smoke] Failed:",e instanceof Error?e.message:e);

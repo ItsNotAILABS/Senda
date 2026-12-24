@@ -620,6 +620,7 @@ const BOOKS: { id: string; label: string; lede: string; pages: Page[] }[] = [
             p: [
               "Chart, Quotes, Spot, PreStocks, xStocks, Perps, FX and metals, Commodities, Pairs, Ostium, Options, Stakes, Borrow, Cover, Send, and Portfolio each keep their own page.",
               "A new chain is a row on the Chains desk. It is not a reason to delete a market.",
+              "On the Solana perps desks, review Jupiter’s entry, fee and liquidation before signing. Changed or expired quotes need a new review. A submitted wallet request is not a keeper fill.",
             ],
           },
         ],
