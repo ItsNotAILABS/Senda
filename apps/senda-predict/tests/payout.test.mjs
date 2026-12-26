@@ -24,3 +24,10 @@ test('Subpenny amounts are not rounded to zero in calculation',()=>{
  const s=scenario({amount:'1',entry:'0.9999'});
  assert.equal(s.quantity,100n);assert.equal(s.unused,100n);assert.equal(formatMoney(s.unused),'<$0.01');
 });
+
+test('Alternative settlement models a split plus fees and partial exit without double counting',()=>{
+ const s=scenario({mode:'contracts',amount:'10',entry:'40',entryFee:'1',exit:'65',exitFee:'0.25',exitPercent:'50',alternative:'50'});
+ assert.deepEqual(s.alternative,{payout:500000n,gross:5000000n,net:0n,afterExitNet:500000n});
+ assert.equal(scenario({amount:'10',entry:'40',alternative:'0'}).alternative.net,-10000000n);
+ assert.equal(scenario({amount:'10',entry:'40',alternative:'100.01'}).ok,false);
+});

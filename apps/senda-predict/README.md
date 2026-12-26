@@ -47,3 +47,13 @@ Do not claim buy/exit/claim is network-certified until a funded test wallet comp
 ### Optional Chromium receipt regression
 
 The normal local tests cover the actual standalone HTTP server and mounted wallet interface against injected, read-only fixture data. With Playwright and Chromium installed, run `SENDA_PREDICT_BROWSER_SMOKE=1 CHROMIUM_PATH=/path/to/chromium node --test tests/receipt-http.test.mjs` after the build. The fixture blocks external browser requests, never signs, and tests desktop and phone-sized receipt recovery controls. Physical wallet/device and live on-chain lifecycle are separate release gates.
+
+### Outcome and settlement review
+
+The scenario planner distinguishes conditional full payout, zero payout, and an optional alternative settlement amount. It uses exact integer micro-units and includes entered entry and exit fees; a blank fee is excluded, not zero. A partial exit retains only the remaining quantity for settlement. This is neither a probability forecast nor a venue quote. A source-provided Kalshi notional seeds the scenario; only finalized status with a timestamp and in-range settlement value establishes the reported per-side settlement. Polymarket catalog token identifiers must be distinct valid unsigned 256-bit integers and are mapped by explicit outcome order. They are catalog identifiers, not independently verified execution assets. Jupiter result labels are provider reports, not proof of claim eligibility. Split/alternative settlements must never be treated as certain $1/$0 outcomes.
+
+The pinned native Devnet PM-AMM planner fixes the winning basis at one mUSDC test unit and losing basis at zero. Actual wallet review remains separate, using the unsigned simulated amount, minimum receipt and explicit SOL costs. Senda Originals are forecasts only. No claim or order path is added for external venues. Provider feed permissions are unchanged.
+
+Reference contracts: [Kalshi Get Market](https://docs.kalshi.com/api-reference/market/get-market), [Polymarket Positions & Tokens](https://docs.polymarket.com/concepts/positions-tokens), [Polymarket RFQ market IDs](https://docs.polymarket.com/partners/rfq-trades), [Jupiter Predict FAQ](https://docs.jup.ag/user-docs/trade/predict/faq). Fixture evidence only; funded live/Devnet trading and redemption are not certified here.
+
+Run `npm test` and `npm run build`. Optional actual local Chromium review: `SENDA_PREDICT_BROWSER_SMOKE=1 CHROMIUM_PATH=/path/to/chromium node --test --test-concurrency=1 tests/receipt-http.test.mjs tests/settlement-http.test.mjs`, with Playwright available. The HTTP fixture permits only synthetic provider reads, no outbound trading.

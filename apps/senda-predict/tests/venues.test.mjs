@@ -62,3 +62,10 @@ test('Jupiter public mode does not republish legacy Kalshi rows',async()=>{
  const read=createReader({now:()=>now,scopes:()=>['display'],fetcher:async()=>Response.json(m)});
  await assert.rejects(read('jupiter','X-1'),{status:404});
 });
+
+test('Catalog exact token identity follows outcome order and rejects collisions',()=>{
+ const m=normalize('polymarket',{...poly,clobTokenIds:'["22","11"]'},now);
+ assert.deepEqual(m.outcomeIds,{yes:'11',no:'22'});
+ assert.equal(m.settlementBasis,'venue-split-possible');
+ assert.equal(normalize('polymarket',{...poly,clobTokenIds:'["22","22"]'},now).outcomeIds,null);
+});

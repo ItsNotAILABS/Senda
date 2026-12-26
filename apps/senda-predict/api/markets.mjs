@@ -15,6 +15,7 @@ export function identity(mode,id){
  return typeof id==='string'&&id.length<182&&(mode==='senda'?/^[a-z][a-z0-9-]{2,64}$/.test(id):mode==='live'?TICKER.test(id):mode==='polymarket'?/^[1-9][0-9]{0,31}$/.test(id):mode==='jupiter'?JID.test(id):mode==='devnet'?ADDRESS.test(id):false);
 }
 const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
+const outcomeText=(yes,no)=>({yes:clean(yes,220)||'YES',no:clean(no,220)||'NO'});
 const price=x=>typeof x==='string'&&/^(0|1)(\.\d{1,6})?$/.test(x)&&Number(x)>0&&Number(x)<=1?Number(x):null;
 const micro=x=>Number.isSafeInteger(x)&&x>0&&x<=1e6?x/1e6:null;
 const time=x=>Number.isFinite(x)&&x>0&&x<8_640_000_000_000_000?x:null;
@@ -25,7 +26,11 @@ export function normalize(mode,r,now=Date.now()){
   const close=time(Date.parse(r.close_time)), title=clean(r.title,220)||clean(r.yes_sub_title,220);
   if(!close||!title)return null;
   const open=r.status==='active'&&close>now;
-  return {id:r.ticker,title,subtitle:clean(r.yes_sub_title,150),close,open,result:['yes','no'].includes(r.result)?r.result:null,
+  const notional=price(r.notional_value_dollars), finalYes=typeof r.settlement_value_dollars==='string'&&/^0(?:\.0{1,6})?$/.test(r.settlement_value_dollars)?0:price(r.settlement_value_dollars);
+  const settled=r.status==='finalized'&&time(Date.parse(r.settlement_ts))!==null&&notional!==null&&finalYes!==null&&finalYes<=notional;
+  const result=settled&&r.result==='yes'&&finalYes===notional?'yes':settled&&r.result==='no'&&finalYes===0?'no':null;
+  return {id:r.ticker,title,subtitle:clean(r.yes_sub_title,150),close,open,result,notional,finalSettlement:settled?{yes:finalYes,no:Number((notional-finalYes).toFixed(6))}:null,
+    outcomeLabels:outcomeText(r.yes_sub_title,r.no_sub_title),settlementBasis:'venue-conditional',
     yes:open?price(r.yes_ask_dollars):null,no:open?price(r.no_ask_dollars):null,bidYes:open?price(r.yes_bid_dollars):null,bidNo:open?price(r.no_bid_dollars):null,category:/^KX(?:BTC|ETH|SOL|XRP|DOGE|CRYPTO)/.test(r.ticker)?'crypto':null,primary:clean(r.rules_primary,4000),secondary:clean(r.rules_secondary,4000),rules:[clean(r.rules_primary,4000),clean(r.rules_secondary,4000)].filter(Boolean),
     source:'Kalshi',venue:'https://kalshi.com/markets/'+r.event_ticker.toLowerCase(),verify:K+'/markets/'+r.ticker,
     activity:Math.max(0,Number(r.volume_24h_fp)||0)};
@@ -35,13 +40,15 @@ export function normalize(mode,r,now=Date.now()){
   const outcomes=decode(r.outcomes), prices=decode(r.outcomePrices);
   const normalized=Array.isArray(outcomes)?outcomes.map(x=>typeof x==='string'?x.trim().toLowerCase():''):[];
   if(!identity(mode,r.id)||normalized.length!==2||!normalized.includes('yes')||!normalized.includes('no'))return null;
+  const tokens=decode(r.clobTokenIds), tokenId=x=>typeof x==='string'&&/^[1-9][0-9]{0,77}$/.test(x)&&BigInt(x)<(1n<<256n);
+  const outcomeIds=Array.isArray(tokens)&&tokens.length===2&&tokens.every(tokenId)&&tokens[0]!==tokens[1]?{yes:tokens[normalized.indexOf('yes')],no:tokens[normalized.indexOf('no')]}:null;
   const title=clean(r.question,220),close=time(Date.parse(r.endDate));
   if(!title||!close||typeof r.active!=='boolean'||typeof r.closed!=='boolean')return null;
   const open=r.active&&!r.closed&&now<close;
   const indicative=label=>open&&Array.isArray(prices)&&prices.length===2?price(String(prices[normalized.indexOf(label)])):null;
   return {id:r.id,title,subtitle:'Polymarket Global · indicative only',close,open,result:null,
     yes:null,no:null,bidYes:null,bidNo:null,indicativeYes:indicative('yes'),indicativeNo:indicative('no'),
-    source:'Polymarket Global',primary:clean(r.description,4000),rules:[],activity:0,
+    outcomeIds,settlementBasis:'venue-split-possible',source:'Polymarket Global',primary:clean(r.description,4000),rules:[],activity:0,
     verify:P+'/markets/'+r.id,capability:'catalog-only'};
  }
  if(mode==='jupiter'){
@@ -50,7 +57,7 @@ export function normalize(mode,r,now=Date.now()){
   const title=parent&&leg&&parent!==leg&&leg.length<32?clean(parent+' · '+leg,220):leg||parent,close=time(Number(r.closeTime)*1000);
   if(!title||!close)return null;
   const open=r.status==='open'&&close>now;
-  return {id:r.marketId,title,subtitle:clean(r.eventTitle,150),close,open,result:['yes','no'].includes(r.result)?r.result:null,
+  return {id:r.marketId,title,subtitle:clean(r.eventTitle,150),close,open,result:null,reportedResult:['yes','no'].includes(r.result)?r.result:null,settlementBasis:'venue-split-possible',
    yes:open?micro(r.pricing?.buyYesPriceUsd):null,no:open?micro(r.pricing?.buyNoPriceUsd):null,bidYes:open?micro(r.pricing?.sellYesPriceUsd):null,bidNo:open?micro(r.pricing?.sellNoPriceUsd):null,category:clean(r.category,50).toLowerCase()||null,primary:clean(r.rulesPrimary,4000),secondary:clean(r.rulesSecondary,4000),rules:[clean(r.rulesPrimary,4000),clean(r.rulesSecondary,4000)].filter(Boolean),
    source:'Jupiter · '+(r.provider==='kalshi'?'Kalshi (legacy)':'Polymarket'),venue:r.provider==='kalshi'?null:'https://jup.ag/prediction',verify:'https://docs.jup.ag/user-docs/trade/predict',activity:0};
  }
@@ -105,7 +112,7 @@ export function createReader({fetcher=fetch,now=Date.now,key=()=>process.env.JUP
      close:x.close,open:x.open,result:x.winning,marketStatus:x.resolved?'resolved':x.open?'open':'closed',
      yes:null,no:null,indicativeYes:x.mark,indicativeNo:x.mark===null?null:1-x.mark,
      verify:'https://explorer.solana.com/address/'+x.id+'?cluster=devnet',rules:[],
-     primary:'The question is recorded on Solana Devnet. A final outcome is shown only when recorded by this market’s on-chain resolution authority.',
+     settlementBasis:'devnet-binary',primary:'The question is recorded on Solana Devnet. A final outcome is shown only when recorded by this market’s on-chain resolution authority.',
      secondary:'Resolution authority: '+x.authority+'. No independent oracle or dispute process is asserted for this test market.',
      activity:0,capability:'devnet-wallet'
     }));

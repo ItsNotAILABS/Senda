@@ -45,3 +45,13 @@ test('Market card model resists markup injection; native standalone and test sha
  const b=await render({mode:'devnet',market:addr},async()=>({mode:'devnet',observedAt:now,markets:[normalize('devnet',open,now)]}));
  assert.match(b,/id="yes"/);assert.match(b,/id="no"/);assert.match(b,/test tokens only/i);
 });
+
+test('A provider result is not finalized payout without consistent settlement and notional evidence',()=>{
+ const m={...live,status:'finalized',result:'yes',notional_value_dollars:'1.0000',settlement_value_dollars:'1.0000',settlement_ts:close,yes_sub_title:'Above 150',no_sub_title:'At or below 150'};
+ assert.equal(normalize('live',m,now).result,'yes');
+ assert.deepEqual(normalize('live',m,now).outcomeLabels,{yes:'Above 150',no:'At or below 150'});
+ assert.deepEqual(normalize('live',{...m,settlement_value_dollars:'0.5000'},now).finalSettlement,{yes:.5,no:.5});
+ assert.equal(normalize('live',{...m,settlement_value_dollars:'0.5000'},now).result,null);
+ assert.equal(normalize('live',{...m,status:'determined'},now).finalSettlement,null);
+ assert.equal(normalize('live',{...m,settlement_value_dollars:undefined},now).result,null);
+});

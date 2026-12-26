@@ -54,6 +54,15 @@ async function browserRecovery(origin,{wallet,market,authority,signature}){
      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(reply)});
     });
     await page.goto(origin+'/?mode=devnet&market='+market,{waitUntil:'networkidle'});
+    await page.locator('#yes').click();
+    await page.locator('#size-mode').selectOption('contracts');
+    await page.locator('#position-size').fill('10');
+    await page.locator('#entry-price').fill('40');
+    assert.match(await page.locator('#settlement-basis').textContent(),/one mUSDC test unit/);
+    assert.equal(await page.locator('#calc-win').textContent(),'10.00 test units');
+    await page.locator('#assumptions summary').click();
+    assert.equal(await page.locator('#settle-price').getAttribute('readonly'),'');
+    assert.equal(await page.locator('#alternate-wrap').isVisible(),false);
     await page.locator('#native-connect').click();
     await page.waitForFunction(()=>!document.getElementById('native-check').disabled&&document.getElementById('native-collateral').textContent.includes('mUSDC'));
     await page.locator('#native-size').fill('1');
