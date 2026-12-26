@@ -192,20 +192,11 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
   const path=routeAccounts(q.action,m.summary.winning);
   if(!path||!actions.includes(q.action))throw fail(400,'Invalid receipt action');
   const tx=await connection.getTransaction(q.signature,{commitment:'finalized',maxSupportedTransactionVersion:0});
-  if(!tx){
-   // Expiry is only advisory until chain status and finalized blockheight agree.
-   // Do not turn a transient read failure into permission to resend.
-   if(Number.isSafeInteger(q.lastValidBlockHeight)&&q.lastValidBlockHeight>0){
-    const status=await connection.getSignatureStatuses([q.signature],{searchTransactionHistory:true});
-    // A signature status alone does not prove this exact order failed.
-    // Only the matched finalized transaction below can certify failure.
-    if(status.value[0]===null&&await connection.getBlockHeight('finalized')>q.lastValidBlockHeight){
-     const valid=await connection.isBlockhashValid(address(q.blockhash).toBase58(),{commitment:'finalized'});
-     if(valid.value===false)return {status:'expired',network:'devnet',signature:q.signature};
-    }
-   }
-   return {status:'pending',network:'devnet',signature:q.signature};
-  }
+  // A missing finalized transaction is not proof it never landed. Even a
+  // dead blockhash/null signature history may reflect a lagging or pruned RPC,
+  // and the supplied blockhash/height has not been bound to a finalized message.
+  // Keep the same pending signature; never release a new-order gate from absence.
+  if(!tx)return {status:'pending',network:'devnet',signature:q.signature};
   return verifyFinalizedReceipt(q,tx,wallet,m,amount,minimum,path);
  }
  async function recoverReceipt(q){
@@ -228,21 +219,43 @@ export function createNative({connection=rpc,client=PmAmmClient.readOnly(connect
   const expectedMsg=expected.compileMessage().serialize();
   if(tx.transaction.signatures[0]!==q.signature||!Buffer.from(tx.transaction.message.serialize()).equals(expectedMsg))throw fail(409,'Receipt does not match the exact wallet, market and order');
   const base={network:'devnet',slot:tx.slot,signature:q.signature,explorer:explorer(q.signature),action:q.action,amount:q.amount,minimum:q.minimum,wallet:q.wallet,market:q.market};
-  if(tx.meta?.err)return {...base,status:'failed'};
-  if(!tx.meta||!Array.isArray(tx.meta.preTokenBalances)||!Array.isArray(tx.meta.postTokenBalances))return {...base,status:'unverified'};
-  const keys=mints(m.k),token=ata(wallet,keys);
-  const accounts=expected.compileMessage().accountKeys;
-  const extract=rows=>keys.map((p,i)=>{
+  const meta=tx.meta,unverified={...base,status:'unverified'};
+  // RPC status metadata is optional. Only explicit null is success; require
+  // a documented error representation before certifying an exact failure.
+  if(!meta||!Object.hasOwn(meta,'err')||!Number.isSafeInteger(meta.fee)||meta.fee<0)return unverified;
+  if(meta.err!==null){
+   const hasError=typeof meta.err==='string'&&meta.err.length>0||
+    meta.err&&typeof meta.err==='object'&&!Array.isArray(meta.err)&&Object.keys(meta.err).length>0;
+   return hasError?{...base,status:'failed'}:unverified;
+  }
+  const keys=mints(m.k),token=ata(wallet,keys),accounts=expected.compileMessage().accountKeys;
+  if(!Array.isArray(meta.preTokenBalances)||!Array.isArray(meta.postTokenBalances)||
+     !Array.isArray(meta.preBalances)||!Array.isArray(meta.postBalances)||
+     meta.preBalances.length!==accounts.length||meta.postBalances.length!==accounts.length)return unverified;
+  const extracts=(rows,lamports,isPre)=>keys.map((p,i)=>{
    const ix=accounts.findIndex(k=>same(k,token[i]));
    if(ix<0)throw fail(409,'Expected account is missing');
    const found=rows.filter(x=>x?.accountIndex===ix);
    if(found.length>1)throw fail(409,'Ambiguous receipt token balances');
    const [row]=found;
-   if(!row)return 0n;
-   if(row.owner!==q.wallet||row.mint!==p.toBase58()||!/^\d+$/.test(row.uiTokenAmount?.amount))throw fail(409,'Receipt token ownership does not match');
-   return BigInt(row.uiTokenAmount.amount);
+   const funding=lamports[ix];
+   if(!Number.isSafeInteger(funding)||funding<0)return null;
+   // Each exact ATA is created idempotently in the rebuilt message. Missing
+   // pre-recording is zero only when lamports prove no funded account existed.
+   // The transaction cannot close an ATA, so even a zero post token amount
+   // needs a positively funded account and an explicit recording.
+   if(!row)return isPre&&funding===0?0n:null;
+   if(funding===0||row.owner!==q.wallet||row.mint!==p.toBase58()||
+      row.programId!==TOKEN_PROGRAM_ID.toBase58()||row.uiTokenAmount?.decimals!==6||
+      typeof row.uiTokenAmount?.amount!=='string'||!/^(0|[1-9][0-9]{0,19})$/.test(row.uiTokenAmount.amount))
+     return null;
+   const value=BigInt(row.uiTokenAmount.amount);
+   return value<=(1n<<64n)-1n?value:null;
   });
-  const matches=reconcile(extract(tx.meta.preTokenBalances),extract(tx.meta.postTokenBalances),...path,amount,minimum);
+  const before=extracts(meta.preTokenBalances,meta.preBalances,true);
+  const after=extracts(meta.postTokenBalances,meta.postBalances,false);
+  if(before.includes(null)||after.includes(null))return unverified;
+  const matches=reconcile(before,after,...path,amount,minimum);
   return matches&&(q.action!=='claim'||matches.received===q.amount)?{...base,status:'finalized',...matches,feeLamports:String(tx.meta.fee)}:{...base,status:'unverified'};
  }
  return async function handle(method,op,q={},body={}){

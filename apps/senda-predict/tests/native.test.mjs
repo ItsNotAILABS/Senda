@@ -57,8 +57,8 @@ const opts=(over={},enabled=()=>true)=>{
   getTransaction:async sig=>{
    if(!sent)return null;
    const post=sent.instructions.at(-1).data[8]===2?sell:buy;
-   const map=values=>values.map((v,i)=>({accountIndex:sent.compileMessage().accountKeys.findIndex(k=>k.equals(atas[i])),mint:mints[i].toBase58(),owner:wallet.toBase58(),uiTokenAmount:{amount:String(v)}}));
-   return {slot:999,meta:{err:null,fee:5000,preTokenBalances:map(raw),postTokenBalances:map(post)},transaction:{signatures:[sig],message:sent.compileMessage()}};
+   const map=values=>values.map((v,i)=>({accountIndex:sent.compileMessage().accountKeys.findIndex(k=>k.equals(atas[i])),mint:mints[i].toBase58(),owner:wallet.toBase58(),programId:TOKEN_PROGRAM_ID.toBase58(),uiTokenAmount:{amount:String(v),decimals:6}}));
+   return {slot:999,meta:{err:null,fee:5000,preBalances:sent.compileMessage().accountKeys.map(()=>2039280),postBalances:sent.compileMessage().accountKeys.map(()=>2039280),preTokenBalances:map(raw),postTokenBalances:map(post)},transaction:{signatures:[sig],message:sent.compileMessage()}};
   }, ...over
  };
  const sdk={yesMint:client.yesMint,noMint:client.noMint,ix:client.ix,fetchAllMarkets:async()=>[{publicKey:market,account:decoded}],program:{coder:{accounts:{decode:()=>decoded}}}};
@@ -198,7 +198,7 @@ test('Mounted wallet reviews exact size and recovers a matching Devnet receipt w
  const pcts=['25','50','100'].map(nativeSize=>Object.assign(new FakeNode(),{dataset:{nativeSize}}));
  const action=lookup('native-action'),side=lookup('native-side'),size=lookup('native-size');
  action.value='buy';side.value='yes';
- let now=clock,calls=[],tick,changeAccount,finishLookup;
+ let now=clock,calls=[],tick,changeAccount,finishLookup,receiptMode='expired';
  const cache=new Map(),recoverySig='A'.repeat(88),staleSig='B'.repeat(88);
  const receipt=signature=>Response.json({network:'devnet',status:'finalized',wallet:wallet.toBase58(),market:market.toBase58(),
   signature,slot:201,action:'usdcToYes',received:'1600000',amount:'1000000',minimum:'1584000'});
@@ -216,7 +216,14 @@ test('Mounted wallet reviews exact size and recovers a matching Devnet receipt w
  t.mock.method(globalThis,'fetch',async(u,init)=>{
   assert.equal(u.origin,'https://fixture.test');
   const {op,...query}=Object.fromEntries(u.searchParams);calls.push(op);
-  assert.ok(['position','portfolio','quote','recoverReceipt'].includes(op),'No broadcast or wallet mutation');
+  assert.ok(['position','portfolio','quote','recoverReceipt','receipt'].includes(op),'No broadcast or wallet mutation');
+  if(op==='receipt'){
+   const b=JSON.parse(init.body);
+   if(receiptMode==='expired')return Response.json({network:'devnet',signature:b.signature,status:'expired'});
+   return Response.json({network:'devnet',status:'finalized',wallet:b.wallet,market:b.market,
+    signature:b.signature,slot:301,action:b.action,amount:receiptMode==='wrong-size'?'3000000':b.amount,
+    minimum:b.minimum,received:'1600000'});
+  }
   if(op==='recoverReceipt'){
    const body=JSON.parse(init.body);
    assert.deepEqual(body,{wallet:wallet.toBase58(),market:market.toBase58(),signature:body.signature});
@@ -276,10 +283,28 @@ test('Mounted wallet reviews exact size and recovers a matching Devnet receipt w
  assert.equal(lookup('native-receipt-recovery-result').textContent,'');
  assert.deepEqual(JSON.parse(cache.get(key)).map(x=>x.signature),[recoverySig]);
  assert.equal(cache.has('senda-pmamm-receipts:'+authority.toBase58()),false);
+ const pendingKey='senda-pmamm-devnet:'+wallet.toBase58()+':'+market.toBase58();
+ const pendingSig='C'.repeat(88);
+ cache.set(pendingKey,JSON.stringify({wallet:wallet.toBase58(),market:market.toBase58(),signature:pendingSig,
+  status:'expired',action:'usdcToYes',amount:'1000000',minimum:'1584000'}));
+ assert.ok(knownMarketIds(localStorage,wallet.toBase58()).includes(market.toBase58()));
  const reopened=mountWallet();reopened.market({id:market.toBase58()});
  await lookup('native-connect').listeners.get('click')();
  assert.match(lookup('native-history').children[0].href,new RegExp(recoverySig+'\\?cluster=devnet$'));
  await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(lookup('native-check').disabled,false);
+ const check=()=>lookup('native-check').listeners.get('click')();
+ await check();
+ assert.equal(lookup('native-quote').disabled,true);
+ assert.match(lookup('native-status').textContent,/not proof of failure/);
+ receiptMode='wrong-size';await check();
+ assert.equal(lookup('native-check').disabled,false);
+ assert.equal(lookup('native-quote').disabled,true);
+ assert.equal(JSON.parse(cache.get(pendingKey)).status,'expired');
+ receiptMode='finalized';await check();
+ assert.equal(JSON.parse(cache.get(pendingKey)).status,'finalized');
+ assert.equal(lookup('native-check').disabled,true);
+ assert.equal(lookup('native-quote').disabled,false);
 });
 
 
@@ -310,10 +335,10 @@ test('New-browser recovery rebuilds a finalized SDK wire message from the exact 
  assert.equal(tx.signature,null);
  const message=tx.compileMessage();
  const map=units=>units.map((v,i)=>({
-  accountIndex:message.accountKeys.findIndex(k=>k.equals(atas[i])),mint:mints[i].toBase58(),owner:walletId,uiTokenAmount:{amount:String(v)}
+  accountIndex:message.accountKeys.findIndex(k=>k.equals(atas[i])),mint:mints[i].toBase58(),owner:walletId,programId:TOKEN_PROGRAM_ID.toBase58(),uiTokenAmount:{amount:String(v),decimals:6}
  }));
  finalized={slot:166,transaction:{message,signatures:[signature]},meta:{
-  fee:5000,err:null,preTokenBalances:map([5000000,1200000,0]),postTokenBalances:map([4000000,2800000,0])
+  fee:5000,err:null,preBalances:message.accountKeys.map(()=>2039280),postBalances:message.accountKeys.map(()=>2039280),preTokenBalances:map([5000000,1200000,0]),postTokenBalances:map([4000000,2800000,0])
  }};
  allowWrite=false;
  const out=await native('POST','recoverReceipt',{},request);
@@ -335,4 +360,32 @@ test('New-browser recovery rebuilds a finalized SDK wire message from the exact 
  finalized=null;
  const missing=await native('POST','recoverReceipt',{},request);
  assert.deepEqual(missing,{network:'devnet',status:'pending',signature});
+});
+
+test('Recovery refuses missing or malformed status metadata and preserves an unknown signature',async()=>{
+ const signature='D'.repeat(88),request={wallet:wallet.toBase58(),market:market.toBase58(),signature};
+ let evidence,allowWrite=true;
+ const {native}=opts({getTransaction:async()=>evidence,sendRawTransaction:async()=>assert.fail('No broadcast')},()=>allowWrite);
+ const quote=await native('POST','quote',{},req());
+ const tx=Transaction.from(Buffer.from(quote.transaction,'base64'));
+ assert.equal(tx.signature,null);
+ const message=tx.compileMessage();
+ const map=units=>units.map((v,i)=>({accountIndex:message.accountKeys.findIndex(k=>k.equals(atas[i])),
+  mint:mints[i].toBase58(),owner:request.wallet,programId:TOKEN_PROGRAM_ID.toBase58(),uiTokenAmount:{amount:String(v),decimals:6}}));
+ const meta={err:null,fee:5000,preBalances:message.accountKeys.map(()=>2039280),postBalances:message.accountKeys.map(()=>2039280),
+  preTokenBalances:map([5000000,1200000,0]),postTokenBalances:map([4000000,2800000,0])};
+ evidence={slot:302,transaction:{message,signatures:[signature]},meta};
+ allowWrite=false;
+ assert.equal((await native('POST','recoverReceipt',{},request)).status,'finalized');
+ for(const invalid of [undefined,false,0,'',{},[]]){
+  evidence={...evidence,meta:{...meta,err:invalid}};
+  assert.equal((await native('POST','recoverReceipt',{},request)).status,'unverified');
+ }
+ const absent={...meta};delete absent.err;
+ evidence={...evidence,meta:absent};
+ assert.equal((await native('POST','recoverReceipt',{},request)).status,'unverified');
+ evidence={...evidence,meta:{...meta,err:'AccountNotFound'}};
+ assert.equal((await native('POST','recoverReceipt',{},request)).status,'failed');
+ evidence=null;
+ assert.equal((await native('POST','receipt',{}, {...request,action:quote.action,amount:quote.amount,minimum:quote.minimum,lastValidBlockHeight:1,blockhash:quote.blockhash})).status,'pending');
 });

@@ -66,6 +66,9 @@ async function call(op,body,params={}){
 const abi={buy:{yes:'usdcToYes',no:'usdcToNo'},sell:{yes:'yesToUsdc',no:'noToUsdc'}};
 const sigPattern=/^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
 const marketPattern=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+// Older builds treated an expired blockhash and missing history as terminal.
+// Recover those saved records too; only exact finalized evidence can release them.
+const unresolvedStatus=status=>['submitted','unknown','pending','unverified','expired'].includes(status);
 export function knownMarketIds(store,wallet,current){
  const allow=id=>{try{return marketPattern.test(id)&&new PublicKey(id).toBase58()===id;}catch{return false;}};
  const ids=new Set();
@@ -80,7 +83,7 @@ export function knownMarketIds(store,wallet,current){
    const id=k.slice(prefix.length);
    try{
     const record=JSON.parse(store.getItem(k));
-    if(record?.wallet===wallet&&record.market===id&&sigPattern.test(record.signature)&&['submitted','unknown','pending','unverified'].includes(record.status))add(id);
+    if(record?.wallet===wallet&&record.market===id&&sigPattern.test(record.signature)&&unresolvedStatus(record.status))add(id);
    }catch{}
   }
   for(const entry of JSON.parse(store.getItem('senda-pmamm-receipts:'+wallet)||'[]')){
@@ -94,9 +97,17 @@ export function mountWallet(){
  const historyKey=(who=wallet)=>['senda-pmamm-receipts',who].join(':');
  const claimScope=()=>({wallet,market:market?.id,epoch:scopeEpoch});
  const sameScope=s=>s.wallet===wallet&&s.market===market?.id&&s.epoch===scopeEpoch;
- const validFinalized=(r,w,m)=>r?.network==='devnet'&&r.status==='finalized'&&r.wallet===w&&r.market===m&&
+ const exactReceipt=(r,w,m)=>r?.network==='devnet'&&r.wallet===w&&r.market===m&&
   typeof r.signature==='string'&&sigPattern.test(r.signature)&&Number.isSafeInteger(r.slot)&&r.slot>0&&
-  typeof r.received==='string'&&/^[1-9]\d{0,19}$/.test(r.received)&&[...directions,'claim'].includes(r.action);
+  typeof r.amount==='string'&&/^[1-9]\d{0,8}$/.test(r.amount)&&BigInt(r.amount)<=100000000n&&
+  typeof r.minimum==='string'&&/^[1-9]\d{0,8}$/.test(r.minimum)&&BigInt(r.minimum)<=100000000n&&
+  [...directions,'claim'].includes(r.action);
+ const validFinalized=(r,w,m)=>exactReceipt(r,w,m)&&r.status==='finalized'&&
+  typeof r.received==='string'&&/^[1-9]\d{0,19}$/.test(r.received)&&BigInt(r.received)<=(1n<<64n)-1n&&
+  (r.action==='claim'?r.amount===r.minimum&&r.received===r.amount:BigInt(r.received)>=BigInt(r.minimum));
+ const validFailed=(r,w,m)=>exactReceipt(r,w,m)&&r.status==='failed';
+ const matchesPending=(r,p)=>r.signature===p.signature&&r.wallet===p.wallet&&r.market===p.market&&
+  r.action===p.action&&r.amount===p.amount&&r.minimum===p.minimum;
  function archiveReceipt(r,s){
   if(!sameScope(s)||!validFinalized(r,s.wallet,s.market))return false;
   try{
@@ -235,7 +246,7 @@ export function mountWallet(){
  }
  function restore(){
   showPending(null);if(!wallet||!market)return;
-  try{const v=JSON.parse(localStorage.getItem(storage()));if(v?.wallet===wallet&&v?.market===market.id&&sigPattern.test(v.signature)&&['submitted','unknown','pending','unverified'].includes(v.status)){
+  try{const v=JSON.parse(localStorage.getItem(storage()));if(v?.wallet===wallet&&v?.market===market.id&&sigPattern.test(v.signature)&&unresolvedStatus(v.status)){
    showPending(v);text('native-status','An earlier signature is not reconciled yet. Check it before sending another order.');
   }}catch{}
  }
@@ -291,13 +302,14 @@ export function mountWallet(){
   }catch(e){text('native-status',e.message);}finally{lock(false);}
  });
  function rememberForMatchingPending(r){
-  if(pending?.signature!==r.signature)return;
-  try{localStorage.setItem(storage(),JSON.stringify({...pending,...r}));}catch{}
+  if(!pending||!matchesPending(r,pending))return false;
+  try{localStorage.setItem(storage(),JSON.stringify({...pending,...r}));}catch{return false;}
   showPending(null);
   if(r.status==='finalized'){
    $('native-explorer').href='https://explorer.solana.com/tx/'+r.signature+'?cluster=devnet';
    $('native-explorer').hidden=false;
   }
+  return true;
  }
  async function check(){
   if(!pending)return;
@@ -305,15 +317,18 @@ export function mountWallet(){
   let r;
   try{r=await call('receipt',p);}catch(e){if(sameScope(s))throw e;return;}
   if(!sameScope(s)||r.signature!==p.signature||pending?.signature!==p.signature)return;
-  if(r.status==='finalized'&&validFinalized(r,s.wallet,s.market)){
-   const saved=archiveReceipt(r,s);
-   rememberForMatchingPending(r);
-   text('native-status','Finalized on Devnet · slot '+r.slot+' · received '+norm(r.received)+' test units.'+(saved?'':' Browser history could not be saved.'));
+  if(matchesPending(r,p)&&validFinalized(r,s.wallet,s.market)){
+   const saved=archiveReceipt(r,s),released=rememberForMatchingPending(r);
+   text('native-status','Finalized on Devnet · slot '+r.slot+' · received '+norm(r.received)+' test units.'+
+    (saved?'':' Browser history could not be saved.')+(released?'':' Recovery storage unavailable. The order remains locked.'));
    await reload();
-  }else if(r.status==='expired'||(r.status==='failed'&&r.wallet===s.wallet&&r.market===s.market)){
-   text('native-status',r.status==='expired'?'The blockhash expired and Devnet has no signature record. Start a fresh review if needed.':'This exact finalized transaction failed. No position changes were certified.');
-   rememberForMatchingPending(r);
-  }else text('native-status',r.status==='pending'?'Waiting for finality. Check this signature again; don’t resend.':'The chain did not prove the expected token changes. Keep this signature for reconciliation.');
+  }else if(matchesPending(r,p)&&validFailed(r,s.wallet,s.market)){
+   const released=rememberForMatchingPending(r);
+   text('native-status','This exact finalized transaction failed. No position changes were certified.'+
+    (released?'':' Recovery storage unavailable. The order remains locked.'));
+  }else if(r.status==='pending'||r.status==='expired'){
+   text('native-status','No finalized transaction found yet. An expired blockhash is not proof of failure. Check the same signature again; don’t resend.');
+  }else text('native-status','The chain did not prove the expected token changes. Keep this signature for reconciliation.');
  }
  $('native-receipt-recovery').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -330,7 +345,7 @@ export function mountWallet(){
     rememberForMatchingPending(r);
     text(status,'Verified exact Devnet receipt · slot '+r.slot+' · received '+norm(r.received)+' test units.'+
      (saved?' Saved in this browser.':' Browser history was unavailable.'));
-   }else if(r.status==='failed'&&r.wallet===s.wallet&&r.market===s.market){
+   }else if(validFailed(r,s.wallet,s.market)){
     rememberForMatchingPending(r);
     text(status,'This exact finalized transaction failed. No position changes were certified.');
    }else if(r.status==='pending')text(status,'No finalized transaction found yet. This is not permission to resend.');
