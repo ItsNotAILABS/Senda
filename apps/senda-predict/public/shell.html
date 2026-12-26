@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark">
+<title>%%TITLE%%</title><meta name="description" content="%%DESCRIPTION%%"><link rel="canonical" href="%%CANONICAL%%">
+<meta property="og:title" content="%%TITLE%%"><meta property="og:description" content="%%DESCRIPTION%%">%%IMAGE_TAGS%%<meta property="og:url" content="%%CANONICAL%%">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css"><script id="boot" type="application/json">%%DATA%%</script><script type="module" src="/app.js"></script></head>
+<body><main class="shell">
+<header><a href="/" class="logo"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 30 30"><path d="M4 20 18 5h8L12 20H4Zm1 5 6-6h8l-6 6H5Z" fill="currentColor"/></svg><strong>SENDA <span>PREDICT</span></strong></a><a href="https://senda.pocketnova.app" class="hush">Senda ↗</a></header>
+<nav id="modes" aria-label="Market source"><a data-mode="senda" href="/">Senda</a><a data-mode="live" href="/?mode=live">Kalshi</a><a data-mode="polymarket" href="/?mode=polymarket">Polymarket</a><a data-mode="jupiter" href="/?mode=jupiter">Jupiter</a><a data-mode="devnet" href="/?mode=devnet">Solana Markets · Devnet</a></nav>
+<article id="market-panel" class="stage" aria-labelledby="question" tabindex="-1">
+<div class="hero"><div class="gridlines" aria-hidden="true"></div><div class="art" aria-hidden="true"></div>
+<div class="hero-copy"><p id="kicker" class="kicker">SENDA / MARKET DESK</p><h1 id="question">%%QUESTION%%</h1><p id="subtitle" class="subtitle">Choose a side to investigate.</p><p id="badge" class="badge">LOADING MARKET</p></div></div>
+<div class="deck"><div class="deck-head"><p id="provenance" role="status">Checking the market source…</p><button type="button" class="ghost" id="refresh">Refresh ↻</button></div>
+<div id="outcomes" class="outcomes"><button id="yes" type="button" aria-pressed="false" aria-controls="inspect" disabled><span>↗ &nbsp; YES</span><b>—</b></button><button id="no" type="button" aria-pressed="false" aria-controls="inspect" disabled><span>↘ &nbsp; NO</span><b>—</b></button></div>
+<section id="native-workspace" class="native-workspace" hidden aria-labelledby="native-title" tabindex="-1">
+ <div class="panel-title"><div><p class="kicker">SOLANA DEVNET · TEST TOKENS</p><h2 id="native-title">PM-AMM trading desk</h2></div><button class="ghost" type="button" id="native-connect" data-native-busy>Connect Phantom</button></div>
+ <p class="muted">Your wallet signs each order. No real money. This market uses Senda’s pinned Devnet deployment.</p>
+ <a class="ghost" id="native-phantom-browse" hidden rel="noreferrer">Open this Devnet market in Phantom ↗</a>
+ <div class="result-grid"><div><small>Test collateral</small><output id="native-collateral">—</output></div><div><small>YES held</small><output id="native-yes-balance">—</output></div><div><small>NO held</small><output id="native-no-balance">—</output></div></div>
+ <div class="native-line"><small id="native-net-sol">—</small><small id="native-market-status">—</small><small id="native-snapshot">—</small><button class="ghost" type="button" id="native-sync" disabled>Refresh wallet ↻</button></div>
+ <div class="plan-inputs native-inputs"><label for="native-action">Order<select id="native-action" data-native-busy><option value="buy" id="native-buy-option">Buy</option><option value="sell" id="native-sell-option">Sell / partial exit</option><option value="claim" id="native-claim-option">Claim winning units</option></select></label><label for="native-side">Outcome<select id="native-side" data-native-busy><option value="yes">YES</option><option value="no">NO</option></select></label><label for="native-size"><span id="native-size-label">Amount (mUSDC)</span><input id="native-size" placeholder="1.00" inputmode="decimal" autocomplete="off" aria-describedby="native-size-hint" data-native-busy></label></div>
+ <p class="muted" id="native-size-hint">Enter an amount. Output is calculated after an unsigned Devnet simulation.</p>
+ <div class="actions"><button type="button" data-native-size="25" data-native-busy>25% held</button><button type="button" data-native-size="50" data-native-busy>50% held</button><button type="button" data-native-size="100" data-native-busy>100% held</button><button class="ghost" id="native-quote" type="button" disabled>Review Devnet order</button></div>
+ <section id="native-review" class="trade-review native-review-card" aria-labelledby="native-review-title" hidden>
+  <div class="native-review-head">
+   <div><p class="kicker">UNSIGNED · SOLANA DEVNET</p><h3 id="native-review-title">Order review</h3></div>
+   <span id="native-review-expiry" class="native-review-expiry" aria-live="off"></span>
+  </div>
+  <div class="result-grid native-quote-grid">
+   <div><small id="native-review-input-label">Input</small><output id="native-review-input"></output></div>
+   <div><small id="native-review-output-label">Estimated output</small><output id="native-review-output"></output></div>
+   <div><small id="native-review-minimum-label">Minimum accepted by transaction</small><output id="native-review-minimum"></output></div>
+  </div>
+  <div id="native-review-settlement" hidden>
+   <h4>Held to resolution</h4>
+   <div class="result-grid native-quote-grid">
+    <div><small id="native-review-win-label"></small><output id="native-review-win"></output><small id="native-review-win-net"></small></div>
+    <div><small>Winner, if filled at minimum</small><output id="native-review-win-min"></output><small id="native-review-win-min-net"></small></div>
+    <div><small id="native-review-loss-label"></small><output id="native-review-loss"></output><small id="native-review-loss-net"></small></div>
+   </div>
+  </div>
+  <p id="native-review-note" class="muted"></p><p id="native-review-fee" class="muted"></p>
+  <p id="native-review-evidence" class="muted"></p>
+  <button class="ghost" type="button" id="native-confirm" disabled>Sign &amp; submit on Devnet</button>
+ </section>
+ <p id="native-status" class="muted" role="status">Connect a wallet to review an order.</p>
+ <div class="actions"><button type="button" class="ghost" id="native-check" disabled>Check pending receipt</button><a id="native-explorer" target="_blank" rel="noopener noreferrer" hidden>View Devnet receipt ↗</a></div>
+ <details class="native-portfolio"><summary>Wallet positions across markets</summary><p id="native-portfolio-status" class="muted">Connect to load finalized positions.</p><div id="native-portfolio"></div><form id="native-recover" class="actions"><label for="native-recover-address">Find an older position <input id="native-recover-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Solana market address" maxlength="44" required></label><button type="submit" class="ghost">Open market</button></form></details>
+ <details class="native-portfolio"><summary>Verified order receipts</summary><div id="native-history"></div>
+  <form id="native-receipt-recovery" class="actions">
+   <label for="native-receipt-signature">Recover by Devnet transaction signature
+    <input id="native-receipt-signature" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a signature only" maxlength="90" required aria-describedby="native-receipt-help" data-native-busy>
+   </label>
+   <button type="submit" class="ghost" id="native-receipt-lookup" disabled>Verify this receipt</button>
+  </form>
+  <p id="native-receipt-help" class="muted">Checks public chain evidence for the selected market and connected wallet. No signing or resubmission.</p>
+  <p id="native-receipt-recovery-result" class="muted" role="status"></p>
+ </details>
+</section>
+<section id="inspect" hidden aria-labelledby="side-title"><div class="inspect-top"><div><h2 id="side-title"></h2><p id="side-description"></p></div><span class="review-label">IN-APP REVIEW</span></div>
+<div id="scenario" class="scenario">
+ <section id="order-review" class="trade-review" aria-label="Trade review">
+ <div class="panel-title"><div><p class="kicker">ORDER REVIEW</p><h3>Check entry and exit depth</h3></div><button type="button" class="ghost" id="check-depth">Check order book</button></div>
+ <label for="review-action">Review an<select id="review-action"><option value="buy">Entry</option><option value="sell">Exit target</option></select></label>
+ <p id="review-status" class="muted" role="status">Enter a size below, then check the book.</p>
+ <p id="review-readiness" class="muted">Review only. Order placement is not enabled in this release.</p>
+ </section>
+ <div class="panel-title"><div><p class="kicker">POSITION PLANNER</p><h3>What could this pay?</h3></div><button id="use-ask" class="ghost" type="button">Use displayed ask</button></div>
+ <div class="plan-inputs"><label for="size-mode">Size by<select id="size-mode"><option value="budget">Budget</option><option value="contracts">Whole contracts</option></select></label><label for="position-size"><span id="size-label">Budget ($)</span><input id="position-size" inputmode="decimal" placeholder="100" autocomplete="off"></label><label for="entry-price">Entry (¢ / contract)<input id="entry-price" inputmode="decimal" placeholder="40" autocomplete="off"></label></div>
+ <p id="entry-origin" class="muted" aria-live="polite"></p>
+ <details id="assumptions"><summary>Fees &amp; settlement assumptions</summary><div class="plan-inputs"><label for="entry-fee">Total entry fees ($)<input id="entry-fee" inputmode="decimal" placeholder="Not included"></label><label for="settle-price">Assumed full payout (¢ / contract)<input id="settle-price" inputmode="decimal" value="100"></label><label for="alternate-payout" id="alternate-wrap">Alternative settlement (¢ / contract)<input id="alternate-payout" inputmode="decimal" placeholder="Optional, e.g. 50"></label></div><p class="muted">A blank fee means excluded, not free.</p></details>
+ <p id="settlement-basis" class="muted"></p><p id="scenario-message" class="muted" role="status"></p>
+ <div id="scenario-results" class="result-grid" hidden><div><small>Contracts / entry cost</small><output id="calc-cost"></output><small id="calc-unused"></small></div><div><small>Full-payout scenario</small><output id="calc-win"></output><small id="calc-win-net"></small></div><div><small>Zero-payout scenario</small><output id="calc-loss"></output><small>Assumes zero losing payout</small></div></div>
+ <p id="alternate-result" class="muted" hidden></p><details id="exit-plan"><summary>Plan a take-profit or loss exit</summary><div class="plan-inputs"><label for="target-price">Exit target (¢ / contract)<input id="target-price" inputmode="decimal" placeholder="65"></label><label for="exit-percent">Sell this share (%)<input id="exit-percent" inputmode="numeric" value="100"></label><label for="exit-fee">Total exit fees ($)<input id="exit-fee" inputmode="decimal" placeholder="Not included"></label></div>
+ <p id="exit-bid" class="muted"></p><p id="exit-message" class="muted" role="status"></p>
+ <div id="exit-results" class="result-grid" hidden><div><small>Sold P/L / break-even</small><output id="calc-exit-net"></output><small id="calc-break-even"></small></div><div><small>Net proceeds / exposure left</small><output id="calc-proceeds"></output><small id="calc-remaining"></small></div><div><small>Total P/L if remainder settles</small><output id="calc-rest"></output><small>Full payout / zero payout</small></div></div>
+ <p class="muted">A target is not an order. Actual exits need liquidity and may fill at a worse price or not at all.</p></details>
+ </div><div id="forecast"><label for="confidence">Your confidence <output id="confidence-value">50%</output></label><input id="confidence" type="range" min="1" max="99" value="50"><button type="button" class="ghost" id="save">Save private forecast</button></div><p id="notice" role="status"></p></section>
+<details id="evidence"><summary>Resolution &amp; market source</summary><div class="contract-facts"><div><small id="close-label">Market closes</small><strong id="market-close"></strong></div><div><small>Market status</small><strong id="market-status"></strong></div><div><small>Market ID</small><strong id="market-id"></strong></div></div><p id="outcome-identity" class="muted"></p><h3>How it resolves</h3><p id="rules"></p><details id="secondary-rules-panel"><summary>Additional venue rules</summary><p id="secondary-rules"></p></details><a id="source" target="_blank" rel="noopener noreferrer">Verify with source ↗</a></details>
+<details id="distribution"><summary>Share this card</summary><div class="actions"><button type="button" class="ghost" id="copy">Copy market link</button><a id="x-share" target="_blank" rel="noopener noreferrer">Share on X ↗</a><a id="telegram" target="_blank" rel="noopener noreferrer">Telegram ↗</a><button type="button" class="ghost" id="download-card">Market PNG ↓</button><a class="media" href="/senda-predict.gif" download>Brand GIF ↓</a></div><p id="shared" role="status"></p></details>
+</div></article>
+<section id="directory" aria-labelledby="directory-title" tabindex="-1"><div class="section-head"><div><p class="kicker">MARKET DIRECTORY</p><h2 id="directory-title">Explore the book</h2></div><label>Search markets<input id="search" type="search" maxlength="100" placeholder="Find a market"></label></div><div class="filters"><label id="market-phase-wrap" hidden>Market status<select id="market-phase"><option value="all">All states</option><option value="open">Open</option><option value="closed">Closed</option><option value="resolved">Resolved</option></select></label><label for="market-filter">Filter<select id="market-filter"><option value="all">All in feed</option><option value="crypto">Crypto</option><option value="macro">Macro</option><option value="labor">Labor</option><option value="energy">Energy</option><option value="weather">Weather</option><option value="closing">Closing within 24h</option><option value="two">Two displayed asks</option></select></label><label for="market-sort">Sort<select id="market-sort"><option value="featured">Featured</option><option value="close">Closing first</option><option value="active">Reported volume</option></select></label></div><p id="count" role="status"></p><div id="cards"></div><button type="button" class="ghost" id="more" hidden>Show more</button></section>
+<footer><span>Senda forecasts, external markets and Devnet are separate.</span><a id="mode-switch" href="/?mode=devnet">Switch to Devnet Lab ↗</a></footer>
+<nav class="phone-dock" aria-label="Phone shortcuts">
+<a href="#market-panel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17l5-5 4 3 7-8m-5 0h5v5"/></svg><span>Market</span></a>
+<a href="#directory"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14"/></svg><span>Browse</span></a>
+<a href="#evidence" id="phone-rules" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4h10v16H7zM10 8h4m-4 4h4m-4 4h3"/></svg><span>Rules</span></a>
+<a href="#native-workspace" id="phone-wallet" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14v12H5zm0 0 11-3v3m0 6h3"/><path d="M15 13h.01"/></svg><span>Wallet</span></a>
+</nav>
+<noscript><p>Enable JavaScript to browse the market desk.</p></noscript></main></body></html>

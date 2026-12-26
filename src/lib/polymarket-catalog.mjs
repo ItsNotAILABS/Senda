@@ -16,7 +16,7 @@ export function normalizePolymarketCatalog(raw,asOf=Date.now()){
   const prices=list(row.outcomePrices).map(v=>{
    if(typeof v!=="string"&&typeof v!=="number")return null;
    const text=String(v);
-   if(!/^(?:0|1|0\\.\\d{1,8}|1\\.0{1,8})$/.test(text))return null;
+   if(!/^(?:0|1|0\.\d{1,8}|1\.0{1,8})$/.test(text))return null;
    const n=Number(text);return Number.isFinite(n)&&n>=0&&n<=1?n:null;
   });
   const tokens=list(row.clobTokenIds).map(v=>String(v));
