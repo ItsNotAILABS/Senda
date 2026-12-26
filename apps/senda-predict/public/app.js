@@ -160,19 +160,23 @@ import {phantomBrowseUrl} from './mobile.mjs';
   if(test&&!embedded){$('native-workspace').hidden=!m||m.capability!=='devnet-wallet';nativeWallet?.market(m);}
 
   phoneRules.hidden=!m||embedded;phoneWallet.hidden=embedded||$('native-workspace').hidden;offerPhantom();
-  $('inspect').hidden=true;$('evidence').hidden=!m;$('distribution').hidden=!m||embedded||(!shareAllowed&&!exportAllowed);
+  $('inspect').hidden=true;$('evidence').hidden=!m;$('distribution').hidden=!m||embedded||(!shareAllowed&&!exportAllowed)||m.archive;
   set('kicker',test?'SENDA / TEST-TOKEN NETWORK':'SENDA / '+(mode==='jupiter'?'SOLANA':'EVENT MARKETS'));
   set('question',m?.title||marketName);
   set('subtitle',m?.subtitle&&m.subtitle!==m.title?m.subtitle:test?'Same research tools. No real money.':native?'Original questions. Make a forecast.':'Browse this venue separately.');
-  set('badge',native?'SENDA ORIGINAL · FORECAST ONLY':poly?'POLYMARKET GLOBAL · INDICATIVE':m?(test?'SOLANA DEVNET · TEST TOKENS':available()?'LIVE DATA':'MARKET SNAPSHOT'):(test?'DEVNET LAB':'PRODUCTION MARKET DATA'));
-  for(const s of ['yes','no']){$(s).disabled=!m;$(s).setAttribute('aria-pressed','false');$(s).querySelector('b').textContent=available()?money(m[s]):'—';}
+  set('badge',native?'SENDA ORIGINAL · FORECAST ONLY':poly?'POLYMARKET GLOBAL · INDICATIVE':m?(m.archive?'ARCHIVED · SETTLED CONTRACT':test?'SOLANA DEVNET · TEST TOKENS':available()?'LIVE DATA':'MARKET SNAPSHOT'):(test?'DEVNET LAB':'PRODUCTION MARKET DATA'));
+  for(const s of ['yes','no']){$(s).disabled=!m||m.archive===true;$(s).setAttribute('aria-pressed','false');$(s).querySelector('b').textContent=available()?money(m[s]):'—';}
   for(const id of ['x-share','telegram'])$(id).hidden=true;
   const artwork=m&&(m.art||model.artById?.[m.id]);
   $('download-card').hidden=!exportAllowed||!artwork;
   if(!m)return;
+  if(m.archive){
+   $('order-review').hidden=true;$('download-card').hidden=true;$('evidence').open=true;
+   $('forecast').hidden=true;
+  }else $('order-review').hidden=mode!=='live';
   set('provenance',m.source+' · '+(available()?'Read ':'Last read ')+new Date(at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'}));
   set('market-close',new Date(m.close).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
-  set('market-status',m.finalSettlement?'Venue-reported final settlement: YES '+(m.finalSettlement.yes===0?'0¢':money(m.finalSettlement.yes))+' / NO '+(m.finalSettlement.no===0?'0¢':money(m.finalSettlement.no))+' · no claim verification':m.result?'Resolved: '+m.result.toUpperCase():m.reportedResult?'Provider reports '+m.reportedResult.toUpperCase()+' · settlement unverified':m.open&&Date.now()<m.close?(native?'Forecasting open':'Open'):(native?'Forecasts locked · outcome unverified':'Closed or not trading'));
+  set('market-status',m.archive?'Archived '+(m.settlementKind==='split'?'split settlement':'settlement')+' · '+new Date(m.settledAt).toISOString()+' · YES '+(m.finalSettlement.yes===0?'0¢':money(m.finalSettlement.yes))+' / NO '+(m.finalSettlement.no===0?'0¢':money(m.finalSettlement.no))+' per contract. No user position, receipt or claim verified.':m.finalSettlement?'Venue-reported final settlement: YES '+(m.finalSettlement.yes===0?'0¢':money(m.finalSettlement.yes))+' / NO '+(m.finalSettlement.no===0?'0¢':money(m.finalSettlement.no))+' · no claim verification':m.result?'Resolved: '+m.result.toUpperCase():m.reportedResult?'Provider reports '+m.reportedResult.toUpperCase()+' · settlement unverified':m.open&&Date.now()<m.close?(native?'Forecasting open':'Open'):(native?'Forecasts locked · outcome unverified':'Closed or not trading'));
   set('market-id',m.id);
   set('outcome-identity',m.outcomeIds?'Catalog outcome token IDs — YES: '+m.outcomeIds.yes+'; NO: '+m.outcomeIds.no:m.outcomeLabels?'Outcome terms — YES: '+m.outcomeLabels.yes+'; NO: '+m.outcomeLabels.no:poly?'Exact outcome token identifiers not verified; catalog only.':'');
   set('rules',m.primary||m.rules[0]||'The source did not provide resolution terms for this contract. Check the original market before relying on it.');
@@ -181,12 +185,13 @@ import {phantomBrowseUrl} from './mobile.mjs';
   const src=safe(m.verify,['external-api.kalshi.com','explorer.solana.com','docs.jup.ag','gamma-api.polymarket.com','www.federalreserve.gov','www.bls.gov','www.bea.gov','www.eia.gov','www.nhc.noaa.gov']);
   $('source').hidden=!src;if(src)$('source').href=src;
   $('forecast').hidden=embedded||!m.open;
-  if(socialAllowed&&artwork&&model.origin===location.origin){
+  if(!m.archive&&socialAllowed&&artwork&&model.origin===location.origin){
    const share=marketUrl(m);
    $('x-share').href='https://twitter.com/intent/tweet?'+new URLSearchParams({url:share.href,text:m.title});
    $('telegram').href='https://t.me/share/url?'+new URLSearchParams({url:share.href,text:m.title});
    for(const id of ['x-share','telegram'])$(id).hidden=false;
   }
+  if(m.archive)return;
   if(resume){select(resume,{restore:true});return;}
   try{const saved=JSON.parse(localStorage.getItem(key()));if(!embedded&&['yes','no'].includes(saved?.side))select(saved.side,{restore:true});}catch{}
  }
@@ -217,7 +222,7 @@ import {phantomBrowseUrl} from './mobile.mjs';
   return true;
  }
  async function fetchData(m){
-  const url=new URL('/api/markets',location.origin);url.searchParams.set('mode',mode);if(m)url.searchParams.set('market',m);
+  const url=new URL('/api/markets',location.origin);url.searchParams.set('mode',mode);if(m)url.searchParams.set('market',m);if(embedded)url.searchParams.set('view','embed');
   const r=await fetch(url,{signal:AbortSignal.timeout(11_000)});if(!r.ok)throw Error();return r.json();
  }
  async function load({initial=false}={}){
@@ -242,13 +247,13 @@ import {phantomBrowseUrl} from './mobile.mjs';
  $('search').addEventListener('input',()=>{limit=9;listing();});
  $('more').addEventListener('click',()=>{limit+=9;listing();});
  $('copy').addEventListener('click',async()=>{
-  if(!shareAllowed||!current)return;
+  if(!shareAllowed||!current||current.archive)return;
   const link=marketUrl(current);
   try{await navigator.clipboard.writeText(link.href);set('shared',socialAllowed?'Market link copied.':'Private review link copied. Public previews are not enabled.');}
   catch{set('shared',link.href);}
  });
  $('download-card').addEventListener('click',async()=>{
-  if(!current||!exportAllowed)return;
+  if(!current||!exportAllowed||current.archive)return;
   const m=current,path=m.art||model.artById?.[m.id];
   if(typeof path!=='string'||!path.startsWith('/api/share-art?'))return;
   try{
@@ -264,7 +269,7 @@ import {phantomBrowseUrl} from './mobile.mjs';
  setInterval(()=>{
   if(reviewDeadline&&Date.now()>=reviewDeadline){reviewDeadline=0;set('review-status','Book snapshot expired. Check the book again.');}
   if(listObserved&&!wasExpired&&Date.now()-listObserved>=75_000){wasExpired=true;listing();}
-  if(current&&!available()){for(const s of ['yes','no'])$(s).querySelector('b').textContent='—';if(side)paint();if(!native)set('badge',test?'SOLANA DEVNET · TEST TOKENS':'SNAPSHOT EXPIRED OR MARKET CLOSED');}
+  if(current&&!available()){for(const s of ['yes','no'])$(s).querySelector('b').textContent='—';if(side)paint();if(!native&&!current.archive)set('badge',test?'SOLANA DEVNET · TEST TOKENS':'SNAPSHOT EXPIRED OR MARKET CLOSED');}
  },5000);
  if(test&&!embedded){
   $('market-phase-wrap').hidden=false;

@@ -8,3 +8,6 @@ export function venueScopes(mode,env=process.env){
  return result.includes('display')?result:[];
 }
 export const envMode=(mode,id)=>mode??(typeof id==='string'&&/^KX[A-Z0-9_.-]+$/.test(id)?'live':'senda');
+
+// Independent permission for exact archived detail; not a share/embed/export scope.
+export const archiveDisplay=(env=process.env)=>venueScopes('live',env).includes('display')&&env.SENDA_PREDICT_KALSHI_ARCHIVE_SCOPES==='display';

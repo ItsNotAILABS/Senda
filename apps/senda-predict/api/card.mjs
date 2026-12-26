@@ -7,11 +7,15 @@ const esc=x=>String(x).replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 export async function render(query={},read=readMarkets,scopes=venueScopes,env=process.env){
  const id=query.market??null, mode=envMode(query.mode,id);
  const bad=!MODES.includes(mode)||(id!==null&&!identity(mode,id));
- const permissions=bad?[]:scopes(mode);
+ let permissions=bad?[]:scopes(mode);
  const blocked=!bad&&(!permissions.includes('display')||(query.embed==='1'&&!permissions.includes('embed')));
 
  let data=null;
- if(!bad&&!blocked)try{data=await read(mode,id);}catch{}
+ if(!bad&&!blocked)try{data=await read(mode,id,{allowArchive:query.embed!=='1'});}catch{}
+ if(data?.markets?.some(m=>m.archive)){
+  if(query.embed==='1')data=null;
+  else permissions=permissions.filter(p=>p==='display');
+ }
  const market=id&&permissions.includes('share')?data?.markets.find(x=>x.id===id):null;
  const title=market?market.title+' | Senda Predict':'Senda Predict | The event-market desk';
  const description=market?(mode==='devnet'?'Devnet · test tokens only. ':mode==='senda'?'Original Senda forecast. No real-money trading. ':'Market snapshot. ')+market.title:'Original forecasts and independent event-market feeds in one Senda desk.';

@@ -27,8 +27,8 @@ export function createArtHandler({read=readMarkets,scopes=venueScopes}={}){
   if(!MODES.includes(mode)||!identity(mode,market)||typeof v!=='string')return res.status(404).end();
   if(!scopes(mode).includes('export')||!scopes(mode).includes('display'))return res.status(404).end();
   try{
-   const data=await read(mode,market),m=data?.markets.find(x=>x.id===market);
-   if(!m||artRevision(mode,m)!==v)return res.status(404).end();
+   const data=await read(mode,market,{allowArchive:false}),m=data?.markets.find(x=>x.id===market);
+   if(!m||m.archive||artRevision(mode,m)!==v)return res.status(404).end();
    const png=Buffer.from(await renderArt(mode,m).arrayBuffer());
    res.setHeader('Content-Type','image/png');res.setHeader('Content-Length',png.length);
    return res.status(200).end(req.method==='HEAD'?undefined:png);
